@@ -38,6 +38,17 @@ export function setupSettingsHandlers(): void {
         }
     });
 
+    // 使用系统默认程序打开本地文件
+    ipcMain.handle(IpcChannels.SYSTEM_OPEN_FILE, async (_event, filePath: string) => {
+        try {
+            await settingManager.openFile(filePath);
+            return { success: true };
+        } catch (error: any) {
+            console.error('[SettingsHandler] Open file error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     // 在资源管理器中显示文件
     ipcMain.handle(IpcChannels.SYSTEM_SHOW_IN_FOLDER, (_event, filePath: string) => {
         try {

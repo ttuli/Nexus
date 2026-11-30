@@ -28,6 +28,17 @@ export interface TrayMenuSize {
     height: number;
 }
 
+/** 主进程下发给托盘菜单渲染层的展示载荷 */
+export interface TrayMenuShowPayload {
+    /** 单调递增的展示序号，用于丢弃过期回执 */
+    seq: number;
+    /**
+     * 是否需要等待渲染层确认透明首帧并回执 TRAY_MENU_PAINTED 后再恢复 opacity=1。
+     * 正常收起已在 hide 前把 DWM 表面刷为全透明（false）；仅极速重开未刷完时为 true。
+     */
+    needPaintAck: boolean;
+}
+
 export interface CallWindowConfig {
     /** 来电时由服务端下发；呼出时留空，由 CALL_INVITE 回执带回 */
     callId?: string;

@@ -342,6 +342,9 @@ class MessageStore {
         const isFirstPage = !beforeSeq || !seqPositive(beforeSeq);
         // seq 比较在 SQLite 内以 int64 精确进行（参数绑定 BigInt）
         const seqCondition = isFirstPage ? `1 = 1` : `seq > 0 AND seq < ?`;
+        // 翻页游标本身按 seq < beforeSeq 截断，直接 ORDER BY seq DESC 命中 (session_key, seq) 索引免临时排序；
+        // 首页含 seq = 0 的未确认/失败消息，仍按 send_time DESC 保持时间序
+        const orderBy = isFirstPage ? 'send_time DESC' : 'seq DESC';
         const params: unknown[] = isFirstPage
             ? [sessionKey, pageSize]
             : [sessionKey, seqToBigInt(beforeSeq), pageSize];
@@ -350,7 +353,7 @@ class MessageStore {
             'user',
             `SELECT * FROM chat_messages
              WHERE session_key = ? AND (${seqCondition})
-             ORDER BY send_time DESC
+             ORDER BY ${orderBy}
              LIMIT ?`,
             params
         );

@@ -1,28 +1,51 @@
 <template>
     <div class="profile-window">
-        <TitleBar :needMax="false" />
-        <div class="scroll-container scroll-bar-normal">
+        <TitleBar :needMax="false" title="个人资料" />
+        <div class="scroll-container scroll-bar-thin">
             <div class="profile-content">
-                <!-- Avatar Section -->
-                <div class="avatar-section">
-                    <AvatarUpload :uid="userStore.getUserID()" @success="handleAvatarSuccess" />
-                    <div class="user-name">{{ userInfo?.user_name || '加载中...' }}</div>
-                    <div class="user-signature" v-if="userInfo?.personal_signature">
-                        {{ userInfo.personal_signature }}
+                <!-- 顶部 Hero 个人名片 -->
+                <div class="hero-card">
+                    <div class="hero-banner"></div>
+                    <div class="hero-body">
+                        <div class="avatar-ring">
+                            <AvatarUpload :uid="userStore.getUserID()" :close-on-backdrop="false"
+                                @success="handleAvatarSuccess" />
+                        </div>
+                        <div class="name-row">
+                            <span class="user-name">{{ userInfo?.user_name || '加载中...' }}</span>
+                            <Male v-if="userInfo?.gender === ImTypes.Gender.GENDER_MALE"
+                                class="gender-icon male app-icon app-icon--sm" />
+                            <Female v-else-if="userInfo?.gender === ImTypes.Gender.GENDER_FEMALE"
+                                class="gender-icon female app-icon app-icon--sm" />
+                        </div>
+                        <CusTooltip v-if="userInfo?.user_id" content="点击复制 ID" placement="top">
+                            <div class="uid-pill" @click="copyId(String(userInfo.user_id))">
+                                <span>ID: {{ userInfo.user_id }}</span>
+                                <Copy class="copy-icon app-icon app-icon--xs" />
+                            </div>
+                        </CusTooltip>
+                        <p class="user-signature" :class="{ muted: !userInfo?.personal_signature }">
+                            {{ userInfo?.personal_signature || '这个人很懒，还没有填写个性签名' }}
+                        </p>
                     </div>
                 </div>
 
-                <!-- Info Cards -->
+                <!-- 信息卡片组 -->
                 <div class="info-cards">
                     <div class="info-card">
                         <div class="card-title">基本信息</div>
                         <div class="info-row">
-                            <span class="label">用户ID</span>
-                            <span class="value">{{ userInfo?.user_id }}</span>
+                            <span class="label">用户 ID</span>
+                            <CusTooltip :content="userInfo?.user_id ? '点击复制' : ''" placement="top">
+                                <span class="value copyable" @click="copyId(String(userInfo?.user_id || ''))">
+                                    <span class="mono">{{ userInfo?.user_id ?? '-' }}</span>
+                                    <Copy v-if="userInfo?.user_id" class="copy-icon app-icon app-icon--xs" />
+                                </span>
+                            </CusTooltip>
                         </div>
                         <div class="info-row">
                             <span class="label">用户名</span>
-                            <span class="value">{{ userInfo?.user_name }}</span>
+                            <span class="value">{{ userInfo?.user_name || '-' }}</span>
                         </div>
                         <div class="info-row">
                             <span class="label">性别</span>
@@ -30,78 +53,91 @@
                         </div>
                         <div class="info-row">
                             <span class="label">手机号</span>
-                            <span class="value">{{ maskPhone(userInfo?.phone) }}</span>
+                            <span class="value mono">{{ maskPhone(userInfo?.phone) }}</span>
                         </div>
                     </div>
 
                     <div class="info-card">
-                        <div class="card-title">账号设置</div>
+                        <div class="card-title">账号与隐私</div>
                         <div class="info-row">
                             <span class="label">加好友方式</span>
                             <span class="value">{{ joinTypeText }}</span>
                         </div>
                         <div class="info-row">
                             <span class="label">个性签名</span>
-                            <span class="value signature">{{ userInfo?.personal_signature || '未设置' }}</span>
+                            <span class="value signature" :class="{ muted: !userInfo?.personal_signature }">
+                                {{ userInfo?.personal_signature || '未设置' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 底部操作按钮 -->
+                <div class="action-buttons">
+                    <CusButton type="primary" @click="openEditDialog" :show-icon="false">
+                        编辑资料
+                    </CusButton>
+                </div>
+
+                <!-- 编辑资料模态框：禁止点击遮罩关闭，避免填表误触丢失 -->
+                <CusModal :visible="showEditDialog" title="编辑资料" width="380px" :close-on-backdrop="false"
+                    @close="closeEditDialog">
+                    <div class="edit-form">
+                        <div class="form-item">
+                            <label for="profile-username">用户名</label>
+                            <input id="profile-username" v-model="editForm.user_name" type="text" maxlength="24"
+                                placeholder="请输入用户名" />
+                        </div>
+
+                        <div class="form-item">
+                            <label>性别</label>
+                            <div class="gender-segment">
+                                <button type="button" class="gender-btn"
+                                    :class="{ active: editForm.gender === ImTypes.Gender.GENDER_MALE }"
+                                    @click="editForm.gender = ImTypes.Gender.GENDER_MALE">
+                                    <Male class="gender-icon male app-icon app-icon--xs" />
+                                    <span>男</span>
+                                </button>
+                                <button type="button" class="gender-btn"
+                                    :class="{ active: editForm.gender === ImTypes.Gender.GENDER_FEMALE }"
+                                    @click="editForm.gender = ImTypes.Gender.GENDER_FEMALE">
+                                    <Female class="gender-icon female app-icon app-icon--xs" />
+                                    <span>女</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-item switch-card">
+                            <div class="switch-text">
+                                <span class="switch-title">加好友需要验证</span>
+                                <span class="switch-desc">开启后对方添加你时需经你同意</span>
+                            </div>
+                            <CusSwitch v-model="editForm.join_type"
+                                :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
+                                :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT" :cooldown="0" />
+                        </div>
+
+                        <div class="form-item">
+                            <label for="profile-signature">个性签名</label>
+                            <div class="textarea-wrap">
+                                <textarea id="profile-signature" v-model="editForm.personal_signature"
+                                    placeholder="介绍一下自己吧~" maxlength="100" rows="3"></textarea>
+                                <span class="char-count">{{ editForm.personal_signature.length }}/100</span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Edit Button -->
-                    <div class="action-buttons">
-                        <CusButton type="primary" @click="openEditDialog" :show-icon="false">
-                            编辑资料
+                    <template #footer>
+                        <CusButton class="modal-btn" type="normal" @click="closeEditDialog" :disabled="updating"
+                            :show-icon="false">
+                            取消
                         </CusButton>
-                    </div>
-
-                    <!-- Edit Dialog -->
-                    <Teleport to="body">
-                        <ModalBackground :visible="showEditDialog" @close="showEditDialog = false">
-                            <div class="modal-card">
-                                <div class="modal-header">
-                                    <span>编辑资料</span>
-                                    <button class="close-btn" @click="showEditDialog = false">×</button>
-                                </div>
-                                <div class="modal-body">
-                                    <div class="form-item">
-                                        <label>用户名</label>
-                                        <input v-model="editForm.user_name" type="text" placeholder="请输入用户名" />
-                                    </div>
-                                    <div class="form-item">
-                                        <label>性别</label>
-                                        <CusDropdown
-                                            v-model="editForm.gender"
-                                            :options="genderOptions"
-                                            placeholder="选择性别"
-                                        />
-                                    </div>
-                                    <div class="form-item row-layout">
-                                        <label>加好友需要验证</label>
-                                        <CusSwitch
-                                            v-model="editForm.join_type"
-                                            :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
-                                            :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT"
-                                            :cooldown="0"
-                                        />
-                                    </div>
-                                    <div class="form-item">
-                                        <label>个性签名</label>
-                                        <textarea v-model="editForm.personal_signature" placeholder="请输入个性签名" rows="3"></textarea>
-                                    </div>
-                                </div>
-                                <div class="modal-footer">
-                                    <CusButton type="normal" @click="showEditDialog = false" :disabled="updating"
-                                        :show-icon="false">
-                                        取消
-                                    </CusButton>
-                                    <CusButton type="primary" @click="handleUpdateProfile" :loading="updating"
-                                        :show-icon="false">
-                                        保存
-                                    </CusButton>
-                                </div>
-                            </div>
-                        </ModalBackground>
-                    </Teleport>
-                </div>
+                        <CusButton class="modal-btn" type="primary" @click="handleUpdateProfile" :loading="updating"
+                            :show-icon="false">
+                            保存修改
+                        </CusButton>
+                    </template>
+                </CusModal>
             </div>
         </div>
     </div>
@@ -110,16 +146,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Copy, Female, Male } from 'reicon-vue';
 import { ImTypes, ResourceType, UpdateAction } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
 import { useFriendActions } from '@/src/composables/useFriendActions';
 import { signalWindowReady } from '@/src/utils/window';
+import { copyToClipboard } from '@/src/utils/clipboard';
 import { cacheService, userService } from '@/src/services';
-
-const genderOptions = [
-    { value: ImTypes.Gender.GENDER_MALE, label: '男', icon: '👨' },
-    { value: ImTypes.Gender.GENDER_FEMALE, label: '女', icon: '👩' }
-];
 
 const userStore = useUserStore();
 const { updateMyUserInfo, loadUserInfo } = useFriendActions();
@@ -150,6 +183,11 @@ const maskPhone = (phone?: string) => {
         return phone.slice(0, 3) + '****' + phone.slice(-4);
     }
     return phone;
+};
+
+const copyId = (id: string) => {
+    if (!id) return;
+    void copyToClipboard(id, { successMsg: '用户 ID 已复制' });
 };
 
 const handleAvatarSuccess = async (url: string) => {
@@ -186,6 +224,11 @@ const openEditDialog = () => {
         personal_signature: userInfo.value.personal_signature || ''
     };
     showEditDialog.value = true;
+};
+
+const closeEditDialog = () => {
+    if (updating.value) return;
+    showEditDialog.value = false;
 };
 
 const handleUpdateProfile = async () => {
@@ -255,7 +298,7 @@ onMounted(async () => {
     .scroll-container {
         flex: 1;
         -webkit-app-region: no-drag;
-        overflow: auto;
+        overflow-y: auto;
         position: relative;
     }
 }
@@ -264,201 +307,346 @@ onMounted(async () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-height: 100%;
+    padding: 16px 24px 28px;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto;
     box-sizing: border-box;
+    gap: 14px;
+}
 
-    .avatar-section {
+.hero-card {
+    width: 100%;
+    background: $bg-card;
+    border: 1px solid $color-border;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+
+    .hero-banner {
+        height: 58px;
+        background: linear-gradient(135deg, rgba(24, 144, 255, 0.16) 0%, rgba(56, 189, 248, 0.1) 100%);
+        border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.12));
+    }
+
+    .hero-body {
         display: flex;
         flex-direction: column;
         align-items: center;
-        margin-bottom: $spacing-xl;
+        padding: 0 20px 20px;
+        margin-top: -44px;
 
-        .user-name {
-            margin-top: $spacing-md;
-            font-size: $font-size-xl;
-            font-weight: $font-weight-semibold;
-            color: $color-text-primary;
+        .avatar-ring {
+            padding: 4px;
+            border-radius: 50%;
+            background: $bg-card;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+        }
+
+        .name-row {
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            max-width: 100%;
+
+            .user-name {
+                font-size: 18px;
+                font-weight: $font-weight-semibold;
+                color: $color-text-primary;
+                @include ellipsis;
+            }
+        }
+
+        .uid-pill {
+            margin-top: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: $bg-hover;
+            color: $color-text-secondary;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+
+            .copy-icon {
+                width: 12px;
+                height: 12px;
+                opacity: 0.7;
+            }
+
+            &:hover {
+                background: $bg-active;
+                color: $color-primary;
+
+                .copy-icon {
+                    opacity: 1;
+                }
+            }
         }
 
         .user-signature {
-            margin-top: $spacing-xs;
-            font-size: $font-size-sm;
+            margin: 10px 0 0;
+            font-size: 12.5px;
+            line-height: 1.5;
             color: $color-text-secondary;
-            max-width: 200px;
             text-align: center;
+            max-width: 100%;
             word-break: break-word;
+
+            &.muted {
+                color: $color-text-placeholder;
+            }
         }
     }
+}
 
-    .info-cards {
-        width: 100%;
-        max-width: 400px;
-        display: flex;
-        flex-direction: column;
-        gap: $spacing-md;
+.gender-icon {
+    flex-shrink: 0;
 
-        .info-card {
-            background: $bg-card;
-            border-radius: 12px;
-            padding: $spacing-md $spacing-lg;
-            border: 1px solid $color-border;
+    &.male {
+        color: #3b82f6;
+    }
 
-            .card-title {
-                font-size: $font-size-base;
-                font-weight: $font-weight-medium;
-                color: $color-text-primary;
-                margin-bottom: $spacing-md;
-                padding-bottom: $spacing-sm;
-                border-bottom: 1px solid $color-border;
+    &.female {
+        color: #ec4899;
+    }
+}
+
+.info-cards {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+
+    .info-card {
+        background: $bg-card;
+        border-radius: 14px;
+        padding: 14px 18px 6px;
+        border: 1px solid $color-border;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+
+        .card-title {
+            font-size: 12px;
+            font-weight: $font-weight-semibold;
+            color: $color-text-secondary;
+            letter-spacing: 0.03em;
+            margin-bottom: 6px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.12));
+
+            &:last-child {
+                border-bottom: none;
             }
 
-            .info-row {
-                display: flex;
-                justify-content: space-between;
-                align-items: flex-start;
-                padding: $spacing-sm 0;
+            .label {
+                font-size: 13px;
+                color: $color-text-secondary;
+                flex-shrink: 0;
+            }
 
-                .label {
-                    font-size: $font-size-sm;
-                    color: $color-text-secondary;
-                    flex-shrink: 0;
+            .value {
+                font-size: 13px;
+                color: $color-text-primary;
+                text-align: right;
+                word-break: break-word;
+                max-width: 65%;
+
+                &.mono,
+                .mono {
+                    font-variant-numeric: tabular-nums;
                 }
 
-                .value {
-                    font-size: $font-size-sm;
-                    color: $color-text-primary;
-                    text-align: right;
-                    word-break: break-word;
-                    max-width: 60%;
+                &.muted {
+                    color: $color-text-placeholder;
+                }
 
-                    &.signature {
-                        max-width: 180px;
+                &.signature {
+                    line-height: 1.5;
+                }
+
+                &.copyable {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 5px;
+                    cursor: pointer;
+                    transition: color 0.15s ease;
+
+                    .copy-icon {
+                        width: 12px;
+                        height: 12px;
+                        color: $color-text-placeholder;
+                    }
+
+                    &:hover {
+                        color: $color-primary;
+
+                        .copy-icon {
+                            color: $color-primary;
+                        }
                     }
                 }
             }
         }
     }
+}
 
-    .action-buttons {
-        margin-top: $spacing-xl;
-        display: flex;
-        gap: $spacing-md;
-        width: 100%;
-        max-width: 400px;
+.action-buttons {
+    margin-top: 2px;
+    display: flex;
+    width: 100%;
 
-        :deep(.cus-button) {
-            flex: 1;
-            height: 44px !important;
-            border-radius: 10px !important;
-        }
+    :deep(.cus-button) {
+        flex: 1;
+        height: 42px !important;
+        border-radius: 10px !important;
+        font-size: 14px !important;
+        font-weight: 500;
     }
 }
 
-/* Modal Styles */
-.modal-card {
-    background: $bg-card;
-    border-radius: 16px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-    width: 320px;
-    max-width: 90vw;
+/* 编辑资料表单（承载于 CusModal） */
+.edit-form {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-}
-
-.modal-header {
-    padding: $spacing-md $spacing-lg;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid $color-border;
-    background-color: $bg-body;
-
-    span {
-        font-size: $font-size-lg;
-        font-weight: $font-weight-semibold;
-        color: $color-text-primary;
-    }
-
-    .close-btn {
-        border: none;
-        background: none;
-        font-size: 24px;
-        color: $color-text-placeholder;
-        cursor: pointer;
-        line-height: 1;
-        padding: 0;
-        transition: color $transition-base;
-
-        &:hover {
-            color: $color-text-secondary;
-        }
-    }
-}
-
-.modal-body {
-    padding: $spacing-lg;
-    background: $bg-card;
-    display: flex;
-    flex-direction: column;
-    gap: $spacing-md;
+    gap: 16px;
 
     .form-item {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-
-        &.row-layout {
-            flex-direction: row;
-            justify-content: space-between;
-            align-items: center;
-            padding: 4px 0;
-
-            label {
-                margin-bottom: 0;
-            }
-        }
+        gap: 7px;
 
         label {
-            font-size: $font-size-sm;
+            font-size: 12.5px;
+            font-weight: 500;
             color: $color-text-secondary;
         }
 
         input[type="text"],
         textarea {
-            padding: 8px 12px;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 9px 12px;
             border-radius: 8px;
             border: 1px solid $color-border;
             background: $bg-body;
             color: $color-text-primary;
-            font-size: $font-size-base;
+            font-family: inherit;
+            font-size: 13.5px;
+            line-height: 1.5;
             outline: none;
-            transition: border-color $transition-base;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+
+            &::placeholder {
+                color: $color-text-placeholder;
+            }
 
             &:focus {
+                background: $bg-card;
                 border-color: $color-primary;
+                box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
             }
         }
 
         textarea {
             resize: none;
+            padding-bottom: 22px;
+        }
+    }
+
+    .gender-segment {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+
+        .gender-btn {
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border-radius: 8px;
+            border: 1px solid $color-border;
+            background: $bg-body;
+            color: $color-text-secondary;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.18s ease;
+
+            &:hover {
+                border-color: var(--color-primary-light, #40a9ff);
+                color: $color-text-primary;
+            }
+
+            &.active {
+                background: rgba(24, 144, 255, 0.1);
+                border-color: $color-primary;
+                color: $color-primary;
+            }
+        }
+    }
+
+    .switch-card {
+        flex-direction: row !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: $bg-body;
+        border: 1px solid $color-border;
+
+        .switch-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+
+            .switch-title {
+                font-size: 13px;
+                font-weight: 500;
+                color: $color-text-primary;
+            }
+
+            .switch-desc {
+                font-size: 11.5px;
+                color: $color-text-placeholder;
+            }
+        }
+    }
+
+    .textarea-wrap {
+        position: relative;
+
+        .char-count {
+            position: absolute;
+            right: 10px;
+            bottom: 6px;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+            color: $color-text-placeholder;
+            pointer-events: none;
         }
     }
 }
 
-.modal-footer {
-    padding: $spacing-md $spacing-lg;
-    display: flex;
-    justify-content: flex-end;
-    gap: $spacing-md;
-    border-top: 1px solid $color-border;
-    background-color: $bg-body;
-
-    :deep(.cus-button) {
-        min-width: 80px;
-        height: 36px !important;
-        border-radius: 8px !important;
-        font-size: 14px !important;
-    }
+.modal-btn {
+    min-width: 84px;
+    height: 36px !important;
+    border-radius: 8px !important;
+    font-size: 13.5px !important;
 }
 </style>

@@ -112,6 +112,11 @@ export function setupWindowIpcHandlers(manager: WindowManager): void {
         manager.handleTrayMenuReady(size);
     });
 
+    // 托盘菜单：渲染层透明首帧已提交，主进程恢复窗口不透明度
+    ipcMain.on(IpcChannels.TRAY_MENU_PAINTED, (_event: IpcMainEvent, seq: number) => {
+        manager.handleTrayMenuPainted(seq);
+    });
+
     // 托盘菜单：执行菜单项
     ipcMain.on(IpcChannels.TRAY_MENU_ACTION, (_event: IpcMainEvent, action: TrayMenuAction) => {
         manager.runTrayMenuAction(action);

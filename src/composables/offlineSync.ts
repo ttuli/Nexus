@@ -17,6 +17,7 @@ import { getOfflineTimestamp } from '@/src/store/init';
 import { chatService } from '@/src/services/chatService';
 import { sessionService } from '@/src/services/sessionService';
 import { messageService } from '@/src/services/messageService';
+import { windowService } from '@/src/services/windowService';
 import { getLastContent, isSystemNotificationMessage } from '@/src/utils/messageConverter';
 import { reportSessionRead } from './sessionActions';
 
@@ -55,6 +56,8 @@ async function doSync(signal: AbortSignal): Promise<void> {
     // ── 1. 活跃会话 + 离线消息增量补拉 ─────────────────────────────
     const activeSessions = await chatService.fetchActiveSessions(timestamp);
     const updatedSessions: ImTypes.Session[] = [];
+    // 记录本次补拉到对方新消息的会话，等阶段 2 同步完 is_disturb / unread_count 后统一决定是否播一次提示音
+    const newIncomingSessionKeys = new Set<string>();
     for (const ss of activeSessions) {
         if (signal.aborted) break;
         if (!ss.session_key) continue;
@@ -90,6 +93,16 @@ async function doSync(signal: AbortSignal): Promise<void> {
                         // 补拉的消息只写了库未进内存，该会话的消息缓存已过期
                         messageStore.invalidateMessageCache(ss.session_key);
                     }
+                    // 与在线推送（wsMessageListener）保持一致：排除本人、通话记录、系统通知和已撤回消息
+                    const hasIncomingChatMsg = missing.some(m =>
+                        m.fromUserId !== meId
+                        && m.type !== ImTypes.MessageType.CHAT_CALL
+                        && !isSystemNotificationMessage(m.type)
+                        && m.status !== ImTypes.MessageStatus.MESSAGE_STATUS_RECALLED
+                    );
+                    if (hasIncomingChatMsg) {
+                        newIncomingSessionKeys.add(ss.session_key);
+                    }
                 }
                 // 离线撤回对齐（内存侧）：SQLite 已在 service 侧落库；原消息仍在内存
                 // （当前列表或 LRU 缓存，updateMessageStatus 两处都搜）时就地更新
@@ -124,6 +137,7 @@ async function doSync(signal: AbortSignal): Promise<void> {
 
     // ── 2. 服务端未读数对齐（按 session_id 匹配本地会话）─────────────
     if (signal.aborted) return;
+    let serverMetaSynced = false;
     try {
         const userSessions = await chatService.fetchUserSessions();
         const toPersist: ImTypes.Session[] = [];
@@ -143,10 +157,27 @@ async function doSync(signal: AbortSignal): Promise<void> {
             });
             if (updated) toPersist.push(toRaw(updated) as ImTypes.Session);
         }
+        serverMetaSynced = true;
         if (toPersist.length > 0) {
             void sessionService.saveMany(toPersist);
         }
     } catch (e) {
         console.error('[OfflineSync] sync server unread counts failed:', e);
+    }
+
+    // ── 3. 离线新消息提示音（合并为单次提醒，避免多条离线消息连续刷屏）──
+    if (!signal.aborted && newIncomingSessionKeys.size > 0) {
+        const shouldPlaySound = Array.from(newIncomingSessionKeys).some((sessionKey) => {
+            if (sessionKey === sessionStore.currentSessionKey) return false;
+            const session = sessionStore.getSession(sessionKey);
+            // 免打扰会话静默（is_disturb: 2=开启）
+            if (session?.is_disturb === 2) return false;
+            // 服务端未读数同步成功时，确认该会话确实存在未读（排除首次换设备同步已读历史时误响）
+            if (serverMetaSynced && (Number(session?.unread_count) || 0) <= 0) return false;
+            return true;
+        });
+        if (shouldPlaySound) {
+            windowService.playNotificationSound();
+        }
     }
 }

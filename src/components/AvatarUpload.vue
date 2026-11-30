@@ -1,17 +1,20 @@
 <template>
-  <div class="avatar-upload" :class="{ 'is-preview-open': previewVisible }" @click.capture.stop="onContainerClick"
-    :title="title">
-    <Avatar :uid="uid" :type="type" :width="'100%'" :height="'100%'" :radius="'50%'" />
-    <div class="avatar-overlay">
-      <svg viewBox="0 0 24 24" class="camera-icon">
-        <path
-          d="M12 15.5c1.93 0 3.5-1.57 3.5-3.5s-1.57-3.5-3.5-3.5-3.5 1.57-3.5 3.5 1.57 3.5 3.5 3.5zM17.5 9c.28 0 .5-.22.5-.5s-.22-.5-.5-.5-.5.22-.5.5.22.5.5.5zM20 4h-3.17l-1.24-1.35c-.37-.41-.91-.65-1.47-.65H9.88c-.56 0-1.1.24-1.47.65L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z" />
-      </svg>
-    </div>
+  <div class="avatar-upload" :class="{ 'is-preview-open': previewVisible }" @click.capture.stop="onContainerClick">
+    <CusTooltip :content="title" :disabled="previewVisible" placement="top">
+      <div class="avatar-trigger">
+        <Avatar :uid="uid" :type="type" :width="'100%'" :height="'100%'" :radius="'50%'" />
+        <div class="avatar-overlay">
+          <svg viewBox="0 0 24 24" class="camera-icon">
+            <path
+              d="M12 15.5c1.93 0 3.5-1.57 3.5-3.5s-1.57-3.5-3.5-3.5-3.5 1.57-3.5 3.5 1.57 3.5 3.5 3.5zM17.5 9c.28 0 .5-.22.5-.5s-.22-.5-.5-.5-.5.22-.5.5.22.5.5.5zM20 4h-3.17l-1.24-1.35c-.37-.41-.91-.65-1.47-.65H9.88c-.56 0-1.1.24-1.47.65L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z" />
+          </svg>
+        </div>
+      </div>
+    </CusTooltip>
     <input ref="avatarInput" type="file" accept="image/*" @change="handleAvatarChange" style="display: none" />
 
     <!-- 头像预览弹窗 -->
-    <CusModal :visible="previewVisible" title="修改头像" width="360px" @close="handleOverlayClick">
+    <CusModal :visible="previewVisible" title="修改头像" width="360px" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
       <div class="avatar-crop-container" @mousedown="startDrag" @touchstart.prevent="startDrag"
         @wheel.prevent="handleWheel">
         <div class="crop-mask"></div>
@@ -51,6 +54,8 @@ interface Props {
   title?: string
   maxSize?: number // MB
   type?: 'user' | 'group'
+  /** 是否允许点击遮罩空白处关闭头像裁剪弹窗（默认 true 保持原有复用行为） */
+  closeOnBackdrop?: boolean
 }
 
 interface Emits {
@@ -59,7 +64,8 @@ interface Emits {
 
 const props = withDefaults(defineProps<Props>(), {
   title: '点击修改头像',
-  maxSize: 5 // Default to 5MB, more reasonable
+  maxSize: 5, // Default to 5MB, more reasonable
+  closeOnBackdrop: true
 })
 
 const emit = defineEmits<Emits>()
@@ -333,7 +339,10 @@ const confirmUpload = async () => {
     if (!blob) throw new Error('Failed to create blob')
 
     const croppedFile = new File([blob], selectedFile.value.name, { type: 'image/jpeg' })
-    const { promise } = fileService.uploadFile(croppedFile, ApiTypes.file.FileType.FileTypeAvatar)
+    const fileType = props.type === 'group'
+      ? ApiTypes.file.FileType.FileTypeGroupAvatar
+      : ApiTypes.file.FileType.FileTypeAvatar
+    const { promise } = fileService.uploadFile(croppedFile, fileType)
     const url = await promise;
 
     emit('success', url)
@@ -371,6 +380,15 @@ onUnmounted(() => {
 
   &.is-preview-open {
     cursor: default;
+  }
+
+  .avatar-trigger {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   &:hover {

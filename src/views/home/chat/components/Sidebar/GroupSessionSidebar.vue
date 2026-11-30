@@ -4,22 +4,33 @@
 
             <!-- 群信息卡片 -->
             <div class="group-info-card">
-                <Avatar type="group" :uid="targetIdVal" width="50px" height="50px" class="group-avatar" />
-                <div class="group-name" :title="groupInfo.name">{{ groupInfo.name }}</div>
+                <AvatarUpload
+                    v-if="isOwnerOrAdmin"
+                    :uid="targetIdVal"
+                    type="group"
+                    title="点击修改群头像"
+                    :close-on-backdrop="false"
+                    class="group-avatar"
+                    style="width: 50px; height: 50px;"
+                    @success="handleAvatarSuccess"
+                />
+                <Avatar v-else type="group" :uid="targetIdVal" width="50px" height="50px" class="group-avatar" />
+                <CusTooltip :content="groupInfo.name" placement="top">
+                    <div class="group-name">{{ groupInfo.name }}</div>
+                </CusTooltip>
                 <div class="group-id-row">
                     <span>群号: {{ groupInfo.id }}</span>
-                    <el-tooltip content="复制群号" placement="top" :show-after="500">
+                    <CusTooltip content="复制群号" placement="top">
                         <el-icon class="copy-icon" @click="copyGroupId">
                             <CopyDocument />
                         </el-icon>
-                    </el-tooltip>
+                    </CusTooltip>
                 </div>
-                <CusButton class="group-action-btn" type="normal" :show-icon="false" v-if="isOwnerOrAdmin" @click="openGroupSettings" style="width: auto; height: 32px;">
-                    <svg viewBox="0 0 1024 1024" class="btn-icon">
-                        <path d="M589.6 128h-155.2c-14.2 0-26.2 10.3-28.5 24.4l-14.7 90.7c-21.9 8.2-42.5 19.8-61.3 34.3l-83.6-38.3c-13-5.9-28.1-1.3-35.8 10.5l-77.6 118.8c-7.7 11.8-5.3 27.5 5.5 36.4l70.7 58.2c-1.3 10.5-2 21.2-2 32s0.7 21.5 2 32l-70.7 58.2c-10.8 8.9-13.2 24.6-5.5 36.4l77.6 118.8c7.7 11.8 22.8 16.4 35.8 10.5l83.6-38.3c18.8 14.5 39.4 26.1 61.3 34.3l14.7 90.7c2.3 14.1 14.3 24.4 28.5 24.4h155.2c14.2 0 26.2-10.3 28.5-24.4l14.7-90.7c21.9-8.2 42.5-19.8 61.3-34.3l83.6 38.3c13 5.9 28.1 1.3 35.8-10.5l77.6-118.8c7.7-11.8 5.3-27.5-5.5-36.4l-70.7-58.2c1.3-10.5 2-21.2 2-32s-0.7-21.5-2-32l70.7-58.2c10.8-8.9 13.2-24.6 5.5-36.4l-77.6-118.8c-7.7-11.8-22.8-16.4-35.8-10.5l-83.6 38.3c-18.8-14.5-39.4-26.1-61.3-34.3l-14.7-90.7c-2.3-14.1-14.3-24.4-28.5-24.4z m-77.6 512c-70.7 0-128-57.3-128-128s57.3-128 128-128 128 57.3 128 128-57.3 128-128 128z" fill="currentColor"></path>
-                    </svg>
-                    <span>设置</span>
-                </CusButton>
+                <CusTooltip v-if="isOwnerOrAdmin" content="群设置" placement="top">
+                    <button type="button" class="group-action-btn" aria-label="群设置" @click="openGroupSettings">
+                        <Setting class="app-icon app-icon--sm" />
+                    </button>
+                </CusTooltip>
             </div>
 
             <!-- 群成员列表 -->
@@ -29,17 +40,17 @@
 
             <!-- 我在本群的昵称 -->
             <div class="detail-group mt-15">
-                <div class="detail-item remark-item">
-                    <span class="label">群昵称</span>
-                    <div class="value-wrapper" v-if="!isEditingNickname">
-                        <span class="value">{{ currentUserMember?.nickname || '未设置' }}</span>
-                        <el-icon class="edit-icon" @click="startEditNickname">
+                <div class="detail-item remark-item clickable" @click="editMyNickname">
+                    <span class="label">我在本群的昵称</span>
+                    <div class="value-wrapper">
+                        <CusTooltip :content="currentUserMember?.nickname || ''" placement="top">
+                            <span class="value" :class="{ muted: !currentUserMember?.nickname }">
+                                {{ currentUserMember?.nickname || '未设置' }}
+                            </span>
+                        </CusTooltip>
+                        <el-icon class="edit-icon">
                             <Edit />
                         </el-icon>
-                    </div>
-                    <div class="edit-wrapper" v-else>
-                        <el-input :ref="setNicknameInputRef" v-model.trim="editNicknameValue" size="small" :maxlength="20"
-                            placeholder="请输入本群昵称" @blur="handleSaveNickname" @keyup.enter="handleSaveNickname" />
                     </div>
                 </div>
             </div>
@@ -76,31 +87,43 @@
 
         <!-- 群设置模态弹窗 -->
         <CusModal :visible="settingsDialogVisible" title="修改群设置" width="380px" @close="settingsDialogVisible = false">
-            <div class="form-group">
-                <label>群聊名称</label>
-                <div class="input-wrapper">
-                    <input v-model="editForm.name" type="text" placeholder="请输入群名" class="modal-input" maxlength="30" />
+            <div class="group-settings-form">
+                <div class="form-group">
+                    <label for="group-settings-name">群聊名称</label>
+                    <input
+                        id="group-settings-name"
+                        v-model="editForm.name"
+                        type="text"
+                        placeholder="请输入群名"
+                        class="modal-input"
+                        maxlength="30"
+                    />
                 </div>
-            </div>
-            <div class="form-group row-layout">
-                <label>需要验证</label>
-                <CusSwitch
-                    v-model="editForm.join_type"
-                    :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
-                    :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT"
-                    :cooldown="0"
-                />
-            </div>
-            <div class="form-group">
-                <label>群公告</label>
-                <div class="input-wrapper textarea-wrapper">
-                    <textarea
-                        v-model="editForm.notice"
-                        placeholder="请输入群公告"
-                        class="modal-textarea"
-                        rows="4"
-                        maxlength="200"
-                    ></textarea>
+                <div class="form-group switch-card">
+                    <div class="switch-text">
+                        <span class="switch-title">需要验证</span>
+                        <span class="switch-desc">开启后，新成员加群需经管理员同意</span>
+                    </div>
+                    <CusSwitch
+                        v-model="editForm.join_type"
+                        :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
+                        :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT"
+                        :cooldown="0"
+                    />
+                </div>
+                <div class="form-group">
+                    <label for="group-settings-notice">群公告</label>
+                    <div class="textarea-wrap">
+                        <textarea
+                            id="group-settings-notice"
+                            v-model="editForm.notice"
+                            placeholder="请输入群公告"
+                            class="modal-textarea scroll-bar-thin"
+                            rows="4"
+                            maxlength="200"
+                        ></textarea>
+                        <span class="char-count">{{ editForm.notice.length }}/200</span>
+                    </div>
                 </div>
             </div>
             <template #footer>
@@ -142,6 +165,7 @@
 
 <script setup lang="ts">
 import { CopyDocument, Edit } from '@element-plus/icons-vue';
+import { Setting } from 'reicon-vue';
 import { ImTypes } from '@shared/types';
 import { useGroupActions } from '@/src/composables/useGroupActions';
 import { useGroupSessionSidebar } from '@/src/composables/useGroupSessionSidebar';
@@ -171,12 +195,9 @@ const {
     isOwnerOrAdmin,
     // 群号
     copyGroupId,
+    handleAvatarSuccess,
     // 昵称编辑
-    isEditingNickname,
-    editNicknameValue,
-    setNicknameInputRef,
-    startEditNickname,
-    handleSaveNickname,
+    editMyNickname,
     // 群设置
     settingsDialogVisible,
     submitLoading,
@@ -244,7 +265,7 @@ const confirmQuitGroup = async () => {
                 height: 50px;
                 border-radius: 50%;
                 object-fit: cover;
-                background-color: #e2e8f0;
+                background-color: var(--bg-hover, #e2e8f0);
             }
 
             .group-name {
@@ -277,13 +298,28 @@ const confirmQuitGroup = async () => {
 
             .group-action-btn {
                 grid-area: action;
-                width: auto;
-                height: 30px;
-                padding: 0 10px;
+                margin-left: 6px;
+                width: 28px;
+                height: 28px;
+                padding: 0;
+                border: none;
+                border-radius: 8px;
+                background: transparent;
+                color: $color-text-secondary;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
 
-                .btn-icon {
-                    width: 14px;
-                    height: 14px;
+                &:hover {
+                    background-color: var(--bg-hover);
+                    color: $color-primary;
+                }
+
+                &:active {
+                    background-color: var(--bg-active);
+                    transform: scale(0.94);
                 }
             }
         }
@@ -315,15 +351,25 @@ const confirmQuitGroup = async () => {
                 }
 
                 &.remark-item {
+                    &.clickable {
+                        cursor: pointer;
+
+                        &:hover .edit-icon {
+                            color: var(--color-primary);
+                        }
+                    }
+
                     .value-wrapper {
                         display: flex;
                         align-items: center;
                         justify-content: flex-end;
                         flex: 1;
+                        min-width: 0;
                         gap: 8px;
                         overflow: hidden;
 
                         .edit-icon {
+                            flex-shrink: 0;
                             cursor: pointer;
                             color: var(--text-secondary);
                             font-size: 14px;
@@ -336,13 +382,12 @@ const confirmQuitGroup = async () => {
                         }
                     }
 
-                    .edit-wrapper {
-                        flex: 1;
-                        display: flex;
-                        justify-content: flex-end;
+                    .value {
+                        @include ellipsis;
+                        min-width: 0;
 
-                        .el-input {
-                            width: 150px;
+                        &.muted {
+                            color: $color-text-placeholder;
                         }
                     }
                 }
@@ -406,72 +451,103 @@ const confirmQuitGroup = async () => {
     }
 }
 
-.form-group {
+.group-settings-form {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    align-items: flex-start;
-    margin-bottom: 20px;
+    gap: 16px;
 
-    &:last-child {
-        margin-bottom: 0;
-    }
+    .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
 
-    label {
-        font-size: 14px;
-        color: #4e5969;
-        font-weight: 500;
-    }
-
-    .input-wrapper {
-        width: 100%;
-        background: #f2f3f5;
-        border-radius: 6px;
-        padding: 8px 12px;
-        border: 1px solid transparent;
-        transition: all 0.2s;
-        box-sizing: border-box;
-
-        &:focus-within {
-            border-color: #3370ff;
-            background: #ffffff;
+        label {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: $color-text-secondary;
         }
 
-        .modal-input {
+        .modal-input,
+        .modal-textarea {
             width: 100%;
-            border: none;
-            background: transparent;
+            box-sizing: border-box;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid $color-border;
+            background: $bg-body;
+            color: $color-text-primary;
+            font-family: inherit;
+            font-size: 13.5px;
+            line-height: 1.5;
             outline: none;
-            font-size: 14px;
-            color: #1d2129;
-            padding: 0;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+
+            &::placeholder {
+                color: $color-text-placeholder;
+            }
+
+            &:focus {
+                background: $bg-card;
+                border-color: $color-primary;
+                box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
+            }
         }
 
         .modal-textarea {
-            width: 100%;
-            border: none;
-            background: transparent;
-            outline: none;
-            font-size: 14px;
-            color: #1d2129;
             resize: none;
-            font-family: inherit;
-            padding: 0;
+            padding-bottom: 22px;
+            display: block;
         }
     }
 
-    &.row-layout {
+    .switch-card {
         flex-direction: row;
-        justify-content: space-between;
         align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: $bg-body;
+        border: 1px solid $color-border;
 
-        label {
-            margin-bottom: 0;
+        .switch-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+
+            .switch-title {
+                font-size: 13px;
+                font-weight: 500;
+                color: $color-text-primary;
+            }
+
+            .switch-desc {
+                font-size: 11.5px;
+                color: $color-text-placeholder;
+            }
+        }
+    }
+
+    .textarea-wrap {
+        position: relative;
+
+        .char-count {
+            position: absolute;
+            right: 10px;
+            bottom: 6px;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+            color: $color-text-placeholder;
+            pointer-events: none;
         }
     }
 }
 
 .dialog-btn {
-    width: 80px;
+    min-width: 84px;
+    height: 36px !important;
+    border-radius: 8px !important;
+    font-size: 13.5px !important;
 }
 </style>

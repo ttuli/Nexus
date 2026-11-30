@@ -6,70 +6,92 @@
 
         <!-- 顶部工具栏 -->
         <div class="toolbar">
-            <el-tooltip content="表情" placement="top" :show-after="500">
+            <CusTooltip content="表情" placement="top">
                 <div class="icon-wrapper" ref="emojiBtnRef" @click="toggleEmojiPicker">
                     <Smileys class="app-icon app-icon--md app-icon--btn" />
                 </div>
-            </el-tooltip>
+            </CusTooltip>
 
-            <el-tooltip content="图片" placement="top" :show-after="500">
+            <CusTooltip content="图片" placement="top">
                 <div class="icon-wrapper" @click="triggerImageSelect">
                     <Image class="app-icon app-icon--md app-icon--btn" />
                 </div>
-            </el-tooltip>
+            </CusTooltip>
 
-            <el-tooltip content="文件" placement="top" :show-after="500">
+            <CusTooltip content="文件" placement="top">
                 <div class="icon-wrapper" @click="triggerFileSelect">
                     <Document class="app-icon app-icon--md app-icon--btn" />
                 </div>
-            </el-tooltip>
+            </CusTooltip>
 
-            <el-tooltip content="历史消息" placement="top" :show-after="500">
+            <CusTooltip content="历史消息" placement="top">
                 <div class="icon-wrapper history-btn" @click="emit('openHistory')">
                     <History class="app-icon app-icon--md app-icon--btn" />
                 </div>
-            </el-tooltip>
+            </CusTooltip>
 
-            <input type="file" ref="imageInputRef" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp" style="display: none"
+            <input type="file" ref="imageInputRef" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp" multiple style="display: none"
                 @change="handleImageSelect">
-            <input type="file" ref="fileInputRef" style="display: none" @change="handleFileSelect">
+            <input type="file" ref="fileInputRef" multiple style="display: none" @change="handleFileSelect">
         </div>
 
         <EmojiPicker :visible="emojiPickerVisible" :trigger-rect="emojiTriggerRect" @select="onEmojiSelect"
             @close="emojiPickerVisible = false" />
 
         <!-- 独立封装的富文本输入组件 -->
-        <div class="input-wrapper">
+        <div class="input-wrapper" @keydown.esc="handleEsc">
             <RichEditor 
                 ref="richEditorRef" 
+                :external-drop="externalDrop"
                 @sendText="emit('send', $event)"
                 @sendImage="emit('sendImage', $event)"
                 @sendFile="emit('sendFile', $event)" 
             />
         </div>
 
-        <!-- 底部操作栏 -->
+        <!-- 底部操作栏（左侧引用预览条 + 右侧提示与发送按钮） -->
         <div class="actions">
-            <span class="tip">Enter 发送，Ctrl+Enter 换行</span>
-            <CusButton type="primary" :show-icon="false" class="send-btn" @click="richEditorRef?.submit()">
-                发送
-            </CusButton>
+            <div v-if="quote" class="quote-preview">
+                <template v-if="showQuoteThumb">
+                    <span class="quote-sender">{{ quote.senderName }}：</span>
+                    <img :src="quoteThumbUrl" class="quote-thumb" alt="" @error="quoteThumbFailed = true" />
+                </template>
+                <CusTooltip v-else :content="`${quote.senderName}：${quote.summary}`" placement="top">
+                    <span class="quote-text">{{ quote.senderName }}：{{ quote.summary }}</span>
+                </CusTooltip>
+                <CusTooltip content="取消引用 (Esc)" placement="top">
+                    <button class="quote-close" type="button" @click="emit('clearQuote')">&times;</button>
+                </CusTooltip>
+            </div>
+            <div class="action-right">
+                <span class="tip">Enter 发送，Ctrl+Enter 换行</span>
+                <CusButton type="primary" :show-icon="false" class="send-btn" @click="richEditorRef?.submit()">
+                    发送
+                </CusButton>
+            </div>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import EmojiPicker from './components/EmojiPicker.vue';
 import RichEditor from './components/RichEditor.vue';
 import { ElMessage } from 'element-plus';
 import { Smileys, Image, Document, History } from 'reicon-vue';
 import { ALLOWED_IMAGE_EXTS } from '@/src/utils/fileFormat';
+import type { QuotePayload } from '@shared/types/chatMessage';
+import { CacheOptionType, ImTypes } from '@shared/types';
+import { toResourceUrl } from '@/src/utils/resourceUrl';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     disableReason?: string;
+    quote?: QuotePayload | null;
+    externalDrop?: boolean;
 }>(), {
-    disableReason: ''
+    disableReason: '',
+    quote: null,
+    externalDrop: false,
 });
 
 const emit = defineEmits<{
@@ -77,7 +99,31 @@ const emit = defineEmits<{
     (e: 'sendImage', file: File): void;
     (e: 'sendFile', file: File): void;
     (e: 'openHistory'): void;
+    (e: 'clearQuote'): void;
 }>();
+
+const quoteThumbUrl = computed(() => {
+    const q = props.quote;
+    if (!q?.thumbUrl) return '';
+    const isVideo = q.type === ImTypes.MessageType.CHAT_VIDEO || q.type === ImTypes.MessageType.GROUP_VIDEO;
+    return toResourceUrl(q.thumbUrl, {
+        cacheType: isVideo ? CacheOptionType.VIDEO_THUMB : CacheOptionType.IMAGE_THUMB,
+        width: 48,
+        height: 48,
+    });
+});
+
+const quoteThumbFailed = ref(false);
+watch(quoteThumbUrl, () => {
+    quoteThumbFailed.value = false;
+});
+const showQuoteThumb = computed(() => !!quoteThumbUrl.value && !quoteThumbFailed.value);
+
+const handleEsc = () => {
+    if (props.quote) {
+        emit('clearQuote');
+    }
+};
 
 const richEditorRef = ref<InstanceType<typeof RichEditor> | null>(null);
 
@@ -113,14 +159,24 @@ const triggerFileSelect = () => {
 const handleImageSelect = (event: Event) => {
     const target = event.target as HTMLInputElement;
     if (target.files && target.files.length > 0) {
-        const file = target.files[0];
-        const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-        if (!ALLOWED_IMAGE_EXTS.includes(ext)) {
-            ElMessage.error('仅支持 jpg、png、gif、bmp、webp 格式的图片');
-            target.value = '';
-            return;
+        let invalidCount = 0;
+        let inserted = false;
+        for (const file of Array.from(target.files)) {
+            const dotIdx = file.name.lastIndexOf('.');
+            const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
+            if (!ALLOWED_IMAGE_EXTS.includes(ext)) {
+                invalidCount++;
+                continue;
+            }
+            richEditorRef.value?.insertImage(file);
+            inserted = true;
         }
-        richEditorRef.value?.insertImage(file);
+        if (invalidCount > 0) {
+            ElMessage.error('仅支持 jpg、png、gif、bmp、webp 格式的图片');
+        }
+        if (inserted) {
+            richEditorRef.value?.focus();
+        }
     }
     target.value = '';
 };
@@ -128,7 +184,10 @@ const handleImageSelect = (event: Event) => {
 const handleFileSelect = (event: Event) => {
     const target = event.target as HTMLInputElement;
     if (target.files && target.files.length > 0) {
-        richEditorRef.value?.insertFile(target.files[0]);
+        for (const file of Array.from(target.files)) {
+            richEditorRef.value?.insertFile(file);
+        }
+        richEditorRef.value?.focus();
     }
     target.value = '';
 };
@@ -137,6 +196,10 @@ defineExpose({
     insertText: (text: string) => richEditorRef.value?.insertText(text),
     insertImage: (file: File) => richEditorRef.value?.insertImage(file),
     insertFile: (file: File) => richEditorRef.value?.insertFile(file),
+    insertFiles: (files: FileList | File[]) => richEditorRef.value?.insertFiles(files),
+    exportDraft: () => richEditorRef.value?.exportDraft() ?? null,
+    restoreDraft: (draft: Parameters<NonNullable<typeof richEditorRef.value>['restoreDraft']>[0]) =>
+        richEditorRef.value?.restoreDraft(draft),
     clear: () => richEditorRef.value?.clear(),
     focus: () => richEditorRef.value?.focus()
 });
@@ -210,9 +273,74 @@ defineExpose({
 
     .actions {
         display: flex;
-        justify-content: flex-end;
+        justify-content: space-between;
         align-items: center;
+        gap: 12px;
         margin-top: 8px;
+        min-height: 32px;
+
+        .quote-preview {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 58%;
+            min-width: 0;
+            padding: 4px 8px;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.045);
+            color: var(--text-secondary, #64748b);
+            font-size: 12px;
+            line-height: 1.4;
+
+            [data-theme='dark'] & {
+                background: rgba(255, 255, 255, 0.08);
+            }
+
+            .quote-sender {
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+            .quote-thumb {
+                width: 24px;
+                height: 24px;
+                border-radius: 3px;
+                object-fit: cover;
+                flex-shrink: 0;
+            }
+
+            .quote-text {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .quote-close {
+                border: none;
+                background: transparent;
+                color: var(--text-secondary, #94a3b8);
+                font-size: 15px;
+                line-height: 1;
+                padding: 0 2px;
+                cursor: pointer;
+                flex-shrink: 0;
+                border-radius: 50%;
+                transition: color 0.15s ease, background-color 0.15s ease;
+
+                &:hover {
+                    color: $color-text-primary;
+                    background: rgba(0, 0, 0, 0.08);
+                }
+            }
+        }
+
+        .action-right {
+            display: flex;
+            align-items: center;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
 
         .tip {
             font-size: 12px;

@@ -68,6 +68,19 @@ class SettingManager {
     }
 
     /**
+     * 使用系统默认程序打开本地文件
+     * @throws 文件不存在或系统打开失败时抛出异常
+     */
+    async openFile(filePath: string): Promise<void> {
+        if (!filePath) throw new Error('File path is required');
+        if (!fs.existsSync(filePath)) throw new Error('File not found');
+        const errorMsg = await shell.openPath(filePath);
+        if (errorMsg) {
+            throw new Error(errorMsg);
+        }
+    }
+
+    /**
      * 在系统文件管理器中定位并高亮指定文件
      * @throws 文件不存在时抛出异常
      */
@@ -126,16 +139,29 @@ class SettingManager {
             const request = protocol.get(url, (response: any) => {
                 const totalLength = parseInt(response.headers['content-length'] || '0', 10);
                 let downloaded = 0;
+                let lastProgressEmitAt = Date.now();
+                let lastReportedPercent = -1;
 
                 response.on('data', (chunk: Buffer) => {
                     downloaded += chunk.length;
                     if (onProgress && totalLength > 0) {
-                        onProgress(Math.round((downloaded / totalLength) * 100));
+                        const now = Date.now();
+                        if (now - lastProgressEmitAt >= APP_CONSTANTS.downloadProgressIntervalMs) {
+                            const percent = Math.round((downloaded / totalLength) * 100);
+                            lastProgressEmitAt = now;
+                            if (percent !== lastReportedPercent) {
+                                lastReportedPercent = percent;
+                                onProgress(percent);
+                            }
+                        }
                     }
                 });
 
                 response.pipe(file);
                 file.on('finish', () => {
+                    if (onProgress && totalLength > 0 && lastReportedPercent < 100) {
+                        onProgress(100);
+                    }
                     file.close();
                     if (downloadId) this.activeDownloads.delete(downloadId);
                     resolve();

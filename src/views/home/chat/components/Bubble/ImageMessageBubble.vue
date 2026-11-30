@@ -2,7 +2,7 @@
     <div class="image-message-bubble">
         <div class="image-wrapper" :style="wrapperStyle" @click="handleClick">
             <!-- 图片主体 -->
-            <img v-show="imageLoaded" v-if="displayUrl" :src="displayUrl" class="image-content" @error="handleImageError"
+            <img v-show="imageLoaded" v-if="displayUrl" :src="displayUrl" class="image-content" decoding="async" @error="handleImageError"
                 alt="图片消息" @load="imageLoaded = true" />
 
             <!-- 图片加载过程中的 loading spinner -->

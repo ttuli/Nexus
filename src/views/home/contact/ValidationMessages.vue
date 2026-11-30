@@ -1,6 +1,9 @@
 <template>
     <div class="validation-messages">
-        <TitleBar title="验证消息" :need-min="false" :need-max="false" class="title-bar" />
+        <!-- 顶部标题占位：与外层 home/index.vue 的 TitleBar 等高，不重复渲染窗口按钮 -->
+        <div class="page-header">
+            <span class="page-title">验证消息</span>
+        </div>
 
         <div class="content">
             <div class="tabs">
@@ -267,6 +270,24 @@ const getGroupInfo = (groupId: number) => {
     display: flex;
     flex-direction: column;
     background-color: $bg-body;
+
+    .page-header {
+        height: 35px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 120px;
+        box-sizing: border-box;
+        -webkit-app-region: drag;
+
+        .page-title {
+            font-size: 13px;
+            font-weight: 500;
+            color: $color-text-secondary;
+            @include ellipsis;
+        }
+    }
 
     .content {
         flex: 1;

@@ -96,7 +96,7 @@ const menuOptions = computed<MenuOption[]>(() => {
             key: 'toggle_disturb',
             icon: chat.is_disturb === 2 ? Notification : BellOff
         },
-        { label: '删除聊天', key: 'delete', icon: Trash },
+        { label: '删除聊天', key: 'delete', icon: Trash, danger: true, dividerBefore: true },
     ];
 });
 

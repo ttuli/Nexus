@@ -8,7 +8,7 @@ import {
     ILocalTextMessage, ILocalImageMessage,
     ILocalVideoMessage, ILocalAudioMessage, ILocalFileMessage,
 } from '@shared/types';
-import { Renderer_Config as config } from '@shared/config/constants';
+import { getWsMessageVersion } from '@shared/config/websocket';
 import { ulid } from 'ulid';
 import { extractTargetIdFromSessionId } from './sessionUtils';
 
@@ -71,7 +71,14 @@ export interface WsMessageResult<T extends IChatMessage = IChatMessage> {
 
 // ─── Shared base builder (private) ───────────────────────────────────────────
 
-function buildBase(type: ImTypes.MessageType, sessionKey: string, sessionId: string, meId: number, existingClientId?: string) {
+function buildBase(
+    type: ImTypes.MessageType,
+    sessionKey: string,
+    sessionId: string,
+    meId: number,
+    existingClientId?: string,
+    existingExt?: Record<string, string>
+) {
     const clientId = existingClientId || ulid();
 
     const isGroupMsg = [
@@ -92,6 +99,7 @@ function buildBase(type: ImTypes.MessageType, sessionKey: string, sessionId: str
     }
 
     targetId = extractTargetIdFromSessionId(sessionKey, meId) || 0;
+    const normalizedExt = existingExt && Object.keys(existingExt).length > 0 ? { ...existingExt } : undefined;
 
     const baseMsg: ImTypes.BaseMessage = {
         msg_id: '',
@@ -103,13 +111,13 @@ function buildBase(type: ImTypes.MessageType, sessionKey: string, sessionId: str
         msg_seq: '0',
         status: ImTypes.MessageStatus.MESSAGE_STATUS_SENDING,
         client_id: clientId,
-        ext: {}
+        ext: normalizedExt ? { ...normalizedExt } : {}
     };
 
     const wsMsg: ImTypes.WSMessage = {
         type,
         timestamp: Date.now(),
-        version: config.wsMessageVersion,
+        version: getWsMessageVersion(),
         payload: new Uint8Array(),
         sender_id: 0,
         route_target: [targetId],
@@ -132,7 +140,7 @@ function buildBase(type: ImTypes.MessageType, sessionKey: string, sessionId: str
         isRead: true,
         clientId,
         preview: '',
-        ext: undefined as undefined,
+        ext: normalizedExt,
     };
 
     return { clientId, baseMsg, wsMsg, commonFields };
@@ -152,7 +160,7 @@ export function buildTextWsPayload(
 ): ImTypes.WSMessage {
     const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
     const type = isGroup ? ImTypes.MessageType.GROUP_TEXT : ImTypes.MessageType.CHAT_TEXT;
-    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId);
+    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId, localMsg.ext);
 
     wsMsg.payload = ImTypes.TextMessage.encode({
         base: baseMsg,
@@ -170,11 +178,12 @@ export function buildTextWsMessage(
     sessionId: string,
     sessionKey: string,
     sessionType: ImTypes.SessionType,
-    meId: number
+    meId: number,
+    ext?: Record<string, string>
 ): WsMessageResult<ILocalTextMessage> {
     const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
     const type = isGroup ? ImTypes.MessageType.GROUP_TEXT : ImTypes.MessageType.CHAT_TEXT;
-    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId);
+    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId, undefined, ext);
 
     const localMsg: ILocalTextMessage = { ...commonFields, type, content, atList: [] };
     const msg = buildTextWsPayload(localMsg, sessionId, sessionKey, sessionType, meId);

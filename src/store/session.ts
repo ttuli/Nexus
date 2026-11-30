@@ -1,13 +1,30 @@
+import { markRaw } from 'vue';
 import { defineStore } from 'pinia';
 import { ImTypes } from '@shared/types';
-import { Renderer_Config as config } from '@shared/config/constants';
+import { SESSION_CONFIG } from '@shared/config/message';
 import { judgeSessionType } from '@/src/utils/sessionUtils';
 import { seqMax, toSeq } from '@shared/utils/seq';
+
+export interface SessionDraft {
+    html: string;
+    previewText: string;
+    images: Array<{ fileId: string; file: File; url: string; previewPath?: string }>;
+    files: Array<{ fileId: string; file: File }>;
+}
+
+const revokeDraftUrls = (draft?: SessionDraft | null) => {
+    if (!draft) return;
+    for (const img of draft.images) {
+        URL.revokeObjectURL(img.url);
+    }
+};
 
 export const useSessionStore = defineStore('session', {
     state: () => ({
         sessionList: [] as ImTypes.Session[],
         currentSessionKey: '', // 唯一的本地 session_key
+        /** 按会话隔离的未发送草稿（纯内存，应用退出时统一释放 blob URL） */
+        drafts: {} as Record<string, SessionDraft>,
     }),
     actions: {
         /**
@@ -94,7 +111,7 @@ export const useSessionStore = defineStore('session', {
                 this.sortSessionList();
 
                 // 超过最大数量时，移除最后一个
-                if (this.sessionList.length > config.maxSessionListCount) {
+                if (this.sessionList.length > SESSION_CONFIG.maxSessionListCount) {
                     this.sessionList.pop();
                 }
                 sessionToUpdate = newChat;
@@ -151,7 +168,7 @@ export const useSessionStore = defineStore('session', {
                 this.sortSessionList();
 
                 // 超过最大数量时，移除最后一个
-                if (this.sessionList.length > config.maxSessionListCount) {
+                if (this.sessionList.length > SESSION_CONFIG.maxSessionListCount) {
                     this.sessionList.pop();
                 }
             }
@@ -221,6 +238,52 @@ export const useSessionStore = defineStore('session', {
             if (index !== -1) {
                 this.sessionList.splice(index, 1);
             }
+            this.clearDraft(sessionkey);
+        },
+
+        /**
+         * 保存某个会话的输入草稿（空草稿自动清除）
+         */
+        setDraft(sessionKey: string, draft: SessionDraft | null) {
+            if (!sessionKey) return;
+            if (!draft) {
+                this.clearDraft(sessionKey);
+                return;
+            }
+            const prev = this.drafts[sessionKey];
+            if (prev && prev !== draft) {
+                revokeDraftUrls(prev);
+            }
+            // markRaw 避免对原生 File 对象套深层响应式代理
+            this.drafts[sessionKey] = markRaw(draft);
+        },
+
+        /**
+         * 取出并移除会话草稿（blob URL 所有权移交编辑器，不在此释放）
+         */
+        takeDraft(sessionKey: string): SessionDraft | null {
+            if (!sessionKey) return null;
+            const draft = this.drafts[sessionKey] || null;
+            if (draft) {
+                delete this.drafts[sessionKey];
+            }
+            return draft;
+        },
+
+        clearDraft(sessionKey: string) {
+            if (!sessionKey) return;
+            const draft = this.drafts[sessionKey];
+            if (draft) {
+                revokeDraftUrls(draft);
+                delete this.drafts[sessionKey];
+            }
+        },
+
+        clearAllDrafts() {
+            for (const key of Object.keys(this.drafts)) {
+                revokeDraftUrls(this.drafts[key]);
+            }
+            this.drafts = {};
         },
 
         /**

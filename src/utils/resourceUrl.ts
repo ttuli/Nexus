@@ -41,3 +41,35 @@ export function toResourceUrl(pathOrUrl: string, opts: CacheOption): string {
 export function publicUrl(path: string): string {
     return import.meta.env.BASE_URL + path;
 }
+
+/**
+ * 从普通 URL、本地路径或 localcache:// 地址中提取可读文件名
+ */
+export function extractResourceFileName(url: string): string {
+    if (!url) return '';
+    let raw = url;
+    const prefix = `${LOCAL_CACHE_SCHEME}://`;
+    if (raw.startsWith(prefix)) {
+        const encodedPart = raw.slice(prefix.length).split(/[?#]/)[0];
+        if (encodedPart) {
+            try {
+                const base64 = encodedPart.replace(/-/g, '+').replace(/_/g, '/');
+                const bin = atob(base64);
+                const pct = Array.from(bin, (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, '0')}`).join('');
+                raw = decodeURIComponent(pct);
+            } catch {
+                // 解码失败时回退按原字符串解析
+            }
+        }
+    }
+
+    const clean = raw.split(/[?#]/)[0];
+    const parts = clean.split(/[/\\]/).filter(Boolean);
+    const tail = parts[parts.length - 1] || '';
+    if (!tail) return '';
+    try {
+        return decodeURIComponent(tail);
+    } catch {
+        return tail;
+    }
+}

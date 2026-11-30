@@ -1,24 +1,25 @@
 <template>
-  <div
-    class="call-bubble"
-    :class="{
-      'is-self': isSelf,
-      'is-missed': isMissed,
-    }"
-    @click="redial"
-    :title="redialTitle"
-  >
-    <!-- 左侧状态图标徽章 -->
-    <div class="call-badge">
-      <component :is="badgeIcon" class="app-icon app-icon--md" />
-    </div>
+  <CusTooltip :content="redialTitle" placement="top">
+    <div
+      class="call-bubble"
+      :class="{
+        'is-self': isSelf,
+        'is-missed': isMissed,
+      }"
+      @click="redial"
+    >
+      <!-- 左侧状态图标徽章 -->
+      <div class="call-badge">
+        <component :is="badgeIcon" class="app-icon app-icon--md" />
+      </div>
 
-    <!-- 通话类型与状态信息 -->
-    <div class="call-content">
-      <div class="call-title">{{ callTitle }}</div>
-      <div class="call-desc">{{ statusDesc }}</div>
+      <!-- 通话类型与状态信息 -->
+      <div class="call-content">
+        <div class="call-title">{{ callTitle }}</div>
+        <div class="call-desc">{{ statusDesc }}</div>
+      </div>
     </div>
-  </div>
+  </CusTooltip>
 </template>
 
 <script setup lang="ts">

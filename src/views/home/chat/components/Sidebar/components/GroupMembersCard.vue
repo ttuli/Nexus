@@ -14,9 +14,14 @@
                     <div class="role-badge admin" v-else-if="member.role === ImTypes.GroupRole.GROUP_ROLE_ADMIN">管理
                     </div>
                 </div>
-                <div class="name" :title="member.nickname || member.user_id.toString()">
-                    {{ member.user_id === userStore.getUserID() ? '我' : (member.nickname || userStore.getUser(member.user_id)?.user_name) }}
-                </div>
+                <CusTooltip
+                    :content="member.nickname || userStore.getUser(member.user_id)?.user_name || member.user_id.toString()"
+                    placement="top"
+                >
+                    <div class="name">
+                        {{ member.user_id === userStore.getUserID() ? '我' : (member.nickname || userStore.getUser(member.user_id)?.user_name) }}
+                    </div>
+                </CusTooltip>
             </div>
             <div class="member-item" @click="$emit('invite')" v-if="canInvite">
                 <div class="invite-btn">+</div>

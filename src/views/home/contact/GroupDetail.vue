@@ -1,14 +1,18 @@
 <template>
     <div class="group-detail">
-        <TitleBar title="群组详情" :need-min="false" :need-max="false" />
+        <!-- 顶部标题占位：与外层 home/index.vue 的 TitleBar 等高，不重复渲染窗口按钮 -->
+        <div class="page-header">
+            <span class="page-title">群组详情</span>
+        </div>
 
         <div class="main-content" v-if="groupInfo">
             <div class="content-scroll">
                 <!-- Header Info -->
                 <div class="info-card">
                     <div class="header-row">
-                        <template v-if="groupInfo.owner_id === userStore.userID">
-                            <AvatarUpload :uid="groupInfo.id" type="group" class="group-avatar"
+                        <template v-if="isOwnerOrAdmin">
+                            <AvatarUpload :uid="groupInfo.id" type="group" title="点击修改群头像"
+                                :close-on-backdrop="false" class="group-avatar"
                                 style="width: 80px; height: 80px;" @success="handleAvatarSuccess" />
                         </template>
                         <template v-else>
@@ -19,12 +23,14 @@
                             <div class="main-info">
                                 <h2 class="group-name">{{ groupInfo.name }}</h2>
                             </div>
-                            <div class="group-id" @click="copyGroupId" title="点击复制">
-                                群号: {{ groupInfo.id }}
-                                <el-icon class="copy-icon">
-                                    <CopyDocument />
-                                </el-icon>
-                            </div>
+                            <CusTooltip content="点击复制" placement="top">
+                                <div class="group-id" @click="copyGroupId">
+                                    群号: {{ groupInfo.id }}
+                                    <el-icon class="copy-icon">
+                                        <CopyDocument />
+                                    </el-icon>
+                                </div>
+                            </CusTooltip>
                         </div>
                     </div>
                 </div>
@@ -107,6 +113,7 @@ const {
     members,
     myNickname,
     isMember,
+    isOwnerOrAdmin,
     copyGroupId: copyGroupIdToClipboard,
     updateGroup,
 } = useGroup(groupId);
@@ -186,6 +193,24 @@ const handleJoin = async () => {
     display: flex;
     flex-direction: column;
     background-color: $bg-body;
+
+    .page-header {
+        height: 35px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 120px;
+        box-sizing: border-box;
+        -webkit-app-region: drag;
+
+        .page-title {
+            font-size: 13px;
+            font-weight: 500;
+            color: $color-text-secondary;
+            @include ellipsis;
+        }
+    }
 
     .main-content {
         flex: 1;

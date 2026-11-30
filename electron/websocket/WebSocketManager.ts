@@ -36,7 +36,7 @@ const DEFAULT_CONFIG: Required<WsManagerConfig> = {
 export class WebSocketManager extends EventEmitter {
     private ws: WebSocket | null = null;
     private config: Required<WsManagerConfig>;
-    // 构造时传入的实例级配置，优先级高于全局 Main_Config.wsConfig（init 时合并）
+    // 构造时传入的实例级配置，优先级高于全局 getWsConfig()（init 时合并）
     private readonly instanceConfig: WsManagerConfig;
     private state: ConnectionState = ConnectionState.DISCONNECTED;
     private reconnectAttempts: number = 0;

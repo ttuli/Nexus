@@ -27,3 +27,35 @@ export const MESSAGE_FILTER_CONFIG = {
         MessageType.GROUP_OP_NOTIFICATION,
     ] as readonly MessageType[],
 } as const;
+
+/** 消息列表与气泡 UI 交互/展示配置 */
+export const MESSAGE_UI_CONFIG = {
+    /** 消息进入发送中状态（SENDING / SENT）后延迟多久才显示转圈图标（毫秒），避免正常秒发时闪一下转圈 */
+    sendingSpinnerDelayMs: 800,
+    /** 聊天窗口里相邻两条消息的发送时间相差超过这么久，就另起一个时间分组（组首那条的上方显示时间戳） */
+    messageTimeGroupGapMs: 5 * 60 * 1000,
+} as const;
+
+/** 会话列表与消息内存缓存配置 */
+export const SESSION_CONFIG = {
+    /** 侧边栏会话列表最大保留条数 */
+    maxSessionListCount: 40,
+    /** 内存中保留消息列表缓存的会话数上限（LRU 淘汰） */
+    maxCachedMessageSessions: 8,
+} as const;
+
+/**
+ * 全局 Emoji 显示尺寸配置
+ * - inlineSizeScale：全程序正文/输入框/气泡/历史消息/会话摘要等内联 emoji 相对当前文字字号的缩放倍率
+ *   （通过 @font-face size-adjust + unicode-range 全局生效，零 DOM 侵入，不破坏 contenteditable 光标与复制粘贴）
+ * - pickerFontSizePx：表情选择器面板中单个 emoji 的显示字号（px）
+ * - pickerCellSizePx：表情选择器面板中单个格子的宽高（px）
+ */
+export const EMOJI_UI_CONFIG = {
+    /** 内联 emoji 相对所在文字字号的缩放倍率（如 1.15 表示 115%，14px 正文下约 16px） */
+    inlineSizeScale: 1.15,
+    /** 表情选择器内单个 emoji 的显示大小（px） */
+    pickerFontSizePx: 22,
+    /** 表情选择器内单个格子的宽高（px） */
+    pickerCellSizePx: 32,
+} as const;

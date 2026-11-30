@@ -6,11 +6,13 @@
         <div class="search-panel">
             <div class="search-box">
                 <Search class="app-icon app-icon--sm search-icon" />
-                <input v-model="keywordInput" class="search-input" placeholder="搜索文字或文件名" spellcheck="false"
+                <input ref="searchInputRef" v-model="keywordInput" class="search-input" placeholder="搜索文字或文件名" spellcheck="false"
                     @keydown.enter="applyFilterNow" @keydown.esc="clearKeyword" />
-                <span v-show="keywordInput" class="clear-btn" title="清空" @click="clearKeyword">
-                    <CloseCircle class="app-icon app-icon--sm" />
-                </span>
+                <CusTooltip v-if="keywordInput" content="清空" placement="bottom">
+                    <span class="clear-btn" @click="clearKeyword">
+                        <CloseCircle class="app-icon app-icon--sm" />
+                    </span>
+                </CusTooltip>
             </div>
             <div class="category-tabs">
                 <span v-for="tab in CATEGORY_TABS" :key="tab.label" class="category-tab"
@@ -21,7 +23,7 @@
         </div>
 
         <!-- 滚轮不会触发菜单的外部点击关闭，菜单是 fixed 定位，内容滚走后就对不上了，主动关掉 -->
-        <div ref="listRef" class="history-list scroll-bar-thin" @scroll="handleScroll" @wheel.passive="closeMenu">
+        <div ref="listRef" class="history-list scroll-bar-thin" @scroll.passive="handleScroll" @wheel.passive="closeMenu">
             <!-- 容器常驻，不随有无消息 v-if：与行同批新建时，行的 ref 回调触发时还没插进文档，
                  量出的高度是 0，要等 ResizeObserver 下一帧才校正，首屏滚到底会停在半路 -->
             <div class="virtual-container" :style="{ height: `${virtualizer.getTotalSize()}px` }">
@@ -42,7 +44,7 @@
                     :ref="el => { if (el) virtualizer.measureElement(el as Element) }" :data-index="row.index"
                     class="virtual-row" :style="{ transform: `translateY(${row.start}px)` }">
                     <HistoryMessageItem :message="messages[row.index]" :group-id="groupId" :keyword="filter.keyword"
-                        :date-label="dateLabelAt(row.index)" @jump="jumpTo" @contextmenu="openMenu" />
+                        :date-label="dayLabels[row.index]" @jump="jumpTo" @contextmenu="openMenu" />
                 </div>
 
                 <!-- 往上翻时丢掉过最新那头：底部留白（paddingEnd）里显示往下加载的状态 -->
@@ -101,7 +103,7 @@ import HistoryMessageItem from './components/HistoryMessageItem.vue';
 /** 顶部「加载中 / 没有更早的消息了」所占高度，同时是虚拟列表的 paddingStart（底部有更新的消息时也留这么高） */
 const STATUS_HEIGHT = 40;
 /** 离顶部 / 底部小于这个距离就开始加载更早 / 更新的一页 */
-const LOAD_THRESHOLD = 240;
+const LOAD_THRESHOLD = 480;
 /** 输入关键词停顿这么久再查 */
 const KEYWORD_DEBOUNCE_MS = 300;
 const CATEGORY_TABS: { label: string; value?: HistoryMessageCategory }[] = [
@@ -128,11 +130,29 @@ const groupId = computed(() =>
 
 const listRef = ref<HTMLElement | null>(null);
 
+/** 每条消息是否开启新的一天：按 messages 缓存，避免 getItemKey 和模板在滚动时反复 new Date() */
+const dayStarts = computed(() => {
+    const list = messages.value;
+    let prevDay = -1;
+    return list.map((msg) => {
+        const day = startOfDay(msg.sendTime);
+        const isNew = day !== prevDay;
+        prevDay = day;
+        return isNew;
+    });
+});
+
+const dayLabels = computed(() => {
+    const list = messages.value;
+    const starts = dayStarts.value;
+    return list.map((msg, index) => (starts[index] ? formatDateDivider(msg.sendTime) : ''));
+});
+
 const virtualizer = useVirtualizer(computed(() => ({
     count: messages.value.length,
     getScrollElement: () => listRef.value,
     estimateSize: () => 72,
-    overscan: 8,
+    overscan: 6,
     paddingStart: STATUS_HEIGHT,
     paddingEnd: hasNewer.value ? STATUS_HEIGHT : 12,
     getItemKey: (index: number) => {
@@ -140,7 +160,7 @@ const virtualizer = useVirtualizer(computed(() => ({
         if (!msg) return index;
         // 带不带日期分隔会改变行高，而它取决于前一条：往更早翻、从头部丢弃时首尾附近的行会变。
         // 作为 key 的一部分，变了就当新行重新测量，免得沿用旧的实测高度
-        return `${historyMessageKey(msg) || index}${startsNewDay(index) ? '|d' : ''}`;
+        return `${historyMessageKey(msg) || index}${dayStarts.value[index] ? '|d' : ''}`;
     },
 })));
 
@@ -152,6 +172,17 @@ const scrollToBottom = () => {
     const last = messages.value.length - 1;
     // 动态高度下首屏只有估算值，scrollToIndex 会在后续几帧里随实测高度自行校正到真正的底部
     if (last >= 0) virtualizer.value.scrollToIndex(last, { align: 'end' });
+};
+
+let lastResultVersion = resultVersion.value;
+let lastScrollTop = 0;
+let scrollRafId: number | null = null;
+
+const cancelPendingScrollCheck = () => {
+    if (scrollRafId !== null) {
+        cancelAnimationFrame(scrollRafId);
+        scrollRafId = null;
+    }
 };
 
 /**
@@ -176,28 +207,53 @@ const findAnchor = (el: HTMLElement, prev: IChatMessage[], next: IChatMessage[])
 // 更新后按它在新列表里的位置补回 scrollTop。换会话、换筛选、回到最新是整体替换，之后会滚到最新一条。
 // watch 默认在组件更新前执行，此时 DOM 还是旧的
 watch(messages, (next, prev) => {
+    if (resultVersion.value !== lastResultVersion) {
+        lastResultVersion = resultVersion.value;
+        return;
+    }
     const el = listRef.value;
     if (!el || prev.length === 0 || next.length === 0) return;
-    const anchor = findAnchor(el, prev, next);
-    if (anchor) {
-        nextTick(() => {
-            const index = next.findIndex(m => historyMessageKey(m) === anchor.key);
-            // 渲染新行时已经实测了一部分高度，但 measurementsCache 要等下次重算才更新：先调 getVirtualItems() 让它按
-            // 最新的实测高度重算，再取锚点的位置。还没渲染过的行按估算高度排位，之后实测出的差值都在视口上方，虚拟列表会自己补偿
-            virtualizer.value.getVirtualItems();
-            const item = virtualizer.value.measurementsCache[index];
-            if (item) el.scrollTop = item.start - anchor.offset;
-        });
+
+    // 纯尾部追加（未从头部裁剪）：视口上方条目索引未变，跳过 DOM 读取与位置补偿
+    const isPureAppend = next.length > prev.length
+        && historyMessageKey(next[0]) === historyMessageKey(prev[0])
+        && historyMessageKey(next[prev.length - 1]) === historyMessageKey(prev[prev.length - 1]);
+    if (!isPureAppend) {
+        const anchor = findAnchor(el, prev, next);
+        if (anchor) {
+            nextTick(() => {
+                const index = next.findIndex(m => historyMessageKey(m) === anchor.key);
+                // 渲染新行时已经实测了一部分高度，但 measurementsCache 要等下次重算才更新：先调 getVirtualItems() 让它按
+                // 最新的实测高度重算，再取锚点的位置。还没渲染过的行按估算高度排位，之后实测出的差值都在视口上方，虚拟列表会自己补偿
+                virtualizer.value.getVirtualItems();
+                const item = virtualizer.value.measurementsCache[index];
+                if (item) {
+                    el.scrollTop = item.start - anchor.offset;
+                    lastScrollTop = el.scrollTop;
+                }
+            });
+        }
     }
     // 撤回移除后可能撑不满窗口，没有滚动条就不会触发翻页，补一次
     if (next.length < prev.length && !loading.value) void nextTick().then(fillViewport);
 });
 
-const handleScroll = () => {
+const evaluateScroll = () => {
+    scrollRafId = null;
     const el = listRef.value;
     if (!el) return;
-    if (el.scrollTop < LOAD_THRESHOLD) void loadOlder();
-    else if (hasNewer.value && el.scrollHeight - el.scrollTop - el.clientHeight < LOAD_THRESHOLD) void loadNewer();
+    const scrollTop = el.scrollTop;
+    const scrollingUp = scrollTop <= lastScrollTop;
+    const scrollingDown = scrollTop >= lastScrollTop;
+    lastScrollTop = scrollTop;
+
+    if (scrollingUp && scrollTop < LOAD_THRESHOLD) void loadOlder();
+    else if (scrollingDown && hasNewer.value && el.scrollHeight - scrollTop - el.clientHeight < LOAD_THRESHOLD) void loadNewer();
+};
+
+const handleScroll = () => {
+    if (scrollRafId !== null) return;
+    scrollRafId = requestAnimationFrame(evaluateScroll);
 };
 
 /**
@@ -216,16 +272,23 @@ const fillViewport = async () => {
 
 /** 列表整体换了一批（换会话、换筛选、重试、回到最新）：停在最新一条，消息少到撑不满时继续往前加载 */
 const showLatest = async () => {
+    cancelPendingScrollCheck();
     await nextTick();
     scrollToBottom();
+    if (listRef.value) lastScrollTop = listRef.value.scrollTop;
     await fillViewport();
 };
 
 // ─── 搜索栏 ─────────────────────────────────────────────────────────────────
 
+const searchInputRef = ref<HTMLInputElement | null>(null);
 const keywordInput = ref('');
 const activeCategory = ref<HistoryMessageCategory>();
 let keywordTimer: ReturnType<typeof setTimeout> | undefined;
+
+const focusSearch = () => {
+    void nextTick(() => searchInputRef.value?.focus());
+};
 
 /** 按搜索栏当前的关键词和类型重新加载（条件没变时什么都不做） */
 const applyFilterNow = async () => {
@@ -253,10 +316,13 @@ const clearKeyword = () => {
 const openSession = async (key: string) => {
     // 换会话时搜索栏一并复位，与 open 清空的筛选条件保持一致
     clearTimeout(keywordTimer);
+    cancelPendingScrollCheck();
+    lastScrollTop = 0;
     // 菜单里记的是上一个会话的消息，不能再拿它按新会话跳转
     closeMenu();
     keywordInput.value = '';
     activeCategory.value = undefined;
+    focusSearch();
     if (!(await open(key))) return;
     await showLatest();
 };
@@ -265,22 +331,6 @@ const openSession = async (key: string) => {
 const showLatestPage = async () => {
     if (!(await reloadLatest())) return;
     await showLatest();
-};
-
-// ─── 日期分隔 ───────────────────────────────────────────────────────────────
-
-/** 本条是否与上一条不在同一天（列表首条总算新的一天） */
-const startsNewDay = (index: number) => {
-    const current = messages.value[index];
-    if (!current) return false;
-    const previous = messages.value[index - 1];
-    return !previous || startOfDay(previous.sendTime) !== startOfDay(current.sendTime);
-};
-
-/** 与上一条不在同一天时，在本条上方显示日期 */
-const dateLabelAt = (index: number) => {
-    const current = messages.value[index];
-    return current && startsNewDay(index) ? formatDateDivider(current.sendTime) : '';
 };
 
 // ─── 双击跳转 ───────────────────────────────────────────────────────────────
@@ -332,12 +382,14 @@ windowService.onWindowData<HistoryWindowConfig>((data) => {
 
 onMounted(() => {
     signalWindowReady();
+    focusSearch();
     const key = route.query.sessionKey as string;
     if (key) void openSession(key);
 });
 
 onBeforeUnmount(() => {
     clearTimeout(keywordTimer);
+    cancelPendingScrollCheck();
     windowService.offWindowData();
 });
 </script>
@@ -497,6 +549,7 @@ onBeforeUnmount(() => {
             top: 0;
             left: 0;
             width: 100%;
+            will-change: transform;
         }
 
         .list-empty {

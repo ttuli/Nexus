@@ -110,6 +110,10 @@ export const IpcChannels = {
     TRAY_MENU_READY: 'tray:menu-ready',
     /** 弹层已显示，通知渲染层播放入场动画（窗口复用，DOM 不重建，必须显式触发） */
     TRAY_MENU_SHOW: 'tray:menu-show',
+    /** 渲染层已把透明首帧提交给合成器，通知主进程恢复窗口不透明度（遮蔽 Windows DWM 残留旧帧，避免二次弹出闪动） */
+    TRAY_MENU_PAINTED: 'tray:menu-painted',
+    /** 主进程 → 渲染层：弹层即将收起，趁窗口尚未 hide() 时把卡片重置为透明帧刷入 DWM */
+    TRAY_MENU_HIDE: 'tray:menu-hide',
     /** 托盘菜单项被点击，携带 TrayMenuAction */
     TRAY_MENU_ACTION: 'tray:menu-action',
     /** 托盘菜单请求收起（点击空白处、Esc） */
@@ -134,6 +138,7 @@ export const IpcChannels = {
     SETTINGS_SELECT_STORAGE_PATH: 'settings:select-storage-path',
 
     // 系统操作相关
+    SYSTEM_OPEN_FILE: 'system:open-file',
     SYSTEM_SHOW_IN_FOLDER: 'system:show-in-folder',
     SYSTEM_FILE_EXISTS: 'system:file-exists',
     SYSTEM_DOWNLOAD_FILE: 'system:download-file',

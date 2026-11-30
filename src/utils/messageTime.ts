@@ -3,7 +3,7 @@
  * 这里都是纯函数；「今天」由调用方传入（见 composables/useToday），跨天后重新计算就得到新的写法
  */
 
-import { Renderer_Config } from '@shared/config/constants';
+import { MESSAGE_UI_CONFIG } from '@shared/config/message';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
@@ -25,7 +25,7 @@ const hasTime = (timestamp: number | undefined): timestamp is number => !!timest
 export function startsTimeGroup(sendTime: number, previousSendTime: number | undefined): boolean {
     if (!hasTime(sendTime)) return false;
     if (!hasTime(previousSendTime)) return true;
-    return Math.abs(sendTime - previousSendTime) > Renderer_Config.messageTimeGroupGapMs
+    return Math.abs(sendTime - previousSendTime) > MESSAGE_UI_CONFIG.messageTimeGroupGapMs
         || startOfDay(sendTime) !== startOfDay(previousSendTime);
 }
 

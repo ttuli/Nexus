@@ -361,7 +361,7 @@ class WindowManager {
 
     const onBlur = () => {
       if (this.isValidWindow(window) && windowConfig.hooks?.onBlur) {
-        try { windowConfig.hooks.onBlur(window); } catch (e) { console.error(e); }
+        try { windowConfig.hooks.onBlur(window, this); } catch (e) { console.error(e); }
       }
     };
 
@@ -611,6 +611,13 @@ class WindowManager {
    */
   public handleTrayMenuReady(size: TrayMenuSize): void {
     this.trayMenu.handleReady(size);
+  }
+
+  /**
+   * 托盘菜单弹层：渲染层已提交透明首帧，恢复窗口不透明度
+   */
+  public handleTrayMenuPainted(seq: number): void {
+    this.trayMenu.handlePainted(seq);
   }
 
   /**

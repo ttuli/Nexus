@@ -4,30 +4,50 @@
         <TitleBar class="title-bar" :title="currentTitle" :need-max="true" theme="dark" />
 
         <!-- Image Container -->
-        <div class="image-container" ref="containerRef">
+        <div class="image-container" ref="containerRef" @dblclick="toggleFitOrActual">
             <img v-if="currentUrl" ref="imgRef" :src="currentUrl" class="viewer-image" :style="imageStyle"
                 draggable="false" @load="handleImageLoad" />
         </div>
 
         <!-- Toolbar -->
         <div class="toolbar" @mousedown.stop>
-            <div class="tool-btn" @click="rotate(-90)" title="向左旋转">
-                <RotateLeft class="app-icon app-icon--sm" />
-            </div>
-            <div class="tool-btn right-rotate" @click="rotate(90)" title="向右旋转">
-                <RotateRight class="app-icon app-icon--sm" />
-            </div>
+            <CusTooltip content="向左旋转" placement="top">
+                <div class="tool-btn" @click="rotate(-90)">
+                    <RotateLeft class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
+            <CusTooltip content="向右旋转" placement="top">
+                <div class="tool-btn right-rotate" @click="rotate(90)">
+                    <RotateRight class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
             <div class="divider"></div>
-            <div class="tool-btn" @click="zoom(-0.1)" title="缩小">
-                <SearchZoomOut class="app-icon app-icon--sm" />
-            </div>
-            <div class="tool-btn" @click="zoom(0.1)" title="放大">
-                <SearchZoomIn class="app-icon app-icon--sm" />
-            </div>
+            <CusTooltip content="缩小 (-)" placement="top">
+                <div class="tool-btn" @click="zoom(-0.15)">
+                    <SearchZoomOut class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
+            <CusTooltip content="恢复适应窗口 (0)" placement="top">
+                <div class="zoom-label" @click="fitToWindow">
+                    {{ Math.round(scale * 100) }}%
+                </div>
+            </CusTooltip>
+            <CusTooltip content="放大 (+)" placement="top">
+                <div class="tool-btn" @click="zoom(0.15)">
+                    <SearchZoomIn class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
             <div class="divider"></div>
-            <div class="tool-btn" @click="downloadImage" title="保存图片">
-                <Download class="app-icon app-icon--sm" />
-            </div>
+            <CusTooltip content="复制图片" placement="top">
+                <div class="tool-btn" @click="copyImage">
+                    <Copy class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
+            <CusTooltip content="保存图片" placement="top">
+                <div class="tool-btn" @click="downloadImage">
+                    <Download class="app-icon app-icon--sm" />
+                </div>
+            </CusTooltip>
         </div>
     </div>
 </template>
@@ -35,7 +55,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
-import { RotateLeft, RotateRight, SearchZoomIn, SearchZoomOut, Download } from 'reicon-vue';
+import { Copy, RotateLeft, RotateRight, SearchZoomIn, SearchZoomOut, Download } from 'reicon-vue';
+import { windowService } from '@/src/services';
+import { extractResourceFileName } from '@/src/utils/resourceUrl';
 import { signalWindowReady } from '@/src/utils/window';
 import { ElMessage } from 'element-plus';
 
@@ -44,6 +66,7 @@ const route = useRoute();
 const urls = ref<string[]>([]);
 const currentIndex = ref(0);
 const scale = ref(1);
+let fitScale = 1;
 const rotation = ref(0);
 const position = ref({ x: 0, y: 0 });
 const isDragging = ref(false);
@@ -55,11 +78,10 @@ const imgRef = ref<HTMLImageElement | null>(null);
 
 // Computed
 const currentUrl = computed(() => urls.value[currentIndex.value] || '');
+const currentFileName = computed(() => extractResourceFileName(currentUrl.value) || 'Image');
 const currentTitle = computed(() => {
-    const url = currentUrl.value;
-    if (!url) return 'Photo Viewer';
-    const name = url.split('/').pop() || 'Image';
-    return `图片查看 - ${name}`;
+    if (!currentUrl.value) return 'Photo Viewer';
+    return `图片查看 - ${currentFileName.value}`;
 });
 
 const imageStyle = computed(() => ({
@@ -92,11 +114,13 @@ onMounted(() => {
     }
 
     window.addEventListener('resize', debouncedFitToWindow);
+    window.addEventListener('keydown', handleKeydown);
     signalWindowReady();
 });
 
 onUnmounted(() => {
     window.removeEventListener('resize', debouncedFitToWindow);
+    window.removeEventListener('keydown', handleKeydown);
     window.removeEventListener('mousemove', handleMouseMove);
     window.removeEventListener('mouseup', handleMouseUp);
     if (resizeTimer) clearTimeout(resizeTimer);
@@ -115,6 +139,7 @@ const fitToWindow = () => {
     const containerH = containerRef.value.clientHeight;
     const imgW = imgRef.value.naturalWidth;
     const imgH = imgRef.value.naturalHeight;
+    if (!imgW || !imgH) return;
 
     // Reset state
     rotation.value = 0;
@@ -123,7 +148,32 @@ const fitToWindow = () => {
     // Calc fit scale
     const scaleW = containerW / imgW;
     const scaleH = containerH / imgH;
-    scale.value = Math.min(scaleW, scaleH, 1) * 0.9; // 90% fit
+    fitScale = Math.min(scaleW, scaleH, 1) * 0.9; // 90% fit
+    scale.value = fitScale;
+};
+
+/** 双击在「适应窗口」与「1:1 原图 / 2x」之间切换 */
+const toggleFitOrActual = () => {
+    if (!imgRef.value) return;
+    if (Math.abs(scale.value - fitScale) < 0.05) {
+        scale.value = fitScale < 0.98 ? 1 : 2;
+        position.value = { x: 0, y: 0 };
+        checkBoundary();
+    } else {
+        fitToWindow();
+    }
+};
+
+const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+        windowService.close();
+    } else if (e.key === '0') {
+        fitToWindow();
+    } else if (e.key === '=' || e.key === '+') {
+        zoom(0.15);
+    } else if (e.key === '-' || e.key === '_') {
+        zoom(-0.15);
+    }
 };
 
 const rotate = (deg: number) => {
@@ -136,19 +186,30 @@ const zoom = (delta: number) => {
     checkBoundary();
 };
 
-// requestAnimationFrame throttle for wheel zoom
+// requestAnimationFrame throttle for wheel zoom（围绕鼠标指针位置缩放）
 let rafPending = false;
 let pendingDelta = 0;
+let lastWheelClient = { x: 0, y: 0 };
 
 const handleWheel = (e: WheelEvent) => {
     e.preventDefault();
     pendingDelta += e.deltaY;
+    lastWheelClient = { x: e.clientX, y: e.clientY };
     if (rafPending) return;
     rafPending = true;
 
     requestAnimationFrame(() => {
+        const prevScale = scale.value;
         const zoomFactor = -0.001 * pendingDelta;
-        const newScale = Math.max(0.1, Math.min(5, scale.value * (1 + zoomFactor)));
+        const newScale = Math.max(0.1, Math.min(5, prevScale * (1 + zoomFactor)));
+        if (containerRef.value && prevScale > 0 && newScale !== prevScale) {
+            const rect = containerRef.value.getBoundingClientRect();
+            const mx = lastWheelClient.x - (rect.left + rect.width / 2);
+            const my = lastWheelClient.y - (rect.top + rect.height / 2);
+            const ratio = newScale / prevScale;
+            position.value.x = mx - (mx - position.value.x) * ratio;
+            position.value.y = my - (my - position.value.y) * ratio;
+        }
         scale.value = newScale;
         pendingDelta = 0;
         rafPending = false;
@@ -218,14 +279,46 @@ const handleMouseUp = () => {
     window.removeEventListener('mouseup', handleMouseUp);
 };
 
+const copyImage = async () => {
+    if (!currentUrl.value) return;
+    try {
+        const resp = await fetch(currentUrl.value);
+        const rawBlob = await resp.blob();
+        // ClipboardItem 仅广泛支持 image/png，统一通过离屏 canvas 转为 PNG
+        const bitmap = await createImageBitmap(rawBlob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            bitmap.close();
+            throw new Error('canvas context unavailable');
+        }
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const pngBlob = await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
+        });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+        ElMessage.success('图片已复制到剪贴板');
+    } catch (e) {
+        console.error('[PhotoViewer] copyImage failed:', e);
+        ElMessage.error('复制图片失败');
+    }
+};
+
 const downloadImage = () => {
+    if (!currentUrl.value) return;
+    const rawName = extractResourceFileName(currentUrl.value);
+    const hasExt = /\.[a-zA-Z0-9]{1,8}$/.test(rawName);
+    const fileName = rawName ? (hasExt ? rawName : `${rawName}.png`) : `image-${Date.now()}.png`;
     const link = document.createElement('a');
     link.href = currentUrl.value;
-    link.download = `image-${Date.now()}.png`; // or extract extension
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    ElMessage.success("保存成功")
+    ElMessage.success('保存成功');
 };
 
 </script>
@@ -300,6 +393,22 @@ const downloadImage = () => {
             &:hover {
                 background: rgba(255, 255, 255, 0.2);
                 transform: scale(1.1);
+            }
+        }
+
+        .zoom-label {
+            min-width: 42px;
+            text-align: center;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+            color: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            padding: 3px 6px;
+            border-radius: 6px;
+            transition: background 0.2s;
+
+            &:hover {
+                background: rgba(255, 255, 255, 0.16);
             }
         }
 

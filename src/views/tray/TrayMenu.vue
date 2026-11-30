@@ -27,7 +27,7 @@ import { Home, Setting, Logout, PowerOff } from 'reicon-vue';
 import { trayService } from '@/src/services';
 import { APP_CONSTANTS, APP_ICON, TRAY_MENU_CONFIG } from '@shared/config/constants';
 import { publicUrl } from '@/src/utils/resourceUrl';
-import { TrayMenuAction } from '@shared/types/window';
+import { TrayMenuAction, TrayMenuShowPayload } from '@shared/types/window';
 
 interface TrayMenuItem {
     action: TrayMenuAction;
@@ -40,17 +40,37 @@ interface TrayMenuItem {
 const menuItems: TrayMenuItem[] = [
     { action: TrayMenuAction.ShowHome, label: '打开主界面', icon: markRaw(Home) },
     { action: TrayMenuAction.OpenSettings, label: '设置', icon: markRaw(Setting) },
-    { action: TrayMenuAction.Logout, label: '退出登录', icon: markRaw(Logout) },
+    { action: TrayMenuAction.Logout, label: '注销', icon: markRaw(Logout) },
     { action: TrayMenuAction.Quit, label: `退出`, icon: markRaw(PowerOff), danger: true },
 ];
 
 const logo = ref(publicUrl(APP_ICON.normal));
 const cardRef = ref<HTMLElement | null>(null);
 /**
- * 入场动画开关。窗口是复用的（只 hide 不销毁），所以卡片必须在收起时退回透明，
- * 下次显示才有起点可播 —— 顺带把 Windows 重新合成透明窗时可能露出的脏帧盖掉。
+ * 入场动画开关。窗口是复用的（只 hide 不销毁），卡片需在收起及每次展示首帧重置为透明，
+ * 配合主进程 setOpacity(0) + TRAY_MENU_PAINTED 握手，把 Windows DWM 残留旧帧彻底遮蔽后再播入场动画。
  */
 const entering = ref(false);
+let showRaf1: number | null = null;
+let showRaf2: number | null = null;
+let showPaintTimer: number | null = null;
+/** 递增令牌，防止 await nextTick() 期间收到隐藏或新一轮显示导致旧协程继续执行 */
+let showToken = 0;
+
+const cancelPendingShow = () => {
+    if (showRaf1 !== null) {
+        cancelAnimationFrame(showRaf1);
+        showRaf1 = null;
+    }
+    if (showRaf2 !== null) {
+        cancelAnimationFrame(showRaf2);
+        showRaf2 = null;
+    }
+    if (showPaintTimer !== null) {
+        clearTimeout(showPaintTimer);
+        showPaintTimer = null;
+    }
+};
 
 const handleLogoError = () => {
     logo.value = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="%231890ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
@@ -84,17 +104,56 @@ const handleKeydown = (event: KeyboardEvent) => {
 };
 
 /**
- * 窗口隐藏时把卡片退回透明。
- * 覆盖所有收起路径（失焦、点菜单项、Esc、点空白），因为它们最终都是主进程 hide 窗口；
- * 而"显示"用主进程的 TRAY_MENU_SHOW 驱动，两边不重复触发。
- *
- * 万一这里的 visibilitychange 不触发，卡片会一直停在不透明态，退化成"直接出现没有动画"，
- * 而不会卡在透明态导致菜单看不见。
+ * 收到主进程即将收起通知，或窗口进入 hidden 态时立即把卡片退回透明。
+ * 主进程会在真正的 window.hide() 前留出 hideFlushMs 缓冲期，让此次 opacity: 0 真正刷进 DWM。
  */
+const handleMenuHide = () => {
+    showToken++;
+    cancelPendingShow();
+    entering.value = false;
+};
+
 const handleVisibilityChange = () => {
     if (document.visibilityState === 'hidden') {
-        entering.value = false;
+        handleMenuHide();
     }
+};
+
+/**
+ * 收到主进程展示指令后复位到透明首帧并重播入场动画；
+ * 仅在极速重开（上次收起未刷完透明帧）时按 needPaintAck 走双 rAF + DWM 落盘延时并回执。
+ */
+const handleMenuShow = async ({ seq, needPaintAck }: TrayMenuShowPayload) => {
+    const token = ++showToken;
+    cancelPendingShow();
+    entering.value = false;
+    await nextTick();
+    if (token !== showToken) return;
+
+    // 强制回流，确保每次弹出 CSS 动画都从 0% 重新播放
+    void cardRef.value?.offsetWidth;
+
+    if (!needPaintAck) {
+        entering.value = true;
+        return;
+    }
+
+    // 极速重开兜底：双 rAF 后再留出 rapidReopenRevealDelayMs 给 GPU/DWM 落盘透明帧，
+    // 防止 240Hz 高刷屏下双 rAF 仅 6~10ms 就提前恢复 opacity=1
+    showRaf1 = requestAnimationFrame(() => {
+        showRaf1 = null;
+        if (token !== showToken) return;
+        showRaf2 = requestAnimationFrame(() => {
+            showRaf2 = null;
+            if (token !== showToken) return;
+            showPaintTimer = window.setTimeout(() => {
+                showPaintTimer = null;
+                if (token !== showToken) return;
+                trayService.notifyMenuPainted(seq);
+                entering.value = true;
+            }, TRAY_MENU_CONFIG.rapidReopenRevealDelayMs);
+        });
+    });
 };
 
 onMounted(async () => {
@@ -104,15 +163,19 @@ onMounted(async () => {
     reportSize();
     window.addEventListener('keydown', handleKeydown);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    trayService.onMenuShow(() => {
-        entering.value = true;
+    trayService.onMenuHide(handleMenuHide);
+    trayService.onMenuShow((payload) => {
+        void handleMenuShow(payload);
     });
 });
 
 onUnmounted(() => {
+    showToken++;
+    cancelPendingShow();
     window.removeEventListener('keydown', handleKeydown);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     trayService.offMenuShow();
+    trayService.offMenuHide();
 });
 </script>
 
@@ -140,7 +203,7 @@ onUnmounted(() => {
     border-radius: var(--radius-lg, 12px);
     box-shadow: var(--shadow-md);
     transition: background-color $transition-base, border-color $transition-base;
-    // 默认透明：窗口 show 的瞬间卡片不可见，把系统重新合成透明窗的那一两帧脏内容盖掉
+    // 默认透明：配合主进程 setOpacity(0) + TRAY_MENU_PAINTED 握手遮蔽 DWM 残留旧帧
     opacity: 0;
 
     &.is-entering {

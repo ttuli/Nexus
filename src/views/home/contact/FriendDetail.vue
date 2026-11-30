@@ -15,7 +15,9 @@
                         </div>
                         <div class="text-info">
                             <div class="main-info">
-                                <h2 class="name" :title="displayName">{{ displayName }}</h2>
+                                <CusTooltip :content="displayName" placement="top">
+                                    <h2 class="name">{{ displayName }}</h2>
+                                </CusTooltip>
                                 <Male
                                     v-if="userInfo.gender === ImTypes.Gender.GENDER_MALE"
                                     class="gender-icon male app-icon app-icon--sm"
@@ -35,10 +37,12 @@
                             >
                                 昵称: {{ userInfo.user_name }}
                             </div>
-                            <div class="user-id" @click="handleCopy(String(userInfo.user_id))" title="点击复制 ID">
-                                <span>ID: {{ userInfo.user_id }}</span>
-                                <Copy class="copy-icon app-icon app-icon--xs" />
-                            </div>
+                            <CusTooltip content="点击复制 ID" placement="top">
+                                <div class="user-id" @click="handleCopy(String(userInfo.user_id))">
+                                    <span>ID: {{ userInfo.user_id }}</span>
+                                    <Copy class="copy-icon app-icon app-icon--xs" />
+                                </div>
+                            </CusTooltip>
                         </div>
                     </div>
                 </div>

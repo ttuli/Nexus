@@ -25,10 +25,6 @@ jest.mock('../electron/windows/windowManager', () => ({
 // 3. Mock config (固定超时时间等配置，保证测试结果稳定且可预期)
 jest.mock('@shared/config/constants', () => ({
   LOCAL_CACHE_SCHEME: 'localcache',
-  Main_Config: {
-    maxCacheItems: 100,
-    cacheExpirationMs: 1000 * 60, // 固定 1 分钟
-  },
   APP_CONSTANTS: {
     ApplicationName: 'Nexus',
     maxImageWidth: 280,
@@ -36,6 +32,18 @@ jest.mock('@shared/config/constants', () => ({
     imageCompressQuality: 85,
   },
 }));
+
+jest.mock('@shared/config/storage', () => {
+  const actual = jest.requireActual('@shared/config/storage');
+  return {
+    ...actual,
+    CACHE_CONFIG: {
+      ...actual.CACHE_CONFIG,
+      maxItems: 100,
+      expirationMs: 1000 * 60, // 固定 1 分钟
+    },
+  };
+});
 
 describe('CacheManager', () => {
   beforeEach(() => {

@@ -1,14 +1,15 @@
 <template>
     <div 
         class="rich-editor-container" 
-        :class="{ 'is-dragging': isDragging }"
+        :class="{ 'is-dragging': isDragging && !externalDrop }"
         @dragover="handleDragOver"
         @dragleave="handleDragLeave"
         @drop="handleDrop"
         @click="handleClick"
+        @dblclick="handleDblClick"
     >
-        <!-- 拖拽提示遮罩 -->
-        <div class="drag-mask" v-if="isDragging">
+        <!-- 拖拽提示遮罩（外部容器接管整区拖拽时由外部统一绘制） -->
+        <div class="drag-mask" v-if="isDragging && !externalDrop">
             <span class="drag-tip">松开鼠标添加图片 / 文件</span>
         </div>
 
@@ -33,16 +34,23 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, nextTick } from 'vue';
 import { ALLOWED_IMAGE_EXTS, formatFileSize as formatSize } from '@/src/utils/fileFormat';
+import { CacheOptionType } from '@shared/types';
+import { toResourceUrl } from '@/src/utils/resourceUrl';
+import { openPhotoViewer } from '@/src/utils/window';
+import { settingService } from '@/src/services/settingService';
+import type { SessionDraft } from '@/src/store/session';
 
 type MessageSegment =
     | { type: 'text'; content: string }
     | { type: 'image'; file: File; url: string; fileId: string }
     | { type: 'file'; file: File; fileId: string };
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     placeholder?: string;
+    externalDrop?: boolean;
 }>(), {
-    placeholder: '发送消息...'
+    placeholder: '发送消息...',
+    externalDrop: false,
 });
 
 const emit = defineEmits<{
@@ -54,9 +62,10 @@ const emit = defineEmits<{
 const editorRef = ref<HTMLDivElement | null>(null);
 const isDragging = ref(false);
 const isComposing = ref(false);
-const imageFileMap = new Map<string, { file: File; url: string }>();
+const imageFileMap = new Map<string, { file: File; url: string; previewPath?: string }>();
 const fileMap = new Map<string, { file: File }>();
 let lastRange: Range | null = null;
+let openingPreview = false;
 
 const escapeHtml = (str: string): string => {
     const div = document.createElement('div');
@@ -121,6 +130,7 @@ const insertImage = (file: File) => {
     img.contentEditable = 'false';
     img.dataset.fileId = fileId;
     img.alt = file.name || '图片';
+    img.title = '双击查看大图';
 
     const range = getEffectiveRange();
     range.deleteContents();
@@ -190,6 +200,40 @@ const handleClick = (e: MouseEvent) => {
     focus();
 };
 
+const handleDblClick = async (e: MouseEvent) => {
+    const imgEl = (e.target as HTMLElement | null)?.closest('.rich-editor-image') as HTMLImageElement | null;
+    if (!imgEl?.dataset.fileId) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (openingPreview) return;
+    const imgInfo = imageFileMap.get(imgEl.dataset.fileId);
+    if (!imgInfo) return;
+
+    openingPreview = true;
+    try {
+        // PhotoViewer 是独立窗口，生产环境下 file:// 的 blob: URL 无法跨窗口访问，
+        // 统一转为 localcache:// 路径；剪贴板粘贴的截图无磁盘路径时先落盘到私有缓存并复用。
+        let localPath = imgInfo.previewPath || window.webUtils.getPathForFile(imgInfo.file);
+        if (!localPath) {
+            const buffer = new Uint8Array(await imgInfo.file.arrayBuffer());
+            localPath = await settingService.saveImageBuffer(buffer, imgInfo.file.name);
+        }
+        imgInfo.previewPath = localPath;
+
+        const resourceUrl = toResourceUrl(localPath, { cacheType: CacheOptionType.IMAGE });
+        const initialSize = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0
+            ? { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
+            : undefined;
+        await openPhotoViewer([resourceUrl], 0, initialSize);
+    } catch (err) {
+        console.error('[RichEditor] Failed to open photo viewer:', err);
+    } finally {
+        openingPreview = false;
+    }
+};
+
 const handlePaste = (e: ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items || items.length === 0) return;
@@ -221,35 +265,45 @@ const handlePaste = (e: ClipboardEvent) => {
     if (text) document.execCommand('insertText', false, text);
 };
 
-const handleDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = true;
-};
+const insertFiles = (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
 
-const handleDragLeave = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = false;
-};
-
-const handleDrop = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = false;
-
-    const files = e.dataTransfer?.files;
-    if (!files || files.length === 0) return;
-
-    for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    for (const file of list) {
+        const dotIdx = file.name.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
         if (file.type.startsWith('image/') || ALLOWED_IMAGE_EXTS.includes(ext)) {
             insertImage(file);
         } else {
             insertFile(file);
         }
     }
+    focus();
+};
+
+const handleDragOver = (e: DragEvent) => {
+    if (props.externalDrop) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging.value = true;
+};
+
+const handleDragLeave = (e: DragEvent) => {
+    if (props.externalDrop) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging.value = false;
+};
+
+const handleDrop = (e: DragEvent) => {
+    if (props.externalDrop) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isDragging.value = false;
+
+    const files = e.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    insertFiles(files);
 };
 
 const handleKeyDown = (e: KeyboardEvent) => {
@@ -352,6 +406,78 @@ const focus = () => {
     });
 };
 
+/**
+ * 导出当前未发送的草稿并移交附件资源所有权（不 revoke blob URL），空内容返回 null
+ */
+const exportDraft = (): SessionDraft | null => {
+    const el = editorRef.value;
+    if (!el) return null;
+
+    const segments = parseContent();
+    const previewParts: string[] = [];
+    const activeImageIds = new Set<string>();
+    const activeFileIds = new Set<string>();
+
+    for (const seg of segments) {
+        if (seg.type === 'text') {
+            const cleaned = seg.content.replace(/\s+/g, ' ').trim();
+            if (cleaned) previewParts.push(cleaned);
+        } else if (seg.type === 'image') {
+            activeImageIds.add(seg.fileId);
+            previewParts.push('[图片]');
+        } else if (seg.type === 'file') {
+            activeFileIds.add(seg.fileId);
+            previewParts.push(`[文件] ${seg.file.name}`);
+        }
+    }
+
+    const previewText = previewParts.join(' ').trim();
+    const images: SessionDraft['images'] = [];
+    for (const [fileId, info] of imageFileMap.entries()) {
+        if (activeImageIds.has(fileId)) {
+            images.push({ fileId, file: info.file, url: info.url, previewPath: info.previewPath });
+        } else {
+            // 已被用户用 Backspace 从编辑器删掉的残留图片立即释放 URL
+            URL.revokeObjectURL(info.url);
+        }
+    }
+
+    const files: SessionDraft['files'] = [];
+    for (const [fileId, info] of fileMap.entries()) {
+        if (activeFileIds.has(fileId)) {
+            files.push({ fileId, file: info.file });
+        }
+    }
+
+    const html = previewText || images.length > 0 || files.length > 0 ? el.innerHTML : '';
+    el.innerHTML = '';
+    imageFileMap.clear();
+    fileMap.clear();
+    lastRange = null;
+
+    if (!previewText && images.length === 0 && files.length === 0) {
+        return null;
+    }
+    return { html, previewText: previewText || '[草稿]', images, files };
+};
+
+/**
+ * 恢复会话草稿到编辑器（先释放当前编辑器内未导出的临时资源）
+ */
+const restoreDraft = (draft: SessionDraft | null) => {
+    clear();
+    if (!draft || !editorRef.value) return;
+
+    editorRef.value.innerHTML = draft.html;
+    for (const img of draft.images) {
+        imageFileMap.set(img.fileId, { file: img.file, url: img.url, previewPath: img.previewPath });
+    }
+    for (const file of draft.files) {
+        fileMap.set(file.fileId, { file: file.file });
+    }
+    lastRange = null;
+};
+
 onBeforeUnmount(() => {
     imageFileMap.forEach(({ url }) => URL.revokeObjectURL(url));
     imageFileMap.clear();
@@ -362,6 +488,9 @@ defineExpose({
     insertText,
     insertImage,
     insertFile,
+    insertFiles,
+    exportDraft,
+    restoreDraft,
     clear,
     focus,
     submit
@@ -430,6 +559,7 @@ defineExpose({
             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
             border: 1px solid rgba(0, 0, 0, 0.08);
             user-select: none;
+            cursor: pointer;
         }
 
         :deep(.rich-editor-file) {

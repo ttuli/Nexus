@@ -51,13 +51,17 @@ export function formatFileSize(bytes: number): string {
     return `${parseFloat((bytes / Math.pow(1024, i)).toFixed(1))} ${units[i]}`;
 }
 
-/** 提取用于文档图标角标的 1~4 位大写扩展名 */
+/** 提取用于文档图标角标的 1~4 位大写扩展名（优先取文件名后缀，缺失时再回退 format） */
 export function getFileExtension(fileName?: string, format?: string): string {
-    if (format) return format.slice(0, 4).toUpperCase();
-    const name = fileName || '';
+    const name = fileName?.trim() || '';
     const lastDotIndex = name.lastIndexOf('.');
     if (lastDotIndex !== -1 && lastDotIndex < name.length - 1) {
         return name.slice(lastDotIndex + 1).toUpperCase().slice(0, 4);
+    }
+    if (format) {
+        const subtype = format.includes('/') ? format.slice(format.lastIndexOf('/') + 1) : format;
+        const cleaned = subtype.replace(/^x-/, '').trim();
+        if (cleaned && cleaned !== 'octet-stream') return cleaned.slice(0, 4).toUpperCase();
     }
     return name.slice(0, 4).toUpperCase() || 'FILE';
 }

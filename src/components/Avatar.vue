@@ -1,6 +1,6 @@
 <template>
     <div class="avatar" :class="{ 'disabled-click': props.disableClick }" @click="handleClick">
-        <img :src="getSrc()" alt="加载失败" class="avatar-img" @error="handleError">
+        <img :src="avatarSrc" alt="加载失败" class="avatar-img" decoding="async" @error="handleError">
     </div>
 </template>
 
@@ -26,7 +26,7 @@ const props = withDefaults(
     }
 )
 
-import { onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { userService, groupService } from '@/src/services'
 import { openPhotoViewer } from '@/src/utils/window'
 import { useUserStore } from '@/src/store/user';
@@ -34,39 +34,36 @@ import { useGroupStore } from '@/src/store/group';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { CacheOptionType } from '@shared/types';
 
-const source = ref<string>('')
 const userStore = useUserStore();
 const groupStore = useGroupStore();
 
+const fallbackUrl = computed(() => (props.type === 'user' ? defaultImg : defaultGroupImg));
 
-const getSrc = () => {
-    let url = '';
-    if (props.type === 'user') {
-        url = userStore.getUser(props.uid)?.avatar || '';
-    } else {
-        url = groupStore.getGroup(props.uid)?.avatar || '';
-    }
-    if (!url) {
-        url = (props.type === 'user' ? defaultImg : defaultGroupImg);
-        source.value = url;
-        return url;
-    }
-    source.value = url;
-    // 通过 imcache:// 协议渲染：命中本地缓存时秒出，否则由主进程 fallback 到网络图
-    return toResourceUrl(url, {
+const remoteAvatarUrl = computed(() => {
+    return props.type === 'user'
+        ? (userStore.getUser(props.uid)?.avatar || '')
+        : (groupStore.getGroup(props.uid)?.avatar || '');
+});
+
+const rawAvatarUrl = computed(() => remoteAvatarUrl.value || fallbackUrl.value);
+
+// 通过 imcache:// 协议渲染：命中本地缓存时秒出，否则由主进程 fallback 到网络图
+const avatarSrc = computed(() => {
+    if (!remoteAvatarUrl.value) return fallbackUrl.value;
+    return toResourceUrl(remoteAvatarUrl.value, {
         cacheType: CacheOptionType.AVATAR
     });
-}
+});
 
 const handleError = (e: Event) => {
     const target = e.target as HTMLImageElement;
-    target.src = props.type === 'user' ? defaultImg : defaultGroupImg;
+    target.src = fallbackUrl.value;
 }
 
 const handleClick = () => {
     if (props.disableClick) return;
-    if (!source.value) return;
-    openPhotoViewer([source.value], 0);
+    if (!rawAvatarUrl.value) return;
+    openPhotoViewer([rawAvatarUrl.value], 0);
 }
 
 onMounted(async () => {

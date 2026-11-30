@@ -1,55 +1,13 @@
 import { getEnv } from './env';
-import { TRAY_MENU_CONFIG, WINDOW_DEFAULTS } from './window';
-import { getWsConfig, MESSAGE_QUEUE_CONFIG } from './websocket';
-import { CACHE_CONFIG, FILE_CACHE_CONFIG } from './storage';
+import { TRAY_MENU_CONFIG } from './window';
+import { FILE_CACHE_CONFIG } from './storage';
 
 export { getEnv, TRAY_MENU_CONFIG };
 
 export const LOCAL_CACHE_SCHEME = 'localcache';
 
-export const Main_Config = {
-    get wsConfig() {
-        return getWsConfig();
-    },
-
-    FileCacheManagerConfig: {
-        maxWidth: FILE_CACHE_CONFIG.maxWidth,
-        quality: FILE_CACHE_CONFIG.quality,
-    },
-
-    windowConfig: {
-        showTimeoutMs: WINDOW_DEFAULTS.showTimeoutMs,
-        closeTimeoutMs: WINDOW_DEFAULTS.closeTimeoutMs,
-    },
-
-    messageQueue: MESSAGE_QUEUE_CONFIG,
-
-    /** 缓存过期时间（毫秒），默认 3 天 */
-    cacheExpirationMs: CACHE_CONFIG.expirationMs,
-
-    /** 每个类型的资源最大缓存数量 */
-    maxCacheItems: CACHE_CONFIG.maxItems,
-};
-
-export const Renderer_Config = {
-    /** WS消息版本 */
-    get wsMessageVersion(): number { return Number(getEnv('VITE_WS_VERSION')) || 1; },
-
-    maxSessionListCount: 40,
-
-    /** 内存中保留消息列表缓存的会话数上限（LRU 淘汰） */
-    maxCachedMessageSessions: 8,
-
-    imageCompressQuality: 80,
-
-    /** 聊天窗口里相邻两条消息的发送时间相差超过这么久，就另起一个时间分组（组首那条的上方显示时间戳） */
-    messageTimeGroupGapMs: 5 * 60 * 1000,
-};
-
 /**
  * ICE 服务器配置项。
- * 不用 DOM 的 `RTCIceServer`：本文件同时被主进程加载，那边没有 DOM lib。
- * 结构与 `RTCIceServer` 兼容，使用处可直接赋值。
  */
 export interface IceServerConfig {
     urls: string | string[];
@@ -122,6 +80,9 @@ export const APP_CONSTANTS = {
 
     /** 文件上传默认基础超时时间（毫秒） */
     uploadTimeoutMs: 60000,
+
+    /** 文件下载进度上报节流间隔（毫秒） */
+    downloadProgressIntervalMs: 500,
     /** Auth 服务器地址 */
     get authServer() { return getEnv('VITE_AUTH_SERVER') || 'http://localhost:8022'; },
 

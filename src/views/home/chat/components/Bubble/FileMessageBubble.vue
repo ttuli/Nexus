@@ -47,9 +47,11 @@
 
             <!-- 右侧详情与状态 -->
             <div class="file-info-area">
-                <div class="file-name" :title="props.message.fileName">
-                    {{ props.message.fileName }}
-                </div>
+                <CusTooltip :content="props.message.fileName" placement="top">
+                    <div class="file-name">
+                        {{ props.message.fileName }}
+                    </div>
+                </CusTooltip>
 
                 <div class="file-status-info">
                     <div class="size-and-status-text">
@@ -58,23 +60,27 @@
                             {{ formatSize(props.message.size) }}
                         </span>
                         
-                        <div class="status-indicator" v-if="!props.isSelf || showProgress">
+                        <div class="status-indicator" v-if="!props.isSelf || showProgress || (!isDownloaded && !isFailed)">
                             <!-- 进度中 -->
                             <template v-if="showProgress">
                                 <span class="status-text">{{ progressText }}</span>
                                 <span class="status-percent">{{ progressPercent }}%</span>
                             </template>
                             
-                            <!-- 接收方：已接收 / 未下载 -->
-                            <template v-else-if="!props.isSelf">
-                                <span v-if="isDownloaded" class="downloaded-status">
+                            <!-- 已接收（接收方已下载） -->
+                            <template v-else-if="isDownloaded && !props.isSelf">
+                                <span class="downloaded-status">
                                     <svg class="check-icon" viewBox="0 0 24 24" width="13" height="13">
                                         <path fill="currentColor"
                                             d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
                                     </svg>
                                     已接收
                                 </span>
-                                <span v-else class="undownloaded-status">未下载</span>
+                            </template>
+
+                            <!-- 未下载（接收方未下载，或本地原文件被删除后重置） -->
+                            <template v-else-if="!isDownloaded && !isFailed">
+                                <span class="undownloaded-status">未下载</span>
                             </template>
                         </div>
                     </div>
@@ -87,21 +93,37 @@
             </div>
 
             <!-- 右侧整体垂直居中的错误图标（仅发送失败时显示） -->
-            <div v-if="props.isSelf && isFailed" class="failed-icon-wrap" title="发送失败">
-                <CloseCircle weight="Filled" :size="20" class="failed-icon" />
-            </div>
+            <CusTooltip v-if="props.isSelf && isFailed" content="发送失败" placement="top">
+                <div class="failed-icon-wrap">
+                    <CloseCircle weight="Filled" :size="20" class="failed-icon" />
+                </div>
+            </CusTooltip>
         </div>
 
         <!-- 底部操作按钮区域 -->
         <div class="file-action-bar" v-if="showActionBar">
-            <button class="action-btn" :class="{ 'btn-cancel': showProgress }" @click.stop="handleActionClick">
-                <svg v-if="actionIcon === 'download'" class="action-icon" viewBox="0 0 24 24" width="13" height="13">
+            <button v-if="showProgress" class="action-btn btn-cancel" @click.stop="handleCancel">
+                <span>取消</span>
+            </button>
+            <template v-else-if="isReady">
+                <button class="action-btn" @click.stop="handleOpenFile">
+                    <svg class="action-icon" viewBox="0 0 24 24" width="13" height="13">
+                        <path fill="currentColor" d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>
+                    </svg>
+                    <span>打开</span>
+                </button>
+                <button class="action-btn" @click.stop="handleOpenFolder">
+                    <svg class="action-icon" viewBox="0 0 24 24" width="13" height="13">
+                        <path fill="currentColor" d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                    </svg>
+                    <span>打开文件夹</span>
+                </button>
+            </template>
+            <button v-else class="action-btn" @click.stop="startDownload">
+                <svg class="action-icon" viewBox="0 0 24 24" width="13" height="13">
                     <path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
                 </svg>
-                <svg v-else-if="actionIcon === 'open'" class="action-icon" viewBox="0 0 24 24" width="13" height="13">
-                    <path fill="currentColor" d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>
-                </svg>
-                <span>{{ actionText }}</span>
+                <span>下载</span>
             </button>
         </div>
     </div>
@@ -111,12 +133,12 @@
 import { computed, ref } from 'vue';
 import { ILocalFileMessage } from '@shared/types/chatMessage';
 import { fileService } from '@/src/services/fileService';
-import { settingService } from '@/src/services/settingService';
 import { formatFileSize as formatSize, getFileExtension, getFileTheme } from '@/src/utils/fileFormat';
 import { ElMessage } from 'element-plus';
 import { ImTypes } from '@shared/types';
 import { messageService } from '@/src/services';
 import { cancelUpload } from '@/src/composables/useChatPage';
+import { openLocalFileFolder, openLocalFileMessage } from '@/src/composables/fileMessageActions';
 import { APP_CONSTANTS as config } from '@shared/config/constants';
 import { CloseCircle } from 'reicon-vue';
 
@@ -135,7 +157,9 @@ const isFailed = computed(() => props.message.status === ImTypes.MessageStatus.M
 
 const isUploading = computed(() => {
     if (isFailed.value) return false;
-    return props.isSelf && props.message.uploadProgress !== 100;
+    return props.isSelf
+        && props.message.status === ImTypes.MessageStatus.MESSAGE_STATUS_SENDING
+        && props.message.uploadProgress !== 100;
 });
 
 // 本地下载状态
@@ -149,6 +173,9 @@ const isDownloaded = computed(() => !!props.message.localPath);
 const showProgress = computed(() => {
     return isUploading.value || isDownloading.value;
 });
+
+// 当且仅当下载好（本地已有路径、非传输中、非发送失败）时显示「打开」「打开文件夹」
+const isReady = computed(() => isDownloaded.value && !showProgress.value && !isFailed.value);
 
 const progressText = computed(() => {
     if (isUploading.value) return '上传中...';
@@ -169,22 +196,12 @@ const currentSizeStr = computed(() => {
     return formatSize(current);
 });
 
-// 操作栏显示逻辑
+// 操作栏显示逻辑：传输中显示「取消」，已下载好显示「打开」「打开文件夹」，未下载（非失败态）显示「下载」
 const showActionBar = computed(() => {
     if (showProgress.value) return true;
-    if (!isDownloaded.value) return true;
-    if (!props.isSelf) return true;
+    if (isReady.value) return true;
+    if (!isDownloaded.value && !isFailed.value) return true;
     return false;
-});
-
-const actionText = computed(() => {
-    if (showProgress.value) return '取消';
-    return isDownloaded.value ? '打开' : '下载';
-});
-
-const actionIcon = computed(() => {
-    if (showProgress.value) return '';
-    return isDownloaded.value ? 'open' : 'download';
 });
 
 // --- 文件类型解析与配色系统 ---
@@ -193,13 +210,13 @@ const fileTheme = computed(() => getFileTheme(fileExtension.value));
 
 // --- 事件处理 ---
 const handleClick = async () => {
-    // 进度中点击文件气泡主体不触发操作，仅点击取消按钮才取消
-    if (showProgress.value) return;
+    // 进度中或发送失败时点击文件气泡主体不触发打开/下载
+    if (showProgress.value || isFailed.value) return;
 
     if (!isDownloaded.value) {
         startDownload();
     } else {
-        openFile();
+        await handleOpenFile();
     }
 };
 
@@ -218,16 +235,12 @@ const handleCancel = () => {
     }
 };
 
-const handleActionClick = () => {
-    if (showProgress.value) {
-        handleCancel();
-    } else {
-        if (!isDownloaded.value) {
-            startDownload();
-        } else {
-            openFile();
-        }
-    }
+const handleOpenFile = async () => {
+    await openLocalFileMessage(props.message);
+};
+
+const handleOpenFolder = async () => {
+    await openLocalFileFolder(props.message);
 };
 
 const startDownload = async () => {
@@ -259,24 +272,6 @@ const startDownload = async () => {
         console.error('[FileBubble] Download failed:', e);
         if (e?.message !== config.ERR_DOWNLOAD_CANCELLED) {
             ElMessage.error('下载失败：' + (e?.message || ''));
-        }
-    }
-};
-
-const openFile = async () => {
-    if (props.message.localPath) {
-        try {
-            const ok = await settingService.showInFolder(props.message.localPath);
-            if (!ok) {
-                ElMessage.error('文件已过期或已删除');
-                props.message.localPath = '';
-                messageService.saveMessage(props.message);
-            }
-        } catch (error) {
-            console.error('[FileBubble] Failed to show in folder:', error);
-            ElMessage.error('文件已过期或已删除');
-            props.message.localPath = '';
-            messageService.saveMessage(props.message);
         }
     }
 };
@@ -497,6 +492,7 @@ const openFile = async () => {
         display: flex;
         justify-content: flex-end;
         align-items: center;
+        gap: 6px;
         background: rgba(0, 0, 0, 0.015);
 
         [data-theme='dark'] & {

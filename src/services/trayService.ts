@@ -4,7 +4,7 @@
  */
 import { ipcService } from './ipcService'
 import { IpcChannels } from '@shared/types'
-import { TrayMenuAction, TrayMenuSize } from '@shared/types/window'
+import { TrayMenuAction, TrayMenuShowPayload, TrayMenuSize } from '@shared/types/window'
 
 class TrayService {
     /**
@@ -29,14 +29,32 @@ class TrayService {
     }
 
     /**
-     * 监听"弹层已显示"，用于重播入场动画
+     * 监听"弹层已显示"，携带主进程分配的展示载荷，用于按需确认首帧并重播入场动画
      */
-    onMenuShow(callback: () => void): void {
-        ipcService.on(IpcChannels.TRAY_MENU_SHOW, () => callback())
+    onMenuShow(callback: (payload: TrayMenuShowPayload) => void): void {
+        ipcService.on(IpcChannels.TRAY_MENU_SHOW, (_event, payload: TrayMenuShowPayload) => callback(payload))
+    }
+
+    /**
+     * 监听"弹层即将收起"：在主进程真正 window.hide() 前立即复位为透明，让透明帧刷进 DWM
+     */
+    onMenuHide(callback: () => void): void {
+        ipcService.on(IpcChannels.TRAY_MENU_HIDE, () => callback())
+    }
+
+    /**
+     * 通知主进程透明首帧已提交给合成器，可以恢复窗口不透明度
+     */
+    notifyMenuPainted(seq: number): void {
+        ipcService.send(IpcChannels.TRAY_MENU_PAINTED, seq)
     }
 
     offMenuShow(): void {
         ipcService.off(IpcChannels.TRAY_MENU_SHOW)
+    }
+
+    offMenuHide(): void {
+        ipcService.off(IpcChannels.TRAY_MENU_HIDE)
     }
 }
 

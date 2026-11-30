@@ -4,6 +4,7 @@
         <div class="video-container">
             <video
                 v-if="currentUrl && !errorMsg"
+                ref="videoRef"
                 :src="currentUrl"
                 controls
                 autoplay
@@ -29,11 +30,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
+import { windowService } from '@/src/services';
+import { extractResourceFileName } from '@/src/utils/resourceUrl';
 import { signalWindowReady } from '@/src/utils/window';
 
 const route = useRoute();
+const videoRef = ref<HTMLVideoElement | null>(null);
 const currentUrl = ref('');
 const errorMsg = ref('');
 
@@ -73,23 +77,24 @@ const handleVideoError = (event: any) => {
 const currentTitle = computed(() => {
     const url = currentUrl.value;
     if (!url) return 'Video Player';
-    
-    // 尝试从 URL 中解析文件名
-    try {
-        const urlObj = new URL(url);
-        const pathParts = urlObj.pathname.split('/');
-        let name = pathParts[pathParts.length - 1];
-        if (name) {
-            name = decodeURIComponent(name);
-            return `视频播放 - ${name}`;
-        }
-    } catch (e) {
-        // 非标准 URL 兜底
-    }
-    
-    const name = url.split('/').pop() || 'Video';
+    const name = extractResourceFileName(url) || 'Video';
     return `视频播放 - ${name}`;
 });
+
+const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+        windowService.close();
+        return;
+    }
+    if (e.code === 'Space' && videoRef.value && !errorMsg.value) {
+        e.preventDefault();
+        if (videoRef.value.paused) {
+            void videoRef.value.play();
+        } else {
+            videoRef.value.pause();
+        }
+    }
+};
 
 onMounted(() => {
     const queryUrl = route.query.url as string;
@@ -97,7 +102,12 @@ onMounted(() => {
         currentUrl.value = queryUrl;
     }
 
+    window.addEventListener('keydown', handleKeydown);
     signalWindowReady();
+});
+
+onUnmounted(() => {
+    window.removeEventListener('keydown', handleKeydown);
 });
 </script>
 

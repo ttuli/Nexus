@@ -53,6 +53,11 @@ CREATE INDEX IF NOT EXISTS idx_messages_sessionkey_time
     ON chat_messages (session_key, send_time)
     WHERE session_key != '';
 
+-- 无 WHERE 条件版本：参数化查询 session_key = ? 时 SQLite 推不出 session_key != ''，
+-- 首页加载与 getLatestMessage 的 ORDER BY send_time DESC 依赖此索引避免临时排序
+CREATE INDEX IF NOT EXISTS idx_messages_sessionkey_sendtime
+    ON chat_messages (session_key, send_time);
+
 -- 兼容旧服务端 session_id 查询
 CREATE INDEX IF NOT EXISTS idx_messages_session_time
     ON chat_messages (session_id, send_time)

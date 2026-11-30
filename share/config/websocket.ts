@@ -25,6 +25,11 @@ export function getWsConfig() {
     };
 }
 
+/** 获取 WS 消息协议版本号 */
+export function getWsMessageVersion(): number {
+    return Number(getEnv('VITE_WS_VERSION')) || 1;
+}
+
 /** 离线队列、消息去重与 ACK 重试配置 */
 export const MESSAGE_QUEUE_CONFIG = {
     /** 消息去重窗口（毫秒） */

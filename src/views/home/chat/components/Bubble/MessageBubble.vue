@@ -35,30 +35,60 @@
                 <div class="recalling-indicator" v-if="recalling">
                     <span class="recalling-text">撤回中...</span>
                 </div>
-                <div class="status-indicator loading"
-                    v-else-if="isSelf && (message.status === MessageStatus.MESSAGE_STATUS_SENDING ||
-                     message.status === MessageStatus.MESSAGE_STATUS_SENT)"></div>
-                <div class="status-indicator failed"
+                <div class="status-indicator loading" v-else-if="showSendingSpinner"></div>
+                <CusTooltip
                     v-else-if="isSelf && message.status === MessageStatus.MESSAGE_STATUS_FAILED"
-                    title="点击重新发送"
-                    @click.stop="emit('resend', message)">!</div>
+                    content="点击重新发送"
+                    placement="top"
+                >
+                    <div class="status-indicator failed" @click.stop="emit('resend', message)">!</div>
+                </CusTooltip>
             </div>
+
+            <!-- 微信 PC 风格：气泡下方独立引用小卡片 -->
+            <CusTooltip
+                v-if="quote"
+                :content="isQuotedRecalled ? '引用内容已撤回' : '点击定位原消息'"
+                placement="top"
+            >
+                <div class="quote-card" :class="{ 'is-recalled': isQuotedRecalled }" @click.stop="handleQuoteClick">
+                    <template v-if="isQuotedRecalled">
+                        <span class="quote-text">引用内容已撤回</span>
+                    </template>
+                    <template v-else-if="showQuoteThumb">
+                        <span class="quote-sender">{{ quoteSenderName }}：</span>
+                        <img :src="quoteThumbUrl" class="quote-thumb" alt="" decoding="async" @error="quoteThumbFailed = true" />
+                    </template>
+                    <template v-else>
+                        <span class="quote-text">{{ quoteSenderName }}：{{ quote.summary }}</span>
+                    </template>
+                </div>
+            </CusTooltip>
         </div>
     </div>
 </template>
 
+<script lang="ts">
+/** 记录仍在待确认发送态（SENDING / SENT）消息的首次入态时间戳，跨虚拟列表卸载/重挂复用 */
+const pendingStartMap = new Map<string, number>();
+</script>
+
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useUserStore } from '@/src/store/user';
-import { useChatPage } from '@/src/composables/useChatPage';
+import { useMessageStore } from '@/src/store/message';
+import { isRecalling } from '@/src/composables/useChatPage';
 import ImageMessageBubble from './ImageMessageBubble.vue';
 import FileMessageBubble from './FileMessageBubble.vue';
 import CallMessageBubble from './CallMessageBubble.vue';
 import VideoMessageBubble from './VideoMessageBubble.vue';
+import { parseQuoteFromMessage } from '@/src/utils/messageQuote';
+import { toResourceUrl } from '@/src/utils/resourceUrl';
 
 // Replace MessageItem definition with IChatMessage import
-import { IChatMessage, ILocalTextMessage, ILocalFileMessage, ILocalImageMessage, ILocalVideoMessage, ILocalCallMessage } from '@shared/types/chatMessage';
-import { ImTypes } from '@shared/types';
+import { IChatMessage, ILocalTextMessage, ILocalFileMessage, ILocalImageMessage, ILocalVideoMessage, ILocalCallMessage, type QuotePayload } from '@shared/types/chatMessage';
+import { CacheOptionType, ImTypes } from '@shared/types';
+import { MESSAGE_UI_CONFIG } from '@shared/config/message';
 
 // Rename MessageType/Status to avoid conflict if needed, or just use types.MessageType
 const MessageType = ImTypes.MessageType;
@@ -71,9 +101,66 @@ interface Props {
 
 const props = defineProps<Props>();
 const userStore = useUserStore();
-const { isRecalling } = useChatPage();
+const messageStore = useMessageStore();
 
 const recalling = computed(() => isRecalling(props.message.msgId));
+
+const isPendingSend = computed(() =>
+    props.isSelf && (
+        props.message.status === MessageStatus.MESSAGE_STATUS_SENDING
+        || props.message.status === MessageStatus.MESSAGE_STATUS_SENT
+    )
+);
+
+const showSendingSpinner = ref(false);
+let sendingSpinnerTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearSendingSpinnerTimer = () => {
+    if (sendingSpinnerTimer !== null) {
+        clearTimeout(sendingSpinnerTimer);
+        sendingSpinnerTimer = null;
+    }
+};
+
+watch(
+    [() => props.message.clientId || props.message.msgId || '', isPendingSend],
+    ([key, pending], [prevKey]) => {
+        clearSendingSpinnerTimer();
+        if (prevKey && prevKey !== key) {
+            showSendingSpinner.value = false;
+        }
+        if (!pending) {
+            showSendingSpinner.value = false;
+            if (key) pendingStartMap.delete(key);
+            return;
+        }
+
+        const now = Date.now();
+        const startedAt = key ? (pendingStartMap.get(key) ?? now) : now;
+        if (key && !pendingStartMap.has(key)) {
+            pendingStartMap.set(key, startedAt);
+        }
+
+        const remaining = MESSAGE_UI_CONFIG.sendingSpinnerDelayMs - (now - startedAt);
+        if (remaining <= 0) {
+            showSendingSpinner.value = true;
+            return;
+        }
+
+        showSendingSpinner.value = false;
+        sendingSpinnerTimer = setTimeout(() => {
+            sendingSpinnerTimer = null;
+            if (isPendingSend.value) {
+                showSendingSpinner.value = true;
+            }
+        }, remaining);
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => {
+    clearSendingSpinnerTimer();
+});
 
 const senderName = computed(() =>
     userStore.getDisplayName(props.message.fromUserId) || `用户${props.message.fromUserId}`
@@ -104,13 +191,50 @@ const messageContent = computed(() => {
     }
 });
 
+const quote = computed(() => parseQuoteFromMessage(props.message));
+
+const isQuotedRecalled = computed(() => {
+    const q = quote.value;
+    if (!q?.msgId) return false;
+    return messageStore.recalledMsgIds.has(q.msgId);
+});
+
+const quoteSenderName = computed(() => {
+    const q = quote.value;
+    if (!q) return '';
+    return (q.fromUserId ? userStore.getDisplayName(q.fromUserId) : '') || q.senderName || `用户${q.fromUserId}`;
+});
+
+const quoteThumbUrl = computed(() => {
+    const q = quote.value;
+    if (!q?.thumbUrl) return '';
+    const isVideo = q.type === MessageType.CHAT_VIDEO || q.type === MessageType.GROUP_VIDEO;
+    return toResourceUrl(q.thumbUrl, {
+        cacheType: isVideo ? CacheOptionType.VIDEO_THUMB : CacheOptionType.IMAGE_THUMB,
+        width: 56,
+        height: 56,
+    });
+});
+
+const quoteThumbFailed = ref(false);
+watch(quoteThumbUrl, () => {
+    quoteThumbFailed.value = false;
+});
+const showQuoteThumb = computed(() => !!quoteThumbUrl.value && !quoteThumbFailed.value);
+
 const emit = defineEmits<{
     (e: 'contextmenu', event: MouseEvent, message: IChatMessage): void;
     (e: 'resend', message: IChatMessage): void;
+    (e: 'jumpQuote', quote: QuotePayload): void;
 }>();
 
 const handleContextMenu = (event: MouseEvent) => {
     emit('contextmenu', event, props.message);
+};
+
+const handleQuoteClick = () => {
+    if (!quote.value || isQuotedRecalled.value) return;
+    emit('jumpQuote', quote.value);
 };
 
 </script>
@@ -267,7 +391,7 @@ const handleContextMenu = (event: MouseEvent) => {
             word-break: break-all;
             line-height: 1.5;
             font-size: 14px;
-            color: $color-text-primary;
+            color: #1e293b;
             transition: all 0.2s;
 
             &.is-image,
@@ -285,6 +409,62 @@ const handleContextMenu = (event: MouseEvent) => {
                 &:not(.is-image):not(.is-video):not(.is-file):not(.is-call) {
                     filter: brightness(0.93);
                 }
+            }
+        }
+
+        .quote-card {
+            margin-top: 6px;
+            max-width: 100%;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 6px;
+            background-color: rgba(0, 0, 0, 0.045);
+            color: $color-text-secondary;
+            font-size: 12px;
+            line-height: 1.45;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+            box-sizing: border-box;
+
+            [data-theme='dark'] & {
+                background-color: rgba(255, 255, 255, 0.08);
+            }
+
+            &:hover:not(.is-recalled) {
+                background-color: rgba(0, 0, 0, 0.08);
+
+                [data-theme='dark'] & {
+                    background-color: rgba(255, 255, 255, 0.13);
+                }
+            }
+
+            &.is-recalled {
+                cursor: default;
+                opacity: 0.72;
+                font-style: italic;
+            }
+
+            .quote-sender {
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+            .quote-thumb {
+                width: 32px;
+                height: 32px;
+                border-radius: 4px;
+                object-fit: cover;
+                flex-shrink: 0;
+            }
+
+            .quote-text {
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                word-break: break-all;
             }
         }
     }

@@ -28,6 +28,7 @@ declare module 'vue' {
     CusModal: typeof import('./src/components/CusModal.vue')['default']
     CusSpinner: typeof import('./src/components/CusSpinner.vue')['default']
     CusSwitch: typeof import('./src/components/CusSwitch.vue')['default']
+    CusTooltip: typeof import('./src/components/CusTooltip.vue')['default']
     FilterColumn: typeof import('./src/components/FilterColumn.vue')['default']
     GlobalLoading: typeof import('./src/components/GlobalLoading/GlobalLoading.vue')['default']
     HighlightText: typeof import('./src/components/HighlightText.vue')['default']

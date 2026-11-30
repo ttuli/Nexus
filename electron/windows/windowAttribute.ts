@@ -22,7 +22,7 @@ export interface WindowHooks {
     /** 窗口获得焦点时 */
     onFocus?: (window: BrowserWindow) => void;
     /** 窗口失去焦点时（弹层类窗口据此收起） */
-    onBlur?: (window: BrowserWindow) => void;
+    onBlur?: (window: BrowserWindow, wm?: any) => void;
     /** 窗口最大化时 */
     onMaximize?: (window: BrowserWindow) => void;
     /** 窗口最小化时 */
@@ -73,9 +73,14 @@ const WINDOW_HOOKS: Partial<Record<WindowKey, WindowHooks>> = {
         },
     },
     [WindowKey.TrayMenu]: {
-        // 失焦即收起。窗口保留复用（下次右键直接 show），避免每次都重新加载页面
-        onBlur: (window: BrowserWindow) => {
-            if (window.isVisible()) window.hide();
+        // 失焦即收起，统一走 TrayMenuWindow.hide() 先刷透明帧再真正 hide，
+        // 避免直接 window.hide() 把不透明旧帧冻结在 Windows DWM 表面导致下次弹出闪动
+        onBlur: (window: BrowserWindow, wm?: any) => {
+            if (wm?.hideTrayMenu) {
+                wm.hideTrayMenu();
+            } else if (window.isVisible()) {
+                window.hide();
+            }
         },
     },
     [WindowKey.Update]: {

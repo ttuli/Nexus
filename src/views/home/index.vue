@@ -27,7 +27,7 @@
                     </keep-alive>
                 </router-view>
             </div>
-            <TitleBar :needMax="true" class="title-bar" />
+            <TitleBar :needMax="true" :show-connection-status="true" class="title-bar" />
         </div>
 
         <!-- Create Group Modal -->
@@ -128,7 +128,8 @@ const handleCreateGroup = async (data: { name: string; userIds: number[] }) => {
             const sessionId = generateGroupSessionId(groupInfo.id);
             navigateToChat(sessionId, { toggle: false });
         }
-        
+
+        createGroupVisible.value = false;
         ElMessage.success('创建成功')
     } finally {
         GlobalLoading.close()
@@ -202,6 +203,7 @@ onUnmounted(() => {
     // storeOfflineTimestamp 记录离线时刻，供下次上线的离线同步作为拉取起点。
     cancelOfflineSync()
     storeOfflineTimestamp()
+    sessionStore.clearAllDrafts()
     messageStore.clearMessageCache();
     ipcService.off(IpcChannels.ROUTE_NAVIGATE);
 });

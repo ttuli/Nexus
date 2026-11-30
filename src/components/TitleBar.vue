@@ -2,15 +2,20 @@
     <div class="main-container" :class="{ dark: isDark }">
         <div class="center-content">
             <span class="title-content" v-if="props.title">{{ props.title }}</span>
-            <div class="connection-status" v-if="wsState !== ConnectionState.CONNECTED && wsState !== ConnectionState.UNRECOGNIZED">
-                <div class="status-item loading" v-if="wsState === ConnectionState.CONNECTING || wsState === ConnectionState.RECONNECTING">
-                    <span class="spinner"></span>
-                    <span class="text">连接中...</span>
+            <Transition name="status-fade">
+                <div class="connection-status"
+                    v-if="showConnectionStatus && wsState !== ConnectionState.CONNECTED && wsState !== ConnectionState.UNRECOGNIZED">
+                    <div class="status-pill loading"
+                        v-if="wsState === ConnectionState.CONNECTING || wsState === ConnectionState.RECONNECTING">
+                        <span class="spinner"></span>
+                        <span class="text">{{ wsState === ConnectionState.RECONNECTING ? '正在重连…' : '正在连接…' }}</span>
+                    </div>
+                    <div class="status-pill error" v-else>
+                        <WifiOff class="status-icon app-icon app-icon--xs" />
+                        <span class="text">网络已断开</span>
+                    </div>
                 </div>
-                <div class="status-item error" v-else>
-                    <span class="text">连接服务器失败</span>
-                </div>
-            </div>
+            </Transition>
         </div>
         <button class="min-btn" @click="onMin" v-if="needMin">
             <Minus class="app-icon app-icon--xs" />
@@ -26,7 +31,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Minus, AspectRatioSquare, ExitFullscreenSquare, X } from 'reicon-vue';
+import { Minus, AspectRatioSquare, ExitFullscreenSquare, X, WifiOff } from 'reicon-vue';
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 import { windowService, websocketService } from '@/src/services';
 import { ConnectionState } from '@shared/types';
@@ -39,17 +44,21 @@ const props = withDefaults(
         needMax?: boolean
         title?: string
         theme?: 'dark' | 'light' | 'auto'
+        /** 仅主窗口标题栏需要显示全局 WebSocket 连接状态提示 */
+        showConnectionStatus?: boolean
     }>(),
     {
         height: '35px',
         needMin: true,
         needMax: false,
         title: '',
-        theme: 'auto'
+        theme: 'auto',
+        showConnectionStatus: false
     }
 )
 const isMax = ref(false)
 const wsState = ref(ConnectionState.UNRECOGNIZED)
+let unbindWsState: (() => void) | null = null
 
 const isDark = computed(() => {
     if (props.theme === 'dark') return true
@@ -71,13 +80,16 @@ onMounted(() => {
     windowService.onWindowState((state) => {
         isMax.value = state === 'maximized'
     })
-    websocketService.onStateChange((state) => {
-        wsState.value = state
-    })
+    if (props.showConnectionStatus) {
+        unbindWsState = websocketService.onStateChange((state) => {
+            wsState.value = state
+        })
+    }
 })
 
 onUnmounted(() => {
-    websocketService.offStateChange()
+    unbindWsState?.()
+    unbindWsState = null
 })
 </script>
 
@@ -122,34 +134,58 @@ onUnmounted(() => {
             align-items: center;
             flex-shrink: 0;
 
-            .status-item {
-                display: flex;
+            .status-pill {
+                display: inline-flex;
                 align-items: center;
-                gap: 4px;
-                padding: 2px 8px;
-                border-radius: 4px;
-                font-size: 12px;
+                gap: 6px;
+                height: 22px;
+                padding: 0 10px;
+                border-radius: 999px;
+                font-size: 11px;
+                font-weight: 500;
+                line-height: 1;
+                letter-spacing: 0.01em;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 
                 &.loading {
-                    background-color: $color-primary-bg;
+                    background-color: rgba(24, 144, 255, 0.1);
+                    border: 1px solid rgba(24, 144, 255, 0.22);
                     color: $color-primary;
 
                     .spinner {
-                        width: 12px;
-                        height: 12px;
-                        border: 2px solid $color-primary;
+                        width: 11px;
+                        height: 11px;
+                        border: 1.75px solid currentColor;
                         border-top-color: transparent;
                         border-radius: 50%;
-                        animation: spin 1s linear infinite;
+                        animation: spin 0.9s linear infinite;
                     }
                 }
 
                 &.error {
                     background-color: rgba(255, 77, 79, 0.1);
-                    color: #ff4d4f; // We can keep error colors as they are unless we define an error token
+                    border: 1px solid rgba(255, 77, 79, 0.24);
+                    color: #ff4d4f;
+
+                    .status-icon {
+                        width: 12px;
+                        height: 12px;
+                        flex-shrink: 0;
+                    }
                 }
             }
         }
+    }
+
+    .status-fade-enter-active,
+    .status-fade-leave-active {
+        transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .status-fade-enter-from,
+    .status-fade-leave-to {
+        opacity: 0;
+        transform: translateY(-2px);
     }
 
     @keyframes spin {
@@ -213,15 +249,19 @@ onUnmounted(() => {
 
     .center-content {
         .connection-status {
-            .status-item {
-                &.loading {
-                    background-color: rgba(255, 255, 255, 0.08);
-                    color: #40a9ff;
+            .status-pill {
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 
-                    .spinner {
-                        border-color: #40a9ff;
-                        border-top-color: transparent;
-                    }
+                &.loading {
+                    background-color: rgba(64, 169, 255, 0.14);
+                    border-color: rgba(64, 169, 255, 0.28);
+                    color: #69c0ff;
+                }
+
+                &.error {
+                    background-color: rgba(255, 77, 79, 0.16);
+                    border-color: rgba(255, 77, 79, 0.32);
+                    color: #ff7875;
                 }
             }
         }

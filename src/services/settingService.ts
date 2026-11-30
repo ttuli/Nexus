@@ -19,6 +19,18 @@ class SettingService {
     }
 
     /**
+     * 使用系统默认程序打开本地文件
+     * 对应 Electron shell.openPath
+     */
+    async openFile(localPath: string): Promise<{ success: boolean; error?: string }> {
+        const res = await ipcService.invoke(IpcChannels.SYSTEM_OPEN_FILE, localPath);
+        return {
+            success: res?.success === true,
+            error: res?.error,
+        };
+    }
+
+    /**
      * 在系统文件管理器中定位并高亮指定文件
      * 对应 Electron shell.showItemInFolder
      * @param localPath 本地文件绝对路径

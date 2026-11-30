@@ -81,6 +81,11 @@ export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
         transparent: false,
         backgroundColor: '#00000000',
         backgroundMaterial: 'acrylic',
+        webPreferences: {
+            // 登录窗切到主窗口时用户尚未在主窗口内产生交互，默认自动播放策略会拦掉
+            // 刚上线时（离线消息补拉 / 首条实时推送）的新消息提示音
+            autoplayPolicy: 'no-user-gesture-required',
+        },
     },
     [WindowKey.AddFriend]: {
         key: WindowKey.AddFriend,
@@ -228,6 +233,12 @@ export const TRAY_MENU_CONFIG = {
     shadowPadding: 8,
     /** 右键时若渲染层尺寸还没上报，等这么久就按占位尺寸先弹出，保证右键必有反馈 */
     readyFallbackMs: 800,
+    /** 隐身 show() 后等待渲染层透明首帧回执的超时兜底（毫秒）；冷启动首帧约 150ms，留足余量避免误触发，同时保证异常时不会一直停在 opacity=0 */
+    revealFallbackMs: 250,
+    /** 收起时先隐身并鼠标穿透，等待渲染层把透明帧刷进 DWM 后再真正 window.hide() 的时长（毫秒） */
+    hideFlushMs: 100,
+    /** 极速重开（hideFlushMs 未结束）时，双 rAF 后额外留给 GPU/DWM 合成透明帧的余量（毫秒），避免 240Hz 高刷屏 rAF 过快提前揭幕 */
+    rapidReopenRevealDelayMs: 36,
 } as const;
 
 /** 系统托盘配置 */

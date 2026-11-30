@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import { WindowKey } from '@shared/config/windowKeys';
-import { IpcChannels, TrayMenuSize } from '@shared/types';
+import { IpcChannels, TrayMenuShowPayload, TrayMenuSize } from '@shared/types';
 import { TRAY_MENU_CONFIG } from '@shared/config/window';
 import { CreateWindowRequest } from './windowAttribute';
 
@@ -31,6 +31,16 @@ export class TrayMenuWindow {
     private pendingShow = false;
     /** 挂起状态的兜底计时器：尺寸迟迟不来也要把菜单弹出来 */
     private fallbackTimer: NodeJS.Timeout | null = null;
+    /** 单调递增的展示序号，用于丢弃过期的 TRAY_MENU_PAINTED 回执与兜底定时器 */
+    private showSeq = 0;
+    /** 等待渲染层透明首帧回执的兜底定时器 */
+    private revealTimer: NodeJS.Timeout | null = null;
+    /** 是否正处于“视觉已隐身、等待透明帧刷入 DWM 后再真正 hide”的收起缓冲期 */
+    private isHiding = false;
+    /** 延迟执行真正 window.hide() 的计时器 */
+    private hideTimer: NodeJS.Timeout | null = null;
+    /** DWM 备份表面是否已确认是 100% 透明（初始预创建为 true，展示后变 false，收起刷透明完成变 true） */
+    private isSurfaceClean = true;
 
     constructor(host: TrayMenuWindowHost) {
         this.host = host;
@@ -68,14 +78,36 @@ export class TrayMenuWindow {
     }
 
     /**
-     * 收起弹层（点击菜单项、点击空白、Esc 均走这里；失焦由窗口 onBlur 钩子处理）。
-     * 只隐藏不销毁，下次右键直接复用。
+     * 收起弹层（点击菜单项、点击空白、Esc、失焦均统一走这里）。
+     * 先立即隐身 + 鼠标穿透 + 失焦（用户感知 0ms 收起），趁窗口尚未 hide() 时让渲染层把透明帧
+     * 刷进 Windows DWM SwapChain，再延迟真正 window.hide()，从源头杜绝下次弹出残留旧帧。
      */
     public hide(): void {
         const window = this.host.getWindow(WindowKey.TrayMenu);
-        if (window && window.isVisible()) {
-            window.hide();
+        if (!window || !window.isVisible() || this.isHiding) return;
+
+        this.showSeq++;
+        this.clearRevealTimer();
+        this.isHiding = true;
+
+        window.setOpacity(0);
+        window.setIgnoreMouseEvents(true);
+        if (window.isFocused()) {
+            window.blur();
         }
+        window.webContents.send(IpcChannels.TRAY_MENU_HIDE);
+
+        this.clearHideTimer();
+        this.hideTimer = setTimeout(() => {
+            this.hideTimer = null;
+            if (!this.isHiding) return;
+            this.isHiding = false;
+            this.isSurfaceClean = true;
+            const win = this.host.getWindow(WindowKey.TrayMenu);
+            if (win && win.isVisible()) {
+                win.hide();
+            }
+        }, TRAY_MENU_CONFIG.hideFlushMs);
     }
 
     /**
@@ -96,11 +128,28 @@ export class TrayMenuWindow {
     }
 
     /**
+     * 渲染层已提交透明首帧：校验序号有效且窗口仍处于可见态后恢复不透明度，由 CSS 接手入场动画
+     */
+    public handlePainted(seq: number): void {
+        if (seq !== this.showSeq || this.isHiding) return;
+        this.clearRevealTimer();
+        const window = this.host.getWindow(WindowKey.TrayMenu);
+        if (window && window.isVisible()) {
+            window.setOpacity(1);
+        }
+    }
+
+    /**
      * 清空缓存状态。窗口随 closeAllWindows 销毁后必须调用，下次登录会重新预创建。
      */
     public reset(): void {
+        this.showSeq++;
         this.clearFallback();
+        this.clearRevealTimer();
+        this.clearHideTimer();
         this.pendingShow = false;
+        this.isHiding = false;
+        this.isSurfaceClean = true;
         this.anchor = null;
         this.size = null;
     }
@@ -110,20 +159,54 @@ export class TrayMenuWindow {
      */
     private present(window: BrowserWindow, size: TrayMenuSize | null): void {
         this.clearFallback();
+        this.clearRevealTimer();
+        this.clearHideTimer();
         this.pendingShow = false;
-        this.place(window, size);
-        window.show();
+        const wasHiding = this.isHiding;
+        this.isHiding = false;
+        const seq = ++this.showSeq;
 
-        // show() 本身已带焦点，只在没拿到时补一次：多余的 focus() 会在 Windows 上
-        // 触发一次额外的窗口激活。但焦点必须有——拿不到就等不到 blur，菜单收不回去。
+        const surfaceAlreadyClean = this.isSurfaceClean;
+        this.isSurfaceClean = false;
+
+        // 恢复鼠标交互（hide 缓冲期为了 0ms 点击穿透曾开启忽略鼠标事件）
+        window.setIgnoreMouseEvents(false);
+
+        if (surfaceAlreadyClean) {
+            // DWM 表面已是 100% 透明（首次弹出，或上次收起已完成 hideFlushMs 刷透明）：
+            // 直接以 opacity=1 定位并 show，与首次弹出完全一致，无旧帧残留且零额外延迟
+            window.setOpacity(1);
+            this.place(window, size);
+            window.show();
+
+            // show() 本身已带焦点，只在没拿到时补一次：多余的 focus() 会在 Windows 上
+            // 触发一次额外的窗口激活。但焦点必须有——拿不到就等不到 blur，菜单收不回去。
+            if (!window.isFocused()) {
+                window.focus();
+            }
+
+            const payload: TrayMenuShowPayload = { seq, needPaintAck: false };
+            window.webContents.send(IpcChannels.TRAY_MENU_SHOW, payload);
+            return;
+        }
+
+        // 极速重开路径（上次收起还在 100ms 刷透明缓冲期内，或窗口本来仍处于可见态）：
+        // 保持 opacity=0 遮蔽，等渲染层透明帧完成 GPU/DWM 合成回执后再恢复 opacity=1
+        window.setOpacity(0);
+        this.place(window, size);
+        if (!wasHiding || !window.isVisible()) {
+            window.show();
+        }
+
         if (!window.isFocused()) {
             window.focus();
         }
 
-        // 窗口是复用的，DOM 不会重建，入场动画得由主进程显式触发。
-        // 放在 show() 之后：此刻卡片还停在收起时重置的透明状态，
-        // Windows 重新合成透明窗的那一两帧就算是脏的也看不见。
-        window.webContents.send(IpcChannels.TRAY_MENU_SHOW);
+        const payload: TrayMenuShowPayload = { seq, needPaintAck: true };
+        window.webContents.send(IpcChannels.TRAY_MENU_SHOW, payload);
+        this.revealTimer = setTimeout(() => {
+            this.handlePainted(seq);
+        }, TRAY_MENU_CONFIG.revealFallbackMs);
     }
 
     /** 挂起弹出的兜底：到点仍没等到尺寸上报，就按窗口当前的占位尺寸先弹出来 */
@@ -144,6 +227,20 @@ export class TrayMenuWindow {
         if (this.fallbackTimer) {
             clearTimeout(this.fallbackTimer);
             this.fallbackTimer = null;
+        }
+    }
+
+    private clearRevealTimer(): void {
+        if (this.revealTimer) {
+            clearTimeout(this.revealTimer);
+            this.revealTimer = null;
+        }
+    }
+
+    private clearHideTimer(): void {
+        if (this.hideTimer) {
+            clearTimeout(this.hideTimer);
+            this.hideTimer = null;
         }
     }
 

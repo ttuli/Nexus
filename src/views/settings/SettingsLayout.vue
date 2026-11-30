@@ -60,12 +60,15 @@
                                 <div class="setting-text">
                                     <span class="label">资源存储路径</span>
                                     <span class="description">接收和下载的文件都会保存在此目录下，点击路径即可复制</span>
-                                    <div class="path-display" title="点击复制路径" @click="copyPath(currentStoragePath)">
-                                        {{ currentStoragePath }}
-                                    </div>
+                                    <CusTooltip content="点击复制路径" placement="top">
+                                        <div class="path-display" @click="copyPath(currentStoragePath)">
+                                            {{ currentStoragePath }}
+                                        </div>
+                                    </CusTooltip>
                                 </div>
                             </div>
                             <div class="card-right">
+                                <button class="action-btn secondary" @click="handleOpenStorageFolder">打开文件夹</button>
                                 <button class="action-btn" @click="handleChangeStoragePath">更改</button>
                             </div>
                         </div>
@@ -149,6 +152,15 @@ const fetchStoragePath = async () => {
         currentStoragePath.value = await settingService.getStoragePath();
     } catch (e) {
         currentStoragePath.value = '获取失败';
+    }
+};
+
+const handleOpenStorageFolder = async () => {
+    const path = currentStoragePath.value;
+    if (!path || path === '加载中...' || path === '获取失败') return;
+    const res = await settingService.openFile(path);
+    if (!res.success) {
+        ElMessage.error(res.error || '无法打开文件夹');
     }
 };
 
@@ -371,6 +383,9 @@ onMounted(() => {
     .card-right {
         margin-left: 16px;
         flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
 }
 
@@ -422,6 +437,19 @@ onMounted(() => {
 
     &:active {
         transform: scale(0.96);
+    }
+
+    &.secondary {
+        background: $bg-hover;
+        color: $color-text-primary;
+        border-color: $color-border;
+
+        &:hover {
+            background: $bg-active;
+            color: var(--color-primary);
+            border-color: var(--color-primary-light);
+            box-shadow: none;
+        }
     }
 }
 

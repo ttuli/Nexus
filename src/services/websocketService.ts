@@ -9,6 +9,23 @@ export interface WebSocketStateResponse extends IpcResponse {
 }
 
 class WebSocketService {
+    private currentState: ConnectionState = ConnectionState.UNRECOGNIZED
+    private stateListeners = new Set<(state: ConnectionState) => void>()
+    private stateSubscribed = false
+
+    private ensureStateSubscription(): void {
+        if (this.stateSubscribed) return
+        this.stateSubscribed = true
+        ipcService.on(IpcChannels.WS_STATE_CHANGE, (_e, state) => {
+            const nextState = state as ConnectionState
+            this.currentState = nextState
+            // 复制快照遍历，防止回调内部取消订阅影响迭代
+            for (const listener of [...this.stateListeners]) {
+                listener(nextState)
+            }
+        })
+    }
+
     /**
      * 连接 WebSocket
      */
@@ -31,18 +48,25 @@ class WebSocketService {
         return ipcService.invoke(IpcChannels.WS_SEND_SIGNAL, message)
     }
     /**
-     * 监听连接状态变化
+     * 监听连接状态变化（支持多组件独立订阅），返回取消订阅函数
      */
-    onStateChange(callback: (state: ConnectionState) => void) {
-        ipcService.on(IpcChannels.WS_STATE_CHANGE, (_e, state) => {
-            callback(state as ConnectionState)
-        })
+    onStateChange(callback: (state: ConnectionState) => void): () => void {
+        this.ensureStateSubscription()
+        this.stateListeners.add(callback)
+        if (this.currentState !== ConnectionState.UNRECOGNIZED) {
+            callback(this.currentState)
+        }
+        return () => {
+            this.stateListeners.delete(callback)
+        }
     }
 
     /**
-     * 移除连接状态变化监听
+     * 移除所有连接状态变化监听
      */
     offStateChange() {
+        this.stateListeners.clear()
+        this.stateSubscribed = false
         ipcService.off(IpcChannels.WS_STATE_CHANGE)
     }
 }

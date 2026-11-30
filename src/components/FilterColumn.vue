@@ -5,9 +5,11 @@
                 <Search class="app-icon app-icon--sm search-icon" />
                 <input :value="modelValue" class="search-input" placeholder="搜索" spellcheck="false"
                     @input="handleInput" @keydown.esc="clearSearch" />
-                <span v-show="modelValue" class="clear-btn" title="清空" @click="clearSearch">
-                    <CloseCircle class="app-icon app-icon--sm" />
-                </span>
+                <CusTooltip v-if="modelValue" content="清空" placement="bottom">
+                    <span class="clear-btn" @click="clearSearch">
+                        <CloseCircle class="app-icon app-icon--sm" />
+                    </span>
+                </CusTooltip>
             </div>
             <button class="add-btn" @click="toggleMenu">
                 <Add class="app-icon app-icon--sm add-icon" />

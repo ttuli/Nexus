@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { useSessionStore } from './session';
 import { IChatMessage } from '@shared/types/chatMessage';
-import { Renderer_Config } from '@shared/config/constants';
+import { ImTypes } from '@shared/types';
+import { SESSION_CONFIG } from '@shared/config/message';
 import { seqPositive, toSeq, seqCompare, seqGt } from '@shared/utils/seq';
 
 /** 列表里最新的已确认 seq（未确认的乐观消息 seq 为 0，跳过） */
@@ -54,6 +55,18 @@ export const useMessageStore = defineStore('message', {
          */
         sessionMessageCache: new Map<string, { messages: IChatMessage[]; hasMore: boolean }>(),
     }),
+    getters: {
+        /** 当前会话已撤回消息 ID 集合，供 MessageBubble 引用卡片 O(1) 判断是否已撤回 */
+        recalledMsgIds(state): Set<string> {
+            const set = new Set<string>();
+            for (const m of state.messages) {
+                if (m.status === ImTypes.MessageStatus.MESSAGE_STATUS_RECALLED && m.msgId) {
+                    set.add(m.msgId);
+                }
+            }
+            return set;
+        },
+    },
     actions: {
         /**
          * 将当前会话的消息列表暂存入缓存（切换会话前调用）
@@ -67,7 +80,7 @@ export const useMessageStore = defineStore('message', {
             }
             this.sessionMessageCache.delete(sessionKey);
             this.sessionMessageCache.set(sessionKey, { messages: this.messages, hasMore: this.hasMore });
-            while (this.sessionMessageCache.size > Renderer_Config.maxCachedMessageSessions) {
+            while (this.sessionMessageCache.size > SESSION_CONFIG.maxCachedMessageSessions) {
                 const oldest = this.sessionMessageCache.keys().next().value;
                 if (oldest === undefined) break;
                 this.sessionMessageCache.delete(oldest);
@@ -369,7 +382,9 @@ export const useMessageStore = defineStore('message', {
                 }
 
                 if (moreMessages.length > 0) {
-                    this.messages.unshift(...moreMessages);
+                    this.messages = [...moreMessages, ...this.messages];
+                    const cached = this.sessionMessageCache.get(sessionKey);
+                    if (cached) cached.messages = this.messages;
                 }
 
                 // 本地优先 + 后台补齐策略下，不足一页不代表到顶（可能只是本地这页较小，

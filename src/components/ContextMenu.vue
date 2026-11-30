@@ -3,11 +3,16 @@
         <div v-if="visible" ref="menuRef" class="context-menu"
             :style="{ top: posY + 'px', left: posX + 'px', visibility: ready ? 'visible' : 'hidden' }"
             @click.stop @mouseover.stop @mousemove.stop>
-            <div v-for="(option, index) in options" :key="index" class="menu-item" @click.capture.stop="handleSelect(option)">
-                <component v-if="typeof option.icon === 'object' || typeof option.icon === 'function'" :is="option.icon" class="menu-icon app-icon app-icon--sm" />
-                <span v-else-if="option.icon" class="menu-icon" v-html="option.icon" />
-                <span class="menu-label">{{ option.label }}</span>
-            </div>
+            <template v-for="(option, index) in options" :key="option.key || index">
+                <div v-if="option.dividerBefore && index > 0" class="menu-divider" />
+                <div class="menu-item" :class="{ 'is-danger': option.danger }"
+                    @click.capture.stop="handleSelect(option)">
+                    <component v-if="typeof option.icon === 'object' || typeof option.icon === 'function'"
+                        :is="option.icon" class="menu-icon app-icon app-icon--sm" />
+                    <span v-else-if="option.icon" class="menu-icon" v-html="option.icon" />
+                    <span class="menu-label">{{ option.label }}</span>
+                </div>
+            </template>
         </div>
     </Teleport>
 </template>
@@ -19,6 +24,10 @@ export interface MenuOption {
     label: string;
     key: string;
     icon?: string | Component;
+    /** 危险操作项（如删除）：高亮告警色 */
+    danger?: boolean;
+    /** 在此项上方插入一条分割线 */
+    dividerBefore?: boolean;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     payload?: any;
 }
@@ -65,11 +74,18 @@ const handleOutsideAction = (event: Event) => {
     }
 };
 
+const handleKeydown = (event: KeyboardEvent) => {
+    if (props.visible && event.key === 'Escape') {
+        close();
+    }
+};
+
 const addOutsideListeners = () => {
     window.addEventListener('pointerdown', handleOutsideAction, true);
     window.addEventListener('mousedown', handleOutsideAction, true);
     window.addEventListener('click', handleOutsideAction, true);
     window.addEventListener('contextmenu', handleOutsideAction, true);
+    window.addEventListener('keydown', handleKeydown, true);
 };
 
 const removeOutsideListeners = () => {
@@ -77,6 +93,7 @@ const removeOutsideListeners = () => {
     window.removeEventListener('mousedown', handleOutsideAction, true);
     window.removeEventListener('click', handleOutsideAction, true);
     window.removeEventListener('contextmenu', handleOutsideAction, true);
+    window.removeEventListener('keydown', handleKeydown, true);
 };
 
 /**
@@ -164,44 +181,86 @@ const close = () => {
     // 菜单经 Teleport 挂到 body，不显式声明 no-drag 时会被底层 drag 区域（如顶部搜索栏留白）吞掉鼠标事件
     -webkit-app-region: no-drag;
     background: var(--bg-card);
-    border-radius: var(--radius-md, 8px);
-    box-shadow: var(--shadow-md);
-    min-width: 120px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+    min-width: 136px;
+    padding: 5px;
     border: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     gap: 2px;
+    user-select: none;
+    animation: ctx-menu-enter 110ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ctx-menu-enter {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.menu-divider {
+    height: 1px;
+    margin: 3px 4px;
+    background-color: var(--border-divider, rgba(128, 128, 128, 0.16));
 }
 
 .menu-item {
-    padding: 6px 12px;
+    padding: 7px 10px;
     font-size: 13px;
     color: var(--text-primary, #1e293b);
     cursor: pointer;
-    border-radius: var(--radius-sm, 4px);
-    transition: all 0.2s ease;
+    border-radius: 6px;
+    transition: background-color 0.15s ease, color 0.15s ease;
     display: flex;
     align-items: center;
 
     &:hover {
         background-color: var(--bg-hover, #f1f5f9);
         color: var(--color-primary, #1890ff);
-        
+
         .menu-icon {
             color: var(--color-primary, #1890ff);
         }
     }
 
+    &:active {
+        background-color: var(--bg-active, rgba(0, 0, 0, 0.08));
+    }
+
+    &.is-danger {
+        color: var(--color-error, #ff4d4f);
+
+        .menu-icon {
+            color: var(--color-error, #ff4d4f);
+        }
+
+        &:hover {
+            background-color: rgba(255, 77, 79, 0.12);
+            color: var(--color-error, #ff4d4f);
+
+            .menu-icon {
+                color: var(--color-error, #ff4d4f);
+            }
+        }
+    }
+
     .menu-icon {
-        width: 16px;
-        height: 16px;
+        width: 15px;
+        height: 15px;
         margin-right: 8px;
         flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: center;
         color: var(--text-secondary, #64748b);
-        transition: color 0.2s ease;
+        transition: color 0.15s ease;
 
         :deep(svg) {
             width: 100%;
@@ -213,6 +272,7 @@ const close = () => {
         flex: 1;
         font-weight: 450;
         text-align: left;
+        white-space: nowrap;
     }
 }
 </style>

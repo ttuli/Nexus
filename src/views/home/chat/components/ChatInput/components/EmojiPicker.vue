@@ -1,7 +1,7 @@
 <template>
     <div v-if="hasOpened" v-show="visible" class="emoji-picker-overlay" @click.self="$emit('close')">
-        <div class="emoji-picker-container" :style="positionStyle">
-            <div class="emoji-list">
+        <div class="emoji-picker-container" :style="positionStyle" @scroll.passive="handleScroll">
+            <div class="emoji-list" :class="{ 'is-scrolling': isScrolling }">
                 <span v-for="(emoji, index) in emojiList" :key="index" class="emoji-item" @click="onSelect(emoji)">
                     {{ emoji }}
                 </span>
@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps<{
     visible: boolean;
@@ -26,13 +26,43 @@ const emit = defineEmits(['select', 'close']);
 // emoji 字形（Windows 上走 Segoe UI Emoji 的彩色字形，这步相当贵）——这是点开
 // 表情框卡顿的主因。改成只付一次代价，之后开关就只是改一个 display。
 const hasOpened = ref(false);
+const isScrolling = ref(false);
+let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearScrollTimer = () => {
+    if (scrollTimer !== null) {
+        clearTimeout(scrollTimer);
+        scrollTimer = null;
+    }
+};
+
+const handleScroll = () => {
+    if (!isScrolling.value) {
+        isScrolling.value = true;
+    }
+    clearScrollTimer();
+    scrollTimer = setTimeout(() => {
+        isScrolling.value = false;
+        scrollTimer = null;
+    }, 120);
+};
+
 watch(
     () => props.visible,
     (v) => {
-        if (v) hasOpened.value = true;
+        if (v) {
+            hasOpened.value = true;
+        } else {
+            clearScrollTimer();
+            isScrolling.value = false;
+        }
     },
     { immediate: true }
 );
+
+onBeforeUnmount(() => {
+    clearScrollTimer();
+});
 
 // A lightweight list of frequently used emojis
 const emojiList = [
@@ -84,14 +114,14 @@ const onSelect = (emoji: string) => {
     background: $bg-card;
     border-radius: 8px;
     padding: 12px;
-    width: 320px;
+    width: calc(var(--emoji-picker-cell-size, 32px) * 8 + 6px * 7 + 34px);
     height: 260px;
+    box-sizing: border-box;
     box-shadow: var(--shadow-md);
     border: 1px solid $color-border;
     overflow-y: auto;
-
-    /* Elegant smooth scrolling */
-    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+    contain: layout paint;
 
     /* Custom lightweight scrollbar */
     &::-webkit-scrollbar {
@@ -109,16 +139,22 @@ const onSelect = (emoji: string) => {
 
     .emoji-list {
         display: grid;
-        grid-template-columns: repeat(8, 1fr);
+        grid-template-columns: repeat(8, var(--emoji-picker-cell-size, 32px));
         gap: 6px;
+
+        &.is-scrolling {
+            pointer-events: none;
+        }
 
         .emoji-item {
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 22px;
-            width: 32px;
-            height: 32px;
+            font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+            font-size: var(--emoji-picker-font-size, 22px);
+            line-height: 1;
+            width: var(--emoji-picker-cell-size, 32px);
+            height: var(--emoji-picker-cell-size, 32px);
             border-radius: 6px;
             cursor: pointer;
             user-select: none;
@@ -126,12 +162,6 @@ const onSelect = (emoji: string) => {
             /* 只过渡真正会变的两个属性。写 all 会让浏览器为这 191 个元素逐个跟踪
                每一项可动画属性，鼠标划过网格时样式重算成本被成倍放大 */
             transition: background-color 0.15s ease-out, transform 0.15s ease-out;
-
-            /* 容器高 260px，一次只露出约 6 行（48 个），其余 143 个在滚动区外。
-               加上这两行后，屏幕外的格子会跳过绘制与字形栅格化，滚动到才渲染。
-               尺寸与下面写死的 32×32 一致，不会产生滚动条跳动 */
-            content-visibility: auto;
-            contain-intrinsic-size: 32px 32px;
 
             &:hover {
                 background-color: $bg-hover;

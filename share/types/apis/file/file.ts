@@ -13,6 +13,7 @@ export enum FileType {
   FileTypeAvatar = 0,
   FileTypeChatImage = 1,
   FileTypeChatFile = 2,
+  FileTypeGroupAvatar = 3,
   UNRECOGNIZED = -1,
 }
 
@@ -27,6 +28,9 @@ export function fileTypeFromJSON(object: any): FileType {
     case 2:
     case "FileTypeChatFile":
       return FileType.FileTypeChatFile;
+    case 3:
+    case "FileTypeGroupAvatar":
+      return FileType.FileTypeGroupAvatar;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -42,6 +46,8 @@ export function fileTypeToJSON(object: FileType): string {
       return "FileTypeChatImage";
     case FileType.FileTypeChatFile:
       return "FileTypeChatFile";
+    case FileType.FileTypeGroupAvatar:
+      return "FileTypeGroupAvatar";
     case FileType.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";

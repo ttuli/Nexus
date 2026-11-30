@@ -1,5 +1,26 @@
 import { MessageType, MessageStatus, AtInfo, GroupOperationType } from './proto';
 
+/** BaseMessage.ext 中承载消息引用快照的键名 */
+export const MESSAGE_EXT_QUOTE_KEY = 'reply';
+
+/** 消息引用快照（序列化为 JSON 存于 BaseMessage.ext.reply） */
+export interface QuotePayload {
+    /** 被引用消息的 msgId（用于跳转定位与撤回匹配） */
+    msgId: string;
+    /** 被引用消息的 Lamport seq（用于跨页跳转窗口锚点） */
+    seq: string;
+    /** 被引用消息的发送者 ID（展示时优先取最新昵称） */
+    fromUserId: number;
+    /** 发送时快照的发送者昵称（查不到用户时兜底） */
+    senderName: string;
+    /** 被引用消息的类型 */
+    type: MessageType;
+    /** 截断后的消息预览摘要 */
+    summary: string;
+    /** 图片/视频缩略图地址（可选，供引用卡片展示小图） */
+    thumbUrl?: string;
+}
+
 /**
  * 基础消息结构 (本地扁平化)
  * 对应 proto 中的 BaseMessage，但为了方便使用，将其字段提升到顶级

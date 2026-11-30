@@ -1,6 +1,5 @@
 import { ResourceType, ResourceIdKeyMap, IpcChannels, GroupMembersWrapper } from '@shared/types';
 import { windowManager } from '@/electron/windows/windowManager';
-import { Main_Config as config } from '@shared/config/constants';
 import { CACHE_CONFIG } from '@shared/config/storage';
 import { LRUCache } from 'lru-cache';
 import {
@@ -35,8 +34,8 @@ class CacheManager {
         // 初始化各类型内存缓存
         Object.values(ResourceType).forEach((type) => {
             this.caches.set(type, new LRUCache({
-                max: config.maxCacheItems || 5000,
-                ttl: config.cacheExpirationMs,
+                max: CACHE_CONFIG.maxItems || 5000,
+                ttl: CACHE_CONFIG.expirationMs,
                 updateAgeOnGet: false,
             }));
         });
@@ -90,7 +89,7 @@ class CacheManager {
         const cached = cache?.get(id);
 
         // 检查内存过期
-        if (cached && Date.now() - cached.lastUpdated > config.cacheExpirationMs) {
+        if (cached && Date.now() - cached.lastUpdated > CACHE_CONFIG.expirationMs) {
             cache?.delete(id);
             // 内存过期，尝试从磁盘重新加载
             return this.getFromDisk<T>(type, id);
@@ -118,7 +117,7 @@ class CacheManager {
         ids.forEach((id) => {
             const cached = cache.get(id);
             if (cached) {
-                if (Date.now() - cached.lastUpdated > config.cacheExpirationMs) {
+                if (Date.now() - cached.lastUpdated > CACHE_CONFIG.expirationMs) {
                     cache.delete(id);
                     dbQueryIds.push(id);
                 } else {
@@ -250,7 +249,7 @@ class CacheManager {
      * 设置单个资源（更新缓存）
      */
     public async setItem<T extends Record<string, any>>(type: ResourceType, item: T): Promise<void> {
-        const expiresAt = Date.now() + config.cacheExpirationMs;
+        const expiresAt = Date.now() + CACHE_CONFIG.expirationMs;
 
         // GROUP_JOINED: 仅维护用户已加入群组 ID 列表
         if (type === ResourceType.GROUP_JOINED) {
@@ -318,7 +317,7 @@ class CacheManager {
     public async setItems<T extends Record<string, any>>(type: ResourceType, items: T[]): Promise<void> {
         if (items.length === 0) return;
 
-        const expiresAt = Date.now() + config.cacheExpirationMs;
+        const expiresAt = Date.now() + CACHE_CONFIG.expirationMs;
 
         // 1. 更新内存缓存
         items.forEach((item) => {
@@ -466,7 +465,7 @@ class CacheManager {
     public async replaceGroupMembers(groupId: number, members: any[]): Promise<void> {
         this.caches.get(ResourceType.GROUP_MEMBER)?.delete(groupId);
         try {
-            await groupMemberStore.replaceGroup(groupId, members, Date.now() + config.cacheExpirationMs);
+            await groupMemberStore.replaceGroup(groupId, members, Date.now() + CACHE_CONFIG.expirationMs);
         } catch (err) {
             console.error(`[CacheManager] Failed to replace group members of ${groupId}:`, err);
         }
@@ -484,7 +483,7 @@ class CacheManager {
      */
     public async setUserGroupIds(ids: number[]): Promise<void> {
         this.userGroupIds = [...ids];
-        const expiresAt = Date.now() + config.cacheExpirationMs;
+        const expiresAt = Date.now() + CACHE_CONFIG.expirationMs;
 
         try {
             // 重置 group_joined 表

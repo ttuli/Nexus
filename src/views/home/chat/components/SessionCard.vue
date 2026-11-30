@@ -8,7 +8,12 @@
         <div class="content-container">
             <div class="left-column">
                 <span class="name">{{ displayName }}</span>
-                <span class="message">{{ displayContent }}</span>
+                <span class="message">
+                    <template v-if="draftPreview">
+                        <span class="draft-tag">[草稿]</span> {{ draftPreview }}
+                    </template>
+                    <template v-else>{{ displayContent }}</template>
+                </span>
             </div>
             <div class="right-column">
                 <span class="time" v-if="props.data.last_content">{{ formatTime(props.data.last_message_time) }}</span>
@@ -25,6 +30,7 @@
 import { computed } from 'vue';
 import { ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
+import { useSessionStore } from '@/src/store/session';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { getSessionTitle } from '@/src/utils/displayName';
 import { formatSessionTime as formatTime } from '@/src/utils/messageTime';
@@ -43,6 +49,11 @@ const emit = defineEmits<{
 }>();
 
 const userStore = useUserStore();
+const sessionStore = useSessionStore();
+
+const draftPreview = computed(() =>
+    !props.isActive ? (sessionStore.drafts[props.data.session_key || '']?.previewText || '') : ''
+);
 
 const getTargetId = (chat: ImTypes.Session) => {
     return extractTargetIdFromSessionId(chat.session_key || '', userStore.getUserID());
@@ -126,6 +137,11 @@ const handleClick = () => {
                 color: $color-text-secondary;
                 @include ellipsis;
                 line-height: 20px;
+
+                .draft-tag {
+                    color: var(--color-error, #ff4d4f);
+                    font-weight: 500;
+                }
             }
         }
 

@@ -21,31 +21,37 @@
                 <template v-else-if="kind === 'image'">
                     <div class="media" :class="{ clickable: !!mediaUrl }" :style="mediaStyle" data-interactive
                         @click="openImage">
-                        <img v-if="thumbSrc" :src="thumbSrc" alt="图片" draggable="false" />
+                        <img v-if="thumbSrc" :src="thumbSrc" alt="图片" decoding="async" draggable="false" />
                     </div>
-                    <div v-if="mediaCaption" class="media-name" :title="mediaCaption">
-                        <HighlightText :text="mediaCaption" :keyword="keyword" />
-                    </div>
+                    <CusTooltip v-if="mediaCaption" :content="mediaCaption" placement="top">
+                        <div class="media-name">
+                            <HighlightText :text="mediaCaption" :keyword="keyword" />
+                        </div>
+                    </CusTooltip>
                 </template>
 
                 <template v-else-if="kind === 'video'">
                     <div class="media video" :class="{ clickable: !!mediaUrl }" :style="mediaStyle" data-interactive
                         @click="openVideo">
-                        <img v-if="thumbSrc" :src="thumbSrc" alt="视频" draggable="false" />
+                        <img v-if="thumbSrc" :src="thumbSrc" alt="视频" decoding="async" draggable="false" />
                         <span class="play"><Play class="app-icon app-icon--md" /></span>
                         <span class="duration">{{ videoDuration }}</span>
                     </div>
-                    <div v-if="mediaCaption" class="media-name" :title="mediaCaption">
-                        <HighlightText :text="mediaCaption" :keyword="keyword" />
-                    </div>
+                    <CusTooltip v-if="mediaCaption" :content="mediaCaption" placement="top">
+                        <div class="media-name">
+                            <HighlightText :text="mediaCaption" :keyword="keyword" />
+                        </div>
+                    </CusTooltip>
                 </template>
 
                 <div v-else-if="kind === 'file'" class="file-card" data-interactive>
                     <span class="file-icon" :style="{ background: fileIconColor }">{{ fileExt }}</span>
                     <div class="file-info">
-                        <span class="file-name" :title="fileMessage.fileName">
-                            <HighlightText :text="fileMessage.fileName" :keyword="keyword" />
-                        </span>
+                        <CusTooltip :content="fileMessage.fileName" placement="top">
+                            <span class="file-name">
+                                <HighlightText :text="fileMessage.fileName" :keyword="keyword" />
+                            </span>
+                        </CusTooltip>
                         <span class="file-size">{{ formatSize(fileMessage.size) }}</span>
                     </div>
                 </div>
@@ -246,7 +252,7 @@ const onRowContextmenu = (event: MouseEvent) => {
 
 const fileMessage = computed(() => props.message as ILocalFileMessage);
 
-const fileExt = computed(() => getFileExtension(fileMessage.value.fileName, fileMessage.value.format));
+const fileExt = computed(() => getFileExtension(fileMessage.value.fileName));
 
 const fileIconColor = computed(() => getFileGradient(fileExt.value));
 

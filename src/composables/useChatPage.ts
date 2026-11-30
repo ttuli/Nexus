@@ -55,6 +55,14 @@ export function cancelUpload(clientId: string) {
 }
 
 /**
+ * 判断消息是否正处于撤回请求在途中（模块级共享状态，供消息气泡直接读取）
+ */
+export function isRecalling(msgId?: string): boolean {
+    if (!msgId) return false;
+    return recallingMsgIds.has(msgId);
+}
+
+/**
  * 媒体消息发送规格：描述各媒体类型的差异化部分。
  * sendMediaMessage 通用流水线通过此接口接入具体的消息构建逻辑。
  */
@@ -148,7 +156,7 @@ export function useChatPage() {
      * 发送文本消息：本地乐观入列 → WS 发送 → 落库 → 更新会话摘要。
      * store 仅负责 upsert / 状态 mutation，I/O 与编排均在本层。
      */
-    async function sendTextMessage(content?: string) {
+    async function sendTextMessage(content?: string, ext?: Record<string, string>) {
         const text = (content !== undefined ? content : inputText.value).trim();
         if (!text) return;
 
@@ -162,7 +170,7 @@ export function useChatPage() {
             const sessionId = session?.session_id || '';
             const userId = userStore.getUserID();
 
-            const { localMsg } = buildTextWsMessage(text, sessionId, sessionKey, chatType, userId);
+            const { localMsg } = buildTextWsMessage(text, sessionId, sessionKey, chatType, userId, ext);
             const storedMsg = messageStore.upsertMessage(localMsg);
 
             await deliverMessage(storedMsg, sessionId, sessionKey, chatType, userId, undefined, 'sendTextMessage');
@@ -504,11 +512,6 @@ export function useChatPage() {
 
         await refreshSummaryAfterDelete(sessionKey);
         return true;
-    }
-
-    function isRecalling(msgId?: string): boolean {
-        if (!msgId) return false;
-        return recallingMsgIds.has(msgId);
     }
 
     return {

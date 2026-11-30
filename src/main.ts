@@ -9,10 +9,12 @@ import './style/global.scss'
 
 import { createPinia } from 'pinia'
 import { initTheme } from '@/src/composables/useTheme'
+import { initEmojiStyle } from '@/src/utils/emojiStyle'
 
 const app = createApp(App)
 
 initTheme()
+initEmojiStyle()
 
 app.use(router)
 app.use(Elementpuls)

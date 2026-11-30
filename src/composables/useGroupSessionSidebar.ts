@@ -1,7 +1,8 @@
-import { computed, ref, watch, onMounted, nextTick, toValue, type MaybeRefOrGetter } from 'vue';
+import { computed, ref, watch, onMounted, toValue, type MaybeRefOrGetter } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ImTypes } from '@shared/types';
 import CusDialog from '@/src/components/CusDialog';
+import CusInputDialog from '@/src/components/CusInputDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
 import { useUserStore } from '@/src/store/user';
 import { useGroup } from './useGroup';
@@ -56,31 +57,31 @@ export function useGroupSessionSidebar(
         ok ? ElMessage.success('已复制') : ElMessage.error('复制失败，请手动复制');
     };
 
+    // ---- 群头像上传 ----
+    const handleAvatarSuccess = async (url: string) => {
+        if (!groupInfo.value) return;
+        const success = await updateGroup({ avatar: url });
+        if (success) {
+            ElMessage.success('群头像修改成功');
+        } else {
+            ElMessage.error('群头像修改失败');
+        }
+    };
+
     // ---- 我的群昵称编辑 ----
-    const isEditingNickname = ref(false);
-    const editNicknameValue = ref('');
-    const nicknameInputRef = ref<{ focus?: () => void } | null>(null);
-    const setNicknameInputRef = (el: unknown) => {
-        nicknameInputRef.value = (el as { focus?: () => void } | null) ?? null;
-    };
-
-    const startEditNickname = () => {
-        editNicknameValue.value = currentUserMember.value?.nickname || '';
-        isEditingNickname.value = true;
-        nextTick(() => {
-            nicknameInputRef.value?.focus?.();
-        });
-    };
-
-    const handleSaveNickname = async () => {
-        if (!isEditingNickname.value) return;
-        isEditingNickname.value = false;
-
+    const editMyNickname = async () => {
         const currentNickname = currentUserMember.value?.nickname || '';
-        if (editNicknameValue.value === currentNickname) return;
+        const newNickname = await CusInputDialog.open({
+            title: '修改我在本群的昵称',
+            placeholder: '请输入本群昵称（留空清除）',
+            initialValue: currentNickname,
+            maxLength: 20,
+            allowEmpty: true,
+        });
+        if (newNickname === undefined || newNickname === currentNickname) return;
 
         try {
-            const success = await setMyGroupNickname(targetIdVal.value, editNicknameValue.value);
+            const success = await setMyGroupNickname(targetIdVal.value, newNickname);
             success ? ElMessage.success('本群昵称修改成功') : ElMessage.error('修改失败');
         } catch {
             ElMessage.error('请求失败');
@@ -240,12 +241,10 @@ export function useGroupSessionSidebar(
         isOwnerOrAdmin,
         // 群号
         copyGroupId,
+        // 群头像
+        handleAvatarSuccess,
         // 昵称编辑
-        isEditingNickname,
-        editNicknameValue,
-        setNicknameInputRef,
-        startEditNickname,
-        handleSaveNickname,
+        editMyNickname,
         // 群设置
         settingsDialogVisible,
         submitLoading,

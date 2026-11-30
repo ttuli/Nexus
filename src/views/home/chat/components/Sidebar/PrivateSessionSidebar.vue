@@ -13,30 +13,32 @@
                 </div>
                 <div class="profile-id profile-account" v-if="targetId">
                     <span>账号: {{ targetId }}</span>
-                    <el-tooltip content="复制账号" placement="top" :show-after="500">
+                    <CusTooltip content="复制账号" placement="top">
                         <el-icon class="copy-icon" @click="copyAccount">
                             <CopyDocument />
                         </el-icon>
-                    </el-tooltip>
+                    </CusTooltip>
                 </div>
-                <div class="profile-signature" v-if="userInfo?.personal_signature" :title="userInfo.personal_signature">
-                    “{{ userInfo.personal_signature }}”
-                </div>
+                <CusTooltip v-if="userInfo?.personal_signature" :content="userInfo.personal_signature" placement="top">
+                    <div class="profile-signature">
+                        “{{ userInfo.personal_signature }}”
+                    </div>
+                </CusTooltip>
             </div>
 
             <!-- Settings Group 1: Remark -->
             <div class="detail-group mt-15">
-                <div class="detail-item remark-item">
+                <div class="detail-item remark-item" :class="{ clickable: !!friendInfo }" @click="friendInfo && openEditRemark()">
                     <span class="label">备注</span>
-                    <div class="value-wrapper" v-if="!isEditingRemark">
-                        <span class="value">{{ friendInfo?.remark || '暂无备注' }}</span>
-                        <el-icon class="edit-icon" @click="startEditRemark" v-if="friendInfo">
+                    <div class="value-wrapper">
+                        <CusTooltip :content="friendInfo?.remark || ''" placement="top">
+                            <span class="value" :class="{ muted: !friendInfo?.remark }">
+                                {{ friendInfo?.remark || '暂无备注' }}
+                            </span>
+                        </CusTooltip>
+                        <el-icon class="edit-icon" v-if="friendInfo">
                             <Edit />
                         </el-icon>
-                    </div>
-                    <div class="edit-wrapper" v-else>
-                        <el-input ref="remarkInputRef" v-model.trim="editRemarkValue" size="small" :maxlength="20"
-                            placeholder="请输入备注" @blur="handleSaveRemark" @keyup.enter="handleSaveRemark" />
                     </div>
                 </div>
             </div>
@@ -69,12 +71,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue';
+import { computed } from 'vue';
 import { useUserStore } from '@/src/store/user';
 import { ImTypes } from '@shared/types';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { copyToClipboard } from '@/src/utils/clipboard';
 import { CopyDocument, Edit } from '@element-plus/icons-vue';
+import CusInputDialog from '@/src/components/CusInputDialog';
 import { useFriendActions } from '@/src/composables/useFriendActions';
 import { updateSessionOptions, clearSessionMessages } from '@/src/composables/sessionActions';
 
@@ -97,30 +100,23 @@ const copyAccount = () => copyToClipboard(String(targetId.value), {
 });
 
 // Remark Editing Logic
-const isEditingRemark = ref(false);
-const editRemarkValue = ref('');
-const remarkInputRef = ref();
-
-const startEditRemark = () => {
-    editRemarkValue.value = friendInfo.value?.remark || '';
-    isEditingRemark.value = true;
-    nextTick(() => {
-        remarkInputRef.value?.focus();
-    });
-};
-
-const handleSaveRemark = async () => {
-    if (!isEditingRemark.value) return; // Prevent double trigger
-    isEditingRemark.value = false;
-
-    // Only save if changed
-    if (editRemarkValue.value === (friendInfo.value?.remark || '')) return;
+const openEditRemark = async () => {
     if (!targetId.value || !friendInfo.value) return;
 
-    try {
-        await updateFriendRemark(targetId.value, editRemarkValue.value);
-    } catch {
-        // Error handled inside useFriendActions
+    const newRemark = await CusInputDialog.open({
+        title: '设置备注',
+        placeholder: '请输入好友备注（留空清除）',
+        initialValue: friendInfo.value.remark || '',
+        maxLength: 20,
+        allowEmpty: true,
+    });
+
+    if (newRemark !== undefined && newRemark !== (friendInfo.value.remark || '')) {
+        try {
+            await updateFriendRemark(targetId.value, newRemark);
+        } catch {
+            // Error handled inside useFriendActions
+        }
     }
 };
 
@@ -278,15 +274,25 @@ const confirmDeleteFriend = async () => {
                 }
 
                 &.remark-item {
+                    &.clickable {
+                        cursor: pointer;
+
+                        &:hover .edit-icon {
+                            color: var(--color-primary);
+                        }
+                    }
+
                     .value-wrapper {
                         display: flex;
                         align-items: center;
                         justify-content: flex-end;
                         flex: 1;
+                        min-width: 0;
                         gap: 8px;
                         overflow: hidden;
 
                         .edit-icon {
+                            flex-shrink: 0;
                             cursor: pointer;
                             color: var(--text-secondary);
                             font-size: 14px;
@@ -299,14 +305,8 @@ const confirmDeleteFriend = async () => {
                         }
                     }
 
-                    .edit-wrapper {
-                        flex: 1;
-                        display: flex;
-                        justify-content: flex-end;
-
-                        .el-input {
-                            width: 150px;
-                        }
+                    .value.muted {
+                        color: var(--text-placeholder, $color-text-placeholder);
                     }
                 }
 
