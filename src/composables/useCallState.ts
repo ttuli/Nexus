@@ -50,6 +50,7 @@ export function useCallState(opts: CallOptions) {
     const endReason = ref<ImTypes.CallEndReason | null>(null);
 
     const isMuted = ref(false);
+    const noMic = ref(false);
     /** 对端麦克风开关（由 CALL_MEDIA_UPDATE 驱动，不从 WebRTC 事件推断） */
     const peerMicOn = ref(true);
     /** 通话中网络短暂中断（ICE disconnected），会自行恢复，真断了会转为失败 */
@@ -87,7 +88,7 @@ export function useCallState(opts: CallOptions) {
     let ringAudio: HTMLAudioElement | null = null;
 
     function startRinging() {
-        if (ringAudio) return;
+        if (ringAudio || disposed || phase.value === 'ended') return;
         const { path, incomingVolume, outgoingVolume } = CALL_CONFIG.ringtone;
         ringAudio = new Audio(publicUrl(path));
         ringAudio.loop = true;
@@ -150,8 +151,9 @@ export function useCallState(opts: CallOptions) {
 
     // ── 媒体 ────────────────────────────────────────────────────────────────
 
-    async function ensureLocalStream(): Promise<MediaStream> {
+    async function ensureLocalStream(): Promise<MediaStream | null> {
         if (localStream) return localStream;
+        if (noMic.value) return null;
         let stream: MediaStream;
         try {
             // 仅采集音频：即便对端发来的是视频邀请（旧版本客户端），本端也只按语音接听
@@ -164,7 +166,10 @@ export function useCallState(opts: CallOptions) {
             } else if (name === 'NotReadableError' || name === 'TrackStartError') {
                 errorText.value = '麦克风被其他程序占用，请关闭后重试';
             } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-                errorText.value = '未检测到麦克风';
+                console.warn('[Call] no microphone detected, falling back to receive-only mode');
+                noMic.value = true;
+                isMuted.value = true;
+                return null;
             } else {
                 errorText.value = '无法访问麦克风';
             }
@@ -218,9 +223,19 @@ export function useCallState(opts: CallOptions) {
                 conn.close();
                 throw new Error('call already ended');
             }
-            stream.getTracks().forEach((track) => conn.addTrack(track, stream));
-            pc = conn;
-            void startFollowingDefaultMic();
+            if (stream) {
+                stream.getTracks().forEach((track) => conn.addTrack(track, stream));
+                pc = conn;
+                void startFollowingDefaultMic();
+            } else {
+                if (!opts.isIncoming) {
+                    // 主叫无本地音轨时必须显式添加 recvonly 音频 transceiver，
+                    // 否则 createOffer() 产出空 SDP（无 audio m-line），不会触发 ICE 收集
+                    conn.addTransceiver('audio', { direction: 'recvonly' });
+                }
+                // 被叫无需预先 addTransceiver：setRemoteDescription(offer) 会自动创建匹配的 recvonly transceiver
+                pc = conn;
+            }
             return conn;
         })();
         return peerSetup;
@@ -239,6 +254,9 @@ export function useCallState(opts: CallOptions) {
                     phase.value = 'connected';
                     startDurationTimer();
                     void logMediaPath(conn);
+                    if (isMuted.value && callId.value) {
+                        void callService.sendMediaUpdate(callId.value, false, false);
+                    }
                 }
                 break;
             case 'disconnected':
@@ -430,8 +448,9 @@ export function useCallState(opts: CallOptions) {
         endReason.value = reason;
         phase.value = 'ended';
         cleanup();
-        // 留一小段让用户看清结束原因再关窗
-        setTimeout(() => window.close(), CALL_CONFIG.endedCloseDelayMs);
+        // 若存在补充错误提示（如自己拉黑对方），多留几秒让用户看清提示再关窗
+        const delay = errorText.value ? CALL_CONFIG.errorCloseDelayMs : CALL_CONFIG.endedCloseDelayMs;
+        setTimeout(() => window.close(), delay);
     }
 
     function handleSignal(type: ImTypes.MessageType, payload: Uint8Array) {
@@ -488,6 +507,16 @@ export function useCallState(opts: CallOptions) {
         }
     });
 
+    ipcService.on(IpcChannels.WS_MESSAGE, (_e, data: { type: ImTypes.MessageType; payload: any }) => {
+        if (data.type !== ImTypes.MessageType.ERROR) return;
+        const errMsg = data.payload as ImTypes.ErrorMessage;
+        const errSessionKey = errMsg?.details?.session_key || errMsg?.session_id || '';
+        if (errSessionKey && errSessionKey !== opts.sessionKey) return;
+        if (errMsg?.error_code === ImTypes.ErrorCode.ERR_BLOCKED_BY_SELF) {
+            errorText.value = '你已将对方加入黑名单，解除拉黑后才能发起通话';
+        }
+    });
+
     // ── 用户操作 ────────────────────────────────────────────────────────────
 
     /** 呼出：发 invite，等 CALL_ACCEPT 再产生 offer */
@@ -498,6 +527,7 @@ export function useCallState(opts: CallOptions) {
             if (!(await callService.invite(opts.peerId, opts.sessionKey, opts.mediaType))) {
                 throw new Error('invite signal not sent');
             }
+            if (disposed || phase.value === 'ended') return;
             startRinging();
         } catch (e) {
             console.error('[Call] start call failed:', e);
@@ -548,6 +578,7 @@ export function useCallState(opts: CallOptions) {
     }
 
     function toggleMute() {
+        if (noMic.value) return;
         isMuted.value = !isMuted.value;
         localStream?.getAudioTracks().forEach((t) => (t.enabled = !isMuted.value));
         // camera_on 恒为 false：本端不再采集视频
@@ -600,6 +631,7 @@ export function useCallState(opts: CallOptions) {
 
     onUnmounted(() => {
         ipcService.off(IpcChannels.WS_CALL_SIGNAL);
+        ipcService.off(IpcChannels.WS_MESSAGE);
         ipcService.off(IpcChannels.APP_QUIT);
         ipcService.off(IpcChannels.LOGOUT_REMIND);
         cleanup();
@@ -613,6 +645,7 @@ export function useCallState(opts: CallOptions) {
         phase,
         endReason,
         isMuted,
+        noMic,
         peerMicOn,
         networkWeak,
         remoteStream,

@@ -1,13 +1,13 @@
 <template>
   <Transition name="badge-zoom">
-    <span v-if="visible" :class="['cus-badge', { 'is-dot': isDot }]" :key="displayValue">
+    <span v-if="visible" ref="badgeRef" :class="['cus-badge', { 'is-dot': isDot }]">
       <template v-if="!isDot">{{ displayValue }}</template>
     </span>
   </Transition>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 defineOptions({ name: 'Badge' });
 
@@ -26,6 +26,27 @@ const props = withDefaults(
   }
 );
 
+const badgeRef = ref<HTMLElement | null>(null);
+let pulseAnim: Animation | null = null;
+
+const triggerPulse = () => {
+  const el = badgeRef.value;
+  if (!el || typeof el.animate !== 'function') return;
+  pulseAnim?.cancel();
+  pulseAnim = el.animate(
+    [
+      { transform: 'scale(0.9)', offset: 0 },
+      { transform: 'scale(1.26)', offset: 0.32 },
+      { transform: 'scale(0.86)', offset: 0.68 },
+      { transform: 'scale(0.9)', offset: 1 },
+    ],
+    {
+      duration: 320,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    }
+  );
+};
+
 const visible = computed(() => {
   if (props.hidden) return false;
   if (props.isDot) return true;
@@ -41,6 +62,24 @@ const displayValue = computed(() => {
     return props.value > props.max ? `${props.max}+` : props.value;
   }
   return props.value;
+});
+
+watch(
+  () => props.value,
+  (newVal, oldVal) => {
+    if (!visible.value) return;
+    if (newVal === '' || oldVal === '' || newVal === undefined || oldVal === undefined) return;
+    const newNum = Number(newVal);
+    const oldNum = Number(oldVal);
+    if (Number.isFinite(newNum) && Number.isFinite(oldNum) && oldNum > 0 && newNum > oldNum) {
+      triggerPulse();
+    }
+  }
+);
+
+onBeforeUnmount(() => {
+  pulseAnim?.cancel();
+  pulseAnim = null;
 });
 </script>
 

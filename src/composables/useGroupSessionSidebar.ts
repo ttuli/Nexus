@@ -1,9 +1,10 @@
-import { computed, ref, watch, onMounted, toValue, type MaybeRefOrGetter } from 'vue';
+import { computed, ref, watch, onMounted, onUnmounted, toValue, type MaybeRefOrGetter } from 'vue';
 import { ElMessage } from 'element-plus';
-import { ImTypes } from '@shared/types';
+import { ApiTypes, ImTypes } from '@shared/types';
 import CusDialog from '@/src/components/CusDialog';
 import CusInputDialog from '@/src/components/CusInputDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
+import { fileService } from '@/src/services/fileService';
 import { useUserStore } from '@/src/store/user';
 import { useGroup } from './useGroup';
 import { useGroupActions } from './useGroupActions';
@@ -46,9 +47,15 @@ export function useGroupSessionSidebar(
     });
 
     watch(() => targetIdVal.value, (newId) => {
+        clearPendingAvatar();
+        settingsDialogVisible.value = false;
         if (newId) {
             loadGroupMembers(newId);
         }
+    });
+
+    onUnmounted(() => {
+        clearPendingAvatar();
     });
 
     // ---- 群号复制 ----
@@ -57,15 +64,26 @@ export function useGroupSessionSidebar(
         ok ? ElMessage.success('已复制') : ElMessage.error('复制失败，请手动复制');
     };
 
-    // ---- 群头像上传 ----
-    const handleAvatarSuccess = async (url: string) => {
-        if (!groupInfo.value) return;
-        const success = await updateGroup({ avatar: url });
-        if (success) {
-            ElMessage.success('群头像修改成功');
-        } else {
-            ElMessage.error('群头像修改失败');
+    // ---- 群头像待提交状态（裁剪后暂存，点击保存时再上传并合并提交） ----
+    const pendingAvatarFile = ref<File | null>(null);
+    const pendingAvatarPreview = ref('');
+
+    const clearPendingAvatar = () => {
+        if (pendingAvatarPreview.value) {
+            URL.revokeObjectURL(pendingAvatarPreview.value);
+            pendingAvatarPreview.value = '';
         }
+        pendingAvatarFile.value = null;
+    };
+
+    const handleAvatarSelect = ({ file, previewUrl }: { file: File; previewUrl: string }) => {
+        if (!groupInfo.value || !isOwnerOrAdmin.value || submitLoading.value) {
+            URL.revokeObjectURL(previewUrl);
+            return;
+        }
+        clearPendingAvatar();
+        pendingAvatarFile.value = file;
+        pendingAvatarPreview.value = previewUrl;
     };
 
     // ---- 我的群昵称编辑 ----
@@ -98,7 +116,8 @@ export function useGroupSessionSidebar(
     });
 
     const openGroupSettings = () => {
-        if (!groupInfo.value) return;
+        if (!groupInfo.value || !isOwnerOrAdmin.value) return;
+        clearPendingAvatar();
         editForm.value = {
             name: groupInfo.value.name || '',
             join_type: groupInfo.value.join_type ?? ImTypes.JoinType.JOIN_TYPE_DIRECT,
@@ -107,27 +126,62 @@ export function useGroupSessionSidebar(
         settingsDialogVisible.value = true;
     };
 
+    const closeGroupSettings = () => {
+        if (submitLoading.value) return;
+        settingsDialogVisible.value = false;
+        clearPendingAvatar();
+    };
+
     const saveGroupSettings = async () => {
-        if (!groupInfo.value) return;
-        if (!editForm.value.name.trim()) {
+        if (!groupInfo.value || !isOwnerOrAdmin.value || submitLoading.value) return;
+
+        const trimmedName = editForm.value.name.trim();
+        const trimmedNotice = editForm.value.notice.trim();
+        if (!trimmedName) {
             ElMessage.warning('群名称不能为空');
             return;
         }
+
+        const currentName = groupInfo.value.name || '';
+        const currentNotice = groupInfo.value.notice || '';
+        const currentJoinType = groupInfo.value.join_type ?? ImTypes.JoinType.JOIN_TYPE_DIRECT;
+
+        const hasChanged = trimmedName !== currentName
+            || trimmedNotice !== currentNotice
+            || editForm.value.join_type !== currentJoinType
+            || !!pendingAvatarFile.value;
+
+        if (!hasChanged) {
+            closeGroupSettings();
+            return;
+        }
+
         submitLoading.value = true;
         try {
+            let uploadedAvatarUrl: string | undefined;
+            if (pendingAvatarFile.value) {
+                const { promise } = fileService.uploadFile(
+                    pendingAvatarFile.value,
+                    ApiTypes.file.FileType.FileTypeGroupAvatar,
+                );
+                uploadedAvatarUrl = await promise;
+            }
+
             const success = await updateGroup({
-                name: editForm.value.name.trim(),
-                notice: editForm.value.notice.trim(),
-                join_type: editForm.value.join_type
+                name: trimmedName,
+                notice: trimmedNotice,
+                join_type: editForm.value.join_type,
+                ...(uploadedAvatarUrl ? { avatar: uploadedAvatarUrl } : {}),
             });
             if (success) {
-                ElMessage.success('设置修改成功');
+                clearPendingAvatar();
                 settingsDialogVisible.value = false;
+                ElMessage.success('设置修改成功');
             } else {
                 ElMessage.error('修改失败');
             }
         } catch {
-            ElMessage.error('网络请求失败');
+            ElMessage.error(pendingAvatarFile.value ? '头像上传或保存失败，请重试' : '网络请求失败');
         } finally {
             submitLoading.value = false;
         }
@@ -242,7 +296,8 @@ export function useGroupSessionSidebar(
         // 群号
         copyGroupId,
         // 群头像
-        handleAvatarSuccess,
+        pendingAvatarPreview,
+        handleAvatarSelect,
         // 昵称编辑
         editMyNickname,
         // 群设置
@@ -250,6 +305,7 @@ export function useGroupSessionSidebar(
         submitLoading,
         editForm,
         openGroupSettings,
+        closeGroupSettings,
         saveGroupSettings,
         // 置顶/免打扰
         pinLoading,

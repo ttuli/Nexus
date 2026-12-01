@@ -9,8 +9,9 @@
  */
 
 import { toRaw } from 'vue';
+import { ulid } from 'ulid';
 import { ipcService } from '../ipcService';
-import { IpcChannels, ImTypes, IChatMessage } from '@shared/types';
+import { IpcChannels, ImTypes, IChatMessage, ILocalSystemMessage } from '@shared/types';
 import { ElMessage } from 'element-plus';
 import { convertWSMessageToIChatMessage, getLastContent } from '@/src/utils/messageConverter';
 import { useMessageStore } from '@/src/store/message';
@@ -37,16 +38,61 @@ function isSelfHandledCall(msg: IChatMessage): boolean {
         || reason === ImTypes.CallEndReason.CALL_END_REASON_REJECTED;
 }
 
+/**
+ * 在指定私聊会话末尾追加一条纯本地灰色系统提示（如拉黑拒收 / 需解除拉黑提示），
+ * seq 恒为 '0'，仅写内存与本地 SQLite，不推进会话 max_seq 或未读数。
+ */
+async function appendLocalSystemTip(sessionKey: string, content: string, anchorTime?: number): Promise<void> {
+    if (!sessionKey || !content) return;
+    const sessionStore = useSessionStore();
+    const messageStore = useMessageStore();
+    const tipMsg: ILocalSystemMessage = {
+        type: ImTypes.MessageType.GROUP_OP_NOTIFICATION,
+        content,
+        msgId: '',
+        sessionId: sessionStore.getSession(sessionKey)?.session_id || '',
+        sessionKey,
+        fromUserId: 0,
+        sendTime: Math.max(Date.now(), anchorTime ? anchorTime + 1 : 0),
+        seq: '0',
+        status: ImTypes.MessageStatus.MESSAGE_STATUS_DELIVERED,
+        isRead: true,
+        clientId: `local_sys_${ulid()}`,
+    };
+    messageStore.upsertMessage(tipMsg);
+    try {
+        await messageService.saveMessage(toRaw(tipMsg) as IChatMessage);
+    } catch (e: any) {
+        console.error('[WsMessageListener] Failed to persist local system tip', e);
+    }
+}
+
 export function initWsMessageListener(): void {
 
     // ── 新消息到达 ────────────────────────────────────────────────────────────
     // 注：seq 已改为 Lamport 序号（不连续），无法再用 last+1 做在线断层检测；
     // 漏投由服务端持久化兜底，重连/上线时通过活跃会话 seq 对比增量补拉（syncOfflineActiveSessions）。
-    ipcService.on(IpcChannels.WS_MESSAGE, async (_event, data: { type: ImTypes.MessageType; payload: any }) => {
+    ipcService.on(IpcChannels.WS_MESSAGE, async (_event, data: { type: ImTypes.MessageType; payload: any; timestamp?: number }) => {
         // 服务端错误复用了 WS_MESSAGE 通道，但载荷是已解码的 ErrorMessage 而非 WSMessage，
         // 必须在转换聊天消息之前分流，否则会被当成无法解析的消息丢弃
         if (data.type === ImTypes.MessageType.ERROR) {
             const errorMsg = data.payload as ImTypes.ErrorMessage;
+            const sessionKey = errorMsg.details?.session_key || errorMsg.session_id || '';
+            if (errorMsg.error_code === ImTypes.ErrorCode.ERR_BLOCKED_BY_PEER) {
+                if (sessionKey) {
+                    await appendLocalSystemTip(sessionKey, '消息已发出，但被对方拒收', data.timestamp);
+                }
+                return;
+            }
+            if (errorMsg.error_code === ImTypes.ErrorCode.ERR_BLOCKED_BY_SELF) {
+                const tipText = errorMsg.details?.scene === 'call'
+                    ? '你已将对方加入黑名单，解除拉黑后才能发起通话'
+                    : '你已将对方加入黑名单，解除拉黑后才能发送消息';
+                if (sessionKey) {
+                    await appendLocalSystemTip(sessionKey, tipText, data.timestamp);
+                }
+                return;
+            }
             ElMessage.error(errorMsg.error_msg || '未知错误');
             return;
         }
@@ -123,7 +169,11 @@ export function initWsMessageListener(): void {
         const ackStatus = data.ack.status ?? (data.ack as any).ack_status;
         let newStatus: number | undefined;
 
-        if (ackStatus === ImTypes.AckStatus.ACK_STATUS_FAILED) {
+        if (
+            ackStatus === ImTypes.AckStatus.ACK_STATUS_FAILED
+            || ackStatus === ImTypes.AckStatus.ACK_STATUS_BLOCKED_BY_PEER
+            || ackStatus === ImTypes.AckStatus.ACK_STATUS_BLOCKED_BY_SELF
+        ) {
             newStatus = ImTypes.MessageStatus.MESSAGE_STATUS_FAILED;
         } else if (ackStatus === ImTypes.AckStatus.ACK_STATUS_SUCCESS) {
             newStatus = ImTypes.MessageStatus.MESSAGE_STATUS_SENT;
@@ -144,6 +194,14 @@ export function initWsMessageListener(): void {
             } catch (e: any) {
                 console.error('[WsMessageListener] Failed to update message from MessageAck', e);
             }
+        }
+
+        const sessionKey = msg?.sessionKey || data.ack.session_key || '';
+        const anchorTime = msg?.sendTime || data.timestamp || Date.now();
+        if (ackStatus === ImTypes.AckStatus.ACK_STATUS_BLOCKED_BY_PEER && sessionKey) {
+            await appendLocalSystemTip(sessionKey, '消息已发出，但被对方拒收', anchorTime);
+        } else if (ackStatus === ImTypes.AckStatus.ACK_STATUS_BLOCKED_BY_SELF && sessionKey) {
+            await appendLocalSystemTip(sessionKey, '你已将对方加入黑名单，解除拉黑后才能发送消息', anchorTime);
         }
     });
 

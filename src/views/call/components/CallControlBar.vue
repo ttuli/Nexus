@@ -2,11 +2,16 @@
   <div class="control-bar">
     <!-- 麦克风：关闭时高亮并换成划线图标，外加文字，开关状态一眼可辨 -->
     <div v-if="showMic" class="action">
-      <button class="action-btn" :class="{ 'is-off': isMuted }" @click="emit('toggle-mute')">
+      <button
+        class="action-btn"
+        :class="{ 'is-off': isMuted, 'is-disabled': micDisabled }"
+        :disabled="micDisabled"
+        @click="!micDisabled && emit('toggle-mute')"
+      >
         <MicrophoneSlash v-if="isMuted" class="app-icon app-icon--md" />
         <Microphone v-else class="app-icon app-icon--md" />
       </button>
-      <span class="label">{{ isMuted ? '麦克风已关' : '麦克风已开' }}</span>
+      <span class="label">{{ micDisabled ? '无麦克风' : (isMuted ? '麦克风已关' : '麦克风已开') }}</span>
     </div>
 
     <div class="action">
@@ -30,6 +35,7 @@ import { Microphone, MicrophoneSlash, Phone } from 'reicon-vue';
 
 withDefaults(defineProps<{
   isMuted: boolean;
+  micDisabled?: boolean;
   /** 是否显示麦克风开关（接听后才有意义） */
   showMic: boolean;
   /** 是否显示接听按钮（被叫振铃中） */
@@ -37,6 +43,7 @@ withDefaults(defineProps<{
   /** 挂断按钮文案：振铃中是「拒绝」/「取消」，接听后是「挂断」 */
   hangupLabel?: string;
 }>(), {
+  micDisabled: false,
   hangupLabel: '挂断',
 });
 
@@ -95,6 +102,15 @@ const emit = defineEmits<{
 
       &:hover {
         background-color: #fff;
+      }
+    }
+
+    &.is-disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+
+      &:hover {
+        background-color: rgba(255, 255, 255, 0.92);
       }
     }
 

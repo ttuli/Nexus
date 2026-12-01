@@ -4,17 +4,7 @@
 
             <!-- 群信息卡片 -->
             <div class="group-info-card">
-                <AvatarUpload
-                    v-if="isOwnerOrAdmin"
-                    :uid="targetIdVal"
-                    type="group"
-                    title="点击修改群头像"
-                    :close-on-backdrop="false"
-                    class="group-avatar"
-                    style="width: 50px; height: 50px;"
-                    @success="handleAvatarSuccess"
-                />
-                <Avatar v-else type="group" :uid="targetIdVal" width="50px" height="50px" class="group-avatar" />
+                <Avatar type="group" :uid="targetIdVal" width="50px" height="50px" class="group-avatar" />
                 <CusTooltip :content="groupInfo.name" placement="top">
                     <div class="group-name">{{ groupInfo.name }}</div>
                 </CusTooltip>
@@ -86,8 +76,25 @@
         </div>
 
         <!-- 群设置模态弹窗 -->
-        <CusModal :visible="settingsDialogVisible" title="修改群设置" width="380px" @close="settingsDialogVisible = false">
+        <CusModal :visible="settingsDialogVisible" title="修改群设置" width="380px" :close-on-backdrop="!submitLoading" @close="closeGroupSettings">
             <div class="group-settings-form">
+                <div class="avatar-setting-card">
+                    <AvatarUpload
+                        :uid="targetIdVal"
+                        type="group"
+                        title="点击修改群头像"
+                        :close-on-backdrop="false"
+                        :defer-upload="true"
+                        :preview-src="pendingAvatarPreview"
+                        class="settings-group-avatar"
+                        style="width: 56px; height: 56px;"
+                        @select="handleAvatarSelect"
+                    />
+                    <div class="avatar-setting-text">
+                        <span class="avatar-title">群聊头像</span>
+                        <span class="avatar-desc">{{ pendingAvatarPreview ? '已选择新头像，点击保存后生效' : '点击头像裁剪更换，点击保存后生效' }}</span>
+                    </div>
+                </div>
                 <div class="form-group">
                     <label for="group-settings-name">群聊名称</label>
                     <input
@@ -127,7 +134,7 @@
                 </div>
             </div>
             <template #footer>
-                <CusButton class="dialog-btn" type="normal" :show-icon="false" @click="settingsDialogVisible = false">取消</CusButton>
+                <CusButton class="dialog-btn" type="normal" :show-icon="false" :disabled="submitLoading" @click="closeGroupSettings">取消</CusButton>
                 <CusButton class="dialog-btn" type="primary" :show-icon="false" :loading="submitLoading" @click="saveGroupSettings">保存</CusButton>
             </template>
         </CusModal>
@@ -195,7 +202,8 @@ const {
     isOwnerOrAdmin,
     // 群号
     copyGroupId,
-    handleAvatarSuccess,
+    pendingAvatarPreview,
+    handleAvatarSelect,
     // 昵称编辑
     editMyNickname,
     // 群设置
@@ -203,6 +211,7 @@ const {
     submitLoading,
     editForm,
     openGroupSettings,
+    closeGroupSettings,
     saveGroupSettings,
     // 置顶/免打扰
     pinLoading,
@@ -455,6 +464,38 @@ const confirmQuitGroup = async () => {
     display: flex;
     flex-direction: column;
     gap: 16px;
+
+    .avatar-setting-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: $bg-body;
+        border: 1px solid $color-border;
+
+        .settings-group-avatar {
+            flex-shrink: 0;
+        }
+
+        .avatar-setting-text {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+
+            .avatar-title {
+                font-size: 13px;
+                font-weight: 500;
+                color: $color-text-primary;
+            }
+
+            .avatar-desc {
+                font-size: 11.5px;
+                color: $color-text-placeholder;
+            }
+        }
+    }
 
     .form-group {
         display: flex;

@@ -16,6 +16,7 @@
 
     <CallControlBar
       :is-muted="isMuted"
+      :mic-disabled="noMic"
       :show-mic="inCall"
       :show-accept="isIncoming && phase === 'ringing'"
       :hangup-label="hangupLabel"
@@ -48,6 +49,7 @@ const {
   phase,
   endReason,
   isMuted,
+  noMic,
   peerMicOn,
   networkWeak,
   remoteStream,
@@ -85,6 +87,7 @@ const END_REASON_TEXT: Record<number, string> = {
 const callStatusText = computed(() => {
   switch (phase.value) {
     case 'ended':
+      if (errorText.value) return '无法发起通话';
       return endReason.value !== null ? (END_REASON_TEXT[endReason.value] ?? '通话已结束') : '通话已结束';
     case 'connected':
       return '通话中';
@@ -99,6 +102,7 @@ const callStatusText = computed(() => {
 
 /** 通话中的补充提示：自己静音优先，其次对方静音、网络抖动 */
 const hintText = computed(() => {
+  if (phase.value !== 'ended' && noMic.value) return '未检测到麦克风，仅可收听对方声音';
   if (!inCall.value) return '';
   if (isMuted.value) return '你的麦克风已关闭，对方听不到你的声音';
   if (!peerMicOn.value) return '对方已关闭麦克风';

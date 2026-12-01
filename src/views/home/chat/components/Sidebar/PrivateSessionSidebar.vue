@@ -55,6 +55,11 @@
                     <CusSwitch :model-value="props.chat.is_disturb" :active-value="2" :inactive-value="1"
                         @change="handleUpdateDisturb" />
                 </div>
+                <div class="detail-item action-toggle" v-if="friendInfo">
+                    <span class="label">加入黑名单</span>
+                    <CusSwitch :model-value="friendInfo.blocked" :loading="blockLoading"
+                        @change="handleToggleBlocked" />
+                </div>
             </div>
 
             <!-- Actions Section -->
@@ -71,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useUserStore } from '@/src/store/user';
 import { ImTypes } from '@shared/types';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
@@ -88,7 +93,8 @@ const props = defineProps<{
 const emit = defineEmits(['close']);
 
 const userStore = useUserStore();
-const { updateFriendRemark, deleteFriend } = useFriendActions();
+const { updateFriendRemark, toggleFriendBlocked, deleteFriend } = useFriendActions();
+const blockLoading = ref(false);
 
 const targetId = computed(() => extractTargetIdFromSessionId(props.chat.session_key, userStore.getUserID()) || 0);
 const friendInfo = computed(() => userStore.getFriend(targetId.value));
@@ -145,6 +151,18 @@ const handleUpdateDisturb = debounce(async (_val: string | number | boolean) => 
         console.error(error);
     }
 });
+
+const handleToggleBlocked = async (val: string | number | boolean) => {
+    if (!targetId.value || !friendInfo.value || blockLoading.value) return;
+    blockLoading.value = true;
+    try {
+        await toggleFriendBlocked(targetId.value, Boolean(val));
+    } catch {
+        // Error handled inside useFriendActions
+    } finally {
+        blockLoading.value = false;
+    }
+};
 
 const clearChatData = () => {
     void clearSessionMessages(props.chat.session_key, () => emit('close'));

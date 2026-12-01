@@ -16,13 +16,15 @@ const props = withDefaults(
         width?: string
         height?: string
         disableClick?: boolean
+        overrideSrc?: string
     }>(),
     {
         type: 'user',
         radius: '50%',
         width: '40px',
         height: '40px',
-        disableClick: false
+        disableClick: false,
+        overrideSrc: ''
     }
 )
 
@@ -45,10 +47,12 @@ const remoteAvatarUrl = computed(() => {
         : (groupStore.getGroup(props.uid)?.avatar || '');
 });
 
-const rawAvatarUrl = computed(() => remoteAvatarUrl.value || fallbackUrl.value);
+const rawAvatarUrl = computed(() => props.overrideSrc || remoteAvatarUrl.value || fallbackUrl.value);
 
 // 通过 imcache:// 协议渲染：命中本地缓存时秒出，否则由主进程 fallback 到网络图
+// 传入 overrideSrc（如本地裁剪待提交预览的 blob: URL）时直接展示
 const avatarSrc = computed(() => {
+    if (props.overrideSrc) return props.overrideSrc;
     if (!remoteAvatarUrl.value) return fallbackUrl.value;
     return toResourceUrl(remoteAvatarUrl.value, {
         cacheType: CacheOptionType.AVATAR

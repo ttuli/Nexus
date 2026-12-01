@@ -292,6 +292,34 @@ const clearAnimTimers = () => {
     animTimers.clear();
 };
 
+const scrollToBottom = () => {
+    // 要滚到底了：还没做完的位置补偿作废
+    anchorGeneration++;
+    unreadBelowCount.value = 0;
+    showBackToBottom.value = false;
+    const gen = scrollGeneration;
+    nextTick(() => {
+        if (!virtualizer.value || messages.value.length === 0 || gen !== scrollGeneration) return;
+        const scrollOnce = () => {
+            if (virtualizer.value && messages.value.length > 0) {
+                virtualizer.value.scrollToIndex(messages.value.length - 1, { align: 'end' });
+            }
+        };
+        scrollOnce();
+        // 首次加载时条目高度只有 estimateSize 估算值，scrollToIndex 按估算偏移
+        // 定位会落在偏上的位置；渲染后 measureElement 回填实测高度，这里连续
+        // 几帧重试直到收敛到真正的底部（已测量过的会话第一帧即命中，重试无感）
+        let attempts = 0;
+        const settle = () => {
+            // 期间发生了跳转定位：不再往底部拉
+            if (attempts++ >= 3 || gen !== scrollGeneration) return;
+            scrollOnce();
+            requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(settle);
+    });
+};
+
 // Watch chat change to reset seen messages, animation set, and scroll state
 // 注意：本 watcher 必须先于下方 messages watcher 注册（同一 flush 内按注册序执行），
 // sessionJustSwitched 才能在 messages watcher 读取前置位
@@ -408,34 +436,6 @@ const getMessageClass = (msg: IChatMessage) => {
     };
 };
 
-const scrollToBottom = () => {
-    // 要滚到底了：还没做完的位置补偿作废
-    anchorGeneration++;
-    unreadBelowCount.value = 0;
-    showBackToBottom.value = false;
-    const gen = scrollGeneration;
-    nextTick(() => {
-        if (!virtualizer.value || messages.value.length === 0 || gen !== scrollGeneration) return;
-        const scrollOnce = () => {
-            if (virtualizer.value && messages.value.length > 0) {
-                virtualizer.value.scrollToIndex(messages.value.length - 1, { align: 'end' });
-            }
-        };
-        scrollOnce();
-        // 首次加载时条目高度只有 estimateSize 估算值，scrollToIndex 按估算偏移
-        // 定位会落在偏上的位置；渲染后 measureElement 回填实测高度，这里连续
-        // 几帧重试直到收敛到真正的底部（已测量过的会话第一帧即命中，重试无感）
-        let attempts = 0;
-        const settle = () => {
-            // 期间发生了跳转定位：不再往底部拉
-            if (attempts++ >= 3 || gen !== scrollGeneration) return;
-            scrollOnce();
-            requestAnimationFrame(settle);
-        };
-        requestAnimationFrame(settle);
-    });
-};
-
 /** 定位到的消息闪两下；同一条消息连续定位时先摘掉 class，下一帧再加上，动画才会重播 */
 const flashMessage = (msgId: string) => {
     clearTimeout(flashTimer);
@@ -461,6 +461,8 @@ watch(() => props.active, (active) => {
 });
 
 onBeforeUnmount(() => {
+    scrollGeneration++;
+    anchorGeneration++;
     clearAnimTimers();
     clearTimeout(flashTimer);
     cancelPendingScrollCheck();

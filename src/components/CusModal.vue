@@ -1,6 +1,6 @@
 <template>
     <Teleport to="body">
-        <ModalBackground :visible="visible" :close-on-backdrop="closeOnBackdrop" @close="handleClose">
+        <ModalBackground :visible="visible" :z-index="zIndex" :close-on-backdrop="closeOnBackdrop" @close="handleClose">
             <div class="cus-modal-card" :style="{ width: width }">
                 <div class="modal-header">
                     <h3>{{ title }}</h3>
@@ -30,6 +30,7 @@ interface Props {
     visible: boolean;
     title?: string;
     width?: string;
+    zIndex?: number;
     showClose?: boolean;
     /** 是否允许点击遮罩空白处关闭（复用场景保持默认 true，防误触弹窗传 false） */
     closeOnBackdrop?: boolean;
@@ -38,6 +39,7 @@ interface Props {
 withDefaults(defineProps<Props>(), {
     title: '',
     width: '400px',
+    zIndex: 1000,
     showClose: true,
     closeOnBackdrop: true
 });

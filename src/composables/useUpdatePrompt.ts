@@ -20,11 +20,10 @@ function toAction(result: DialogResult): UpdatePromptAction {
 export function useUpdatePrompt(): void {
     // 主进程推送与挂载时补拉可能同时送达同一条提示，同一版本只弹一次
     let shownVersion = ''
+    let cleanupPreview: (() => void) | null = null
+    let isUnmounted = false
 
-    const show = async (info: UpdatePromptInfo) => {
-        if (shownVersion === info.version) return
-        shownVersion = info.version
-
+    const openDialog = async (info: UpdatePromptInfo): Promise<UpdatePromptAction> => {
         const result = await CusDialog.open({
             title: '发现新版本',
             status: 'accent',
@@ -37,7 +36,15 @@ export function useUpdatePrompt(): void {
             cancelText: '稍后',
             extraText: '跳过此版本',
         })
-        updateService.respondPrompt(toAction(result))
+        return toAction(result)
+    }
+
+    const show = async (info: UpdatePromptInfo) => {
+        if (shownVersion === info.version) return
+        shownVersion = info.version
+
+        const action = await openDialog(info)
+        updateService.respondPrompt(action)
     }
 
     onMounted(async () => {
@@ -45,9 +52,19 @@ export function useUpdatePrompt(): void {
         updateService.onPrompt((info) => void show(info))
         const pending = await updateService.getPrompt()
         if (pending) void show(pending)
+
+        if (import.meta.env.DEV) {
+            void import('@/src/views/update/updatePreview').then(({ registerUpdatePromptPreview }) => {
+                if (isUnmounted) return
+                cleanupPreview = registerUpdatePromptPreview(openDialog)
+            })
+        }
     })
 
     onUnmounted(() => {
+        isUnmounted = true
+        cleanupPreview?.()
+        cleanupPreview = null
         updateService.offPrompt()
     })
 }

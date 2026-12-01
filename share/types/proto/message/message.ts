@@ -204,6 +204,10 @@ export enum AckStatus {
   ACK_STATUS_FAILED = 1,
   /** ACK_STATUS_DUPLICATE - 重复消息 */
   ACK_STATUS_DUPLICATE = 2,
+  /** ACK_STATUS_BLOCKED_BY_PEER - 被对方拉黑，消息被拒收 */
+  ACK_STATUS_BLOCKED_BY_PEER = 3,
+  /** ACK_STATUS_BLOCKED_BY_SELF - 已将对方加入黑名单，需解除拉黑后发送 */
+  ACK_STATUS_BLOCKED_BY_SELF = 4,
   UNRECOGNIZED = -1,
 }
 
@@ -218,6 +222,12 @@ export function ackStatusFromJSON(object: any): AckStatus {
     case 2:
     case "ACK_STATUS_DUPLICATE":
       return AckStatus.ACK_STATUS_DUPLICATE;
+    case 3:
+    case "ACK_STATUS_BLOCKED_BY_PEER":
+      return AckStatus.ACK_STATUS_BLOCKED_BY_PEER;
+    case 4:
+    case "ACK_STATUS_BLOCKED_BY_SELF":
+      return AckStatus.ACK_STATUS_BLOCKED_BY_SELF;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -233,6 +243,10 @@ export function ackStatusToJSON(object: AckStatus): string {
       return "ACK_STATUS_FAILED";
     case AckStatus.ACK_STATUS_DUPLICATE:
       return "ACK_STATUS_DUPLICATE";
+    case AckStatus.ACK_STATUS_BLOCKED_BY_PEER:
+      return "ACK_STATUS_BLOCKED_BY_PEER";
+    case AckStatus.ACK_STATUS_BLOCKED_BY_SELF:
+      return "ACK_STATUS_BLOCKED_BY_SELF";
     case AckStatus.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";

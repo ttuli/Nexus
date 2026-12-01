@@ -1,6 +1,6 @@
 import { dbBridge } from './dbWorkerBridge';
 import type { IChatMessage, LocalHistoryQuery } from '@shared/types/chatMessage';
-import { MessageStatus } from '@shared/types/proto';
+import { MessageStatus, MessageType } from '@shared/types/proto';
 import { DB_CONFIG } from '@shared/config/storage';
 import { MESSAGE_FILTER_CONFIG } from '@shared/config/message';
 import { toSeq, seqToBigInt, seqPositive } from '@shared/utils/seq';
@@ -359,8 +359,15 @@ class MessageStore {
         );
 
         // 逻辑：加载历史时仍未获得服务端 ACK (seq === 0)，且不是正在发送状态，视为失败
+        // 本地生成的系统/通知提示（seq === 0）不参与发送态判定
         const failedStatus = MessageStatus.MESSAGE_STATUS_FAILED;
-        const toFail = rows.filter(r => r.seq === 0 && r.status !== failedStatus && r.status !== MessageStatus.MESSAGE_STATUS_SENDING);
+        const toFail = rows.filter(r =>
+            r.seq === 0
+            && r.type !== MessageType.GROUP_OP_NOTIFICATION
+            && r.type !== MessageType.MSG_OP_RECALL
+            && r.status !== failedStatus
+            && r.status !== MessageStatus.MESSAGE_STATUS_SENDING
+        );
 
         if (toFail.length > 0) {
             const now = Date.now();

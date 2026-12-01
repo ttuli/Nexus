@@ -395,6 +395,10 @@ export enum ErrorCode {
   ERR_WS_NOT_FOUND = 3004,
   /** ERR_WS_CONN_ADD - WebSocket 连接添加失败 */
   ERR_WS_CONN_ADD = 3005,
+  /** ERR_BLOCKED_BY_PEER - 被对方拉黑 */
+  ERR_BLOCKED_BY_PEER = 3010,
+  /** ERR_BLOCKED_BY_SELF - 已将对方加入黑名单 */
+  ERR_BLOCKED_BY_SELF = 3011,
   UNRECOGNIZED = -1,
 }
 
@@ -475,6 +479,12 @@ export function errorCodeFromJSON(object: any): ErrorCode {
     case 3005:
     case "ERR_WS_CONN_ADD":
       return ErrorCode.ERR_WS_CONN_ADD;
+    case 3010:
+    case "ERR_BLOCKED_BY_PEER":
+      return ErrorCode.ERR_BLOCKED_BY_PEER;
+    case 3011:
+    case "ERR_BLOCKED_BY_SELF":
+      return ErrorCode.ERR_BLOCKED_BY_SELF;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -534,6 +544,10 @@ export function errorCodeToJSON(object: ErrorCode): string {
       return "ERR_WS_NOT_FOUND";
     case ErrorCode.ERR_WS_CONN_ADD:
       return "ERR_WS_CONN_ADD";
+    case ErrorCode.ERR_BLOCKED_BY_PEER:
+      return "ERR_BLOCKED_BY_PEER";
+    case ErrorCode.ERR_BLOCKED_BY_SELF:
+      return "ERR_BLOCKED_BY_SELF";
     case ErrorCode.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";

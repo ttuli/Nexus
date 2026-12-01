@@ -2,7 +2,7 @@
   <div class="avatar-upload" :class="{ 'is-preview-open': previewVisible }" @click.capture.stop="onContainerClick">
     <CusTooltip :content="title" :disabled="previewVisible" placement="top">
       <div class="avatar-trigger">
-        <Avatar :uid="uid" :type="type" :width="'100%'" :height="'100%'" :radius="'50%'" />
+        <Avatar :uid="uid" :type="type" :override-src="previewSrc" :width="'100%'" :height="'100%'" :radius="'50%'" />
         <div class="avatar-overlay">
           <svg viewBox="0 0 24 24" class="camera-icon">
             <path
@@ -14,7 +14,7 @@
     <input ref="avatarInput" type="file" accept="image/*" @change="handleAvatarChange" style="display: none" />
 
     <!-- 头像预览弹窗 -->
-    <CusModal :visible="previewVisible" title="修改头像" width="360px" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
+    <CusModal :visible="previewVisible" title="修改头像" width="360px" :z-index="1100" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
       <div class="avatar-crop-container" @mousedown="startDrag" @touchstart.prevent="startDrag"
         @wheel.prevent="handleWheel">
         <div class="crop-mask"></div>
@@ -35,7 +35,7 @@
         </CusButton>
         <CusButton class="footer-btn" type="primary" :disabled="uploading" :loading="uploading" @click="confirmUpload"
           :show-icon="false">
-          {{ uploading ? '上传中...' : '确认更换' }}
+          {{ uploading ? (deferUpload ? '处理中...' : '上传中...') : (deferUpload ? '确认' : '确认更换') }}
         </CusButton>
       </template>
     </CusModal>
@@ -56,16 +56,23 @@ interface Props {
   type?: 'user' | 'group'
   /** 是否允许点击遮罩空白处关闭头像裁剪弹窗（默认 true 保持原有复用行为） */
   closeOnBackdrop?: boolean
+  /** 延迟上传模式：确认裁剪后不立即上传 OSS，改为 emit('select', { file, previewUrl }) */
+  deferUpload?: boolean
+  /** 外部覆盖预览图 URL（如延迟上传模式下父组件持有的本地裁剪 blob: URL） */
+  previewSrc?: string
 }
 
 interface Emits {
   (e: 'success', url: string): void
+  (e: 'select', payload: { file: File; previewUrl: string }): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
   title: '点击修改头像',
   maxSize: 5, // Default to 5MB, more reasonable
-  closeOnBackdrop: true
+  closeOnBackdrop: true,
+  deferUpload: false,
+  previewSrc: ''
 })
 
 const emit = defineEmits<Emits>()
@@ -339,6 +346,13 @@ const confirmUpload = async () => {
     if (!blob) throw new Error('Failed to create blob')
 
     const croppedFile = new File([blob], selectedFile.value.name, { type: 'image/jpeg' })
+    if (props.deferUpload) {
+      const croppedPreviewUrl = URL.createObjectURL(blob)
+      emit('select', { file: croppedFile, previewUrl: croppedPreviewUrl })
+      closePreview()
+      return
+    }
+
     const fileType = props.type === 'group'
       ? ApiTypes.file.FileType.FileTypeGroupAvatar
       : ApiTypes.file.FileType.FileTypeAvatar
@@ -348,7 +362,7 @@ const confirmUpload = async () => {
     emit('success', url)
     closePreview()
   } catch (error) {
-    ElMessage.error('头像上传失败，请重试')
+    ElMessage.error(props.deferUpload ? '头像裁剪失败，请重试' : '头像上传失败，请重试')
   } finally {
     uploading.value = false
     processing.value = false
