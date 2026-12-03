@@ -101,7 +101,7 @@ export const APP_CONSTANTS = {
     /**
      * 官网下载页。自动更新走不通（更新源不可达、自动安装失败）时给用户的兜底出口；
      * 未配置则不显示「前往官网下载」。
-     * 填服务端的下载入口 /auth/download（跳转到最新安装包）：这个值打包时写死，不能填带版本号的 OSS 直链。
+     * 填服务端的下载入口 /release/download（跳转到最新安装包）：这个值打包时写死，不能填带版本号的 OSS 直链。
      * 注：更新源（latest.yml 所在目录）不在这里配，见 electron-builder.json5 的 publish。
      */
     get downloadPageUrl() { return getEnv('VITE_DOWNLOAD_PAGE_URL') || ''; },

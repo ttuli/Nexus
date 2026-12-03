@@ -30,11 +30,11 @@
   "npmRebuild": false,
   // 自动更新源：electron-updater 从 <url>/latest.yml 查询新版本，安装包和 .blockmap 也从这里下载。
   // url 打包时写进安装包（resources/app-update.yml），发出去就改不了，所以不填 OSS 直链，
-  // 而是指向服务端 /auth/update，由它 302 到真实存储（Auth 服务配置 AppVersion.UpdateFeedURL）；换存储只改服务端配置。
+  // 而是指向服务端 /release/update，由它 302 到真实存储（File 服务配置 Release）；换存储只改服务端配置。
   // url 取自环境变量 PUBLISH_URL：npm run build（scripts/build.mjs）会从 .env 读取；
   // 直接运行 electron-builder 需自行设置，未设置时打包直接报错，不会带着错误地址出包。
   // 配了 publish，打包时才会在 release/<version>/ 下生成 latest.yml 与 .exe.blockmap。
-  // 发版时把 Setup.exe、.blockmap、latest.yml 上传到 UpdateFeedURL 指向的目录（需公共读）：latest.yml 必须最后传，
+  // 发版时把 Setup.exe、.blockmap、latest.yml 上传到 Release 配置指向的 OSS 桶（支持私有桶预签名跳转）：latest.yml 必须最后传，
   // 且设置 Cache-Control: no-cache，否则客户端会读到指向未传完安装包的新 yml，或一直读到缓存的旧 yml。
   // 旧版本的 .blockmap 不要删：增量下载要拿它和新版本的对比。
   // latest.yml 里的更新说明（releaseNotes）取自 release-notes/<版本号>.md，更新方式（vendor.updateMode）取自 --update-mode，

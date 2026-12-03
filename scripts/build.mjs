@@ -24,7 +24,7 @@ const fileEnv = existsSync(envFile) ? dotenv.parse(readFileSync(envFile)) : {}
 const publishUrl = process.env.PUBLISH_URL ?? fileEnv.PUBLISH_URL ?? ''
 if (!/^https?:\/\/\S+$/.test(publishUrl)) {
   console.error(`[build] PUBLISH_URL ${publishUrl ? `无效: ${publishUrl}` : '未配置'}`)
-  console.error('[build] 请在 .env 中配置自动更新源地址，例如 PUBLISH_URL=https://www.imflow.cloud:30443/auth/update')
+  console.error('[build] 请在 .env 中配置自动更新源地址，例如 PUBLISH_URL=https://www.imflow.cloud:30443/release/update')
   process.exit(1)
 }
 process.env.PUBLISH_URL = publishUrl
