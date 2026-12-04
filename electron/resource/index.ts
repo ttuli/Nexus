@@ -3,7 +3,7 @@ import { tokenManager } from './tokenManager';
 import { cacheManager } from './cacheManager';
 import { setupIpcHandlers } from './ipcHandlers';
 import { wsManager, setupWsIpcHandlers, setupWsEventForwarding } from '@/electron/websocket';
-import { closePrivateDB, closeAllDb } from '@/electron/db';
+import { closePrivateDB, closeAllDb, checkpointAllDb } from '@/electron/db';
 import settingManager from './settingManager';
 import { fileCacheManager } from './fileCacheManager';
 import { windowManager } from '@/electron/windows/windowManager'
@@ -24,6 +24,8 @@ class ResourceManager {
 
         // 初始化各模块（cacheManager.init() 是 async，内部会启动 Worker 并打开 sharedDb）
         settingManager.init();
+        settingManager.setCheckpointHandler(() => checkpointAllDb());
+        settingManager.setRestartHandler((beforeRelaunch) => this.restart(beforeRelaunch));
         authManager.init();
         cacheManager.init().catch(err => {
             console.error('[ResourceManager] cacheManager.init() failed:', err);
@@ -115,6 +117,21 @@ class ResourceManager {
             wsManager.closeWs();
             // 确保窗口全部销毁后，再安全关闭所有数据库连接
             closeAllDb().finally(onQuit);
+        });
+    }
+
+    /**
+     * 优雅关闭资源、执行重启前清理回调并重新拉起应用
+     */
+    public restart(beforeRelaunch?: () => void): void {
+        this.destroy(() => {
+            try {
+                beforeRelaunch?.();
+            } catch (err) {
+                console.error('[ResourceManager] beforeRelaunch cleanup error:', err);
+            }
+            app.relaunch();
+            app.exit(0);
         });
     }
 }

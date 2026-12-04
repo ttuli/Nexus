@@ -12,6 +12,7 @@
  *   { id, type: 'open_user',   dbDir, userId, userSql, key }
  *   { id, type: 'close_user' }
  *   { id, type: 'close_all' }
+ *   { id, type: 'checkpoint_all' }
  *   { id, type: 'query',       db: 'shared'|'user', sql, params }
  *   { id, type: 'get',         db: 'shared'|'user', sql, params }
  *   { id, type: 'execute',     db: 'shared'|'user', sql, params }
@@ -179,6 +180,13 @@ parentPort.on('message', (msg: WorkerMessage) => {
                 if (userDb) { userDb.close(); userDb = null; }
                 if (sharedDb) { sharedDb.close(); sharedDb = null; }
                 console.log('[db.worker] All databases closed.');
+                reply(id, null);
+                break;
+            }
+
+            case 'checkpoint_all': {
+                if (sharedDb) sharedDb.pragma('wal_checkpoint(TRUNCATE)');
+                if (userDb) userDb.pragma('wal_checkpoint(TRUNCATE)');
                 reply(id, null);
                 break;
             }

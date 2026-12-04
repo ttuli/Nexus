@@ -13,6 +13,17 @@ export function setupSettingsHandlers(): void {
         }
     });
 
+    // 获取当前存储目录详情（含大小、文件数、是否待重启）
+    ipcMain.handle(IpcChannels.SETTINGS_GET_STORAGE_INFO, async () => {
+        try {
+            const info = await settingManager.getStorageInfo();
+            return { success: true, data: info };
+        } catch (error: any) {
+            console.error('[SettingsHandler] Get storage info error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     // 保存二进制图片到本地缓存
     ipcMain.handle(IpcChannels.SYSTEM_SAVE_IMAGE_BUFFER, (_event, { buffer, fileName }: { buffer: Uint8Array, fileName?: string }) => {
         try {
@@ -23,17 +34,29 @@ export function setupSettingsHandlers(): void {
         }
     });
 
-    // 选择并设置新的存储路径
+    // 选择并迁移到新的存储路径
     ipcMain.handle(IpcChannels.SETTINGS_SELECT_STORAGE_PATH, async (event) => {
         try {
             const browserWindow = BrowserWindow.fromWebContents(event.sender)!;
-            const selectedPath = await settingManager.selectStoragePath(browserWindow);
-            if (selectedPath === null) {
-                return { success: false, error: 'User canceled' };
-            }
-            return { success: true, data: selectedPath };
+            const result = await settingManager.selectStoragePath(browserWindow, (progress) => {
+                if (!event.sender.isDestroyed()) {
+                    event.sender.send(IpcChannels.SETTINGS_STORAGE_MIGRATE_PROGRESS, progress);
+                }
+            });
+            return { success: true, data: result };
         } catch (error: any) {
             console.error('[SettingsHandler] Select storage path error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // 立即重启应用（先关库再删旧目录，最后 relaunch）
+    ipcMain.handle(IpcChannels.SETTINGS_RESTART_APP, () => {
+        try {
+            settingManager.restartForStorageMigration();
+            return { success: true };
+        } catch (error: any) {
+            console.error('[SettingsHandler] Restart app error:', error);
             return { success: false, error: error.message };
         }
     });

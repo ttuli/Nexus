@@ -9,6 +9,8 @@ export const StorageKeys = {
     LOGIN_HISTORY: 'loginHistory',                     // 登录历史记录
     MACHINE_UID: 'machineUid',
     CUSTOM_RESOURCE_PATH: 'customResourcePath',        // 用户自定义的大文件存储根目录
+    PENDING_STORAGE_CLEANUP: 'settings.pendingStorageCleanup', // 迁移后待清理的旧目录文件清单
+    STORAGE_PATH_MIGRATIONS: 'settings.storagePathMigrations', // 待应用到用户库的本地路径前缀迁移记录
     DB_KEY_SHARED: 'dbKey.shared',                     // shared.db 的加密密钥（设备级，跨账号共享）
     UPDATE_SKIPPED_VERSION: 'update.skippedVersion',   // 用户选择「跳过此版本」的版本号
     UPDATE_INSTALL_RECORD: 'update.installRecord',     // 自动安装尝试记录，用于识别「装了没生效」的死循环

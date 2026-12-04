@@ -31,6 +31,7 @@ declare module 'vue' {
     CusTooltip: typeof import('./src/components/CusTooltip.vue')['default']
     FilterColumn: typeof import('./src/components/FilterColumn.vue')['default']
     GlobalLoading: typeof import('./src/components/GlobalLoading/GlobalLoading.vue')['default']
+    GroupSettingsModal: typeof import('./src/components/GroupSettingsModal.vue')['default']
     HighlightText: typeof import('./src/components/HighlightText.vue')['default']
     Logo: typeof import('./src/components/Logo.vue')['default']
     ModalBackground: typeof import('./src/components/ModalBackground/ModalBackground.vue')['default']

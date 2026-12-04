@@ -135,7 +135,10 @@ export const IpcChannels = {
 
     // 设置相关
     SETTINGS_GET_STORAGE_PATH: 'settings:get-storage-path',
+    SETTINGS_GET_STORAGE_INFO: 'settings:get-storage-info',
     SETTINGS_SELECT_STORAGE_PATH: 'settings:select-storage-path',
+    SETTINGS_STORAGE_MIGRATE_PROGRESS: 'settings:storage-migrate-progress',
+    SETTINGS_RESTART_APP: 'settings:restart-app',
 
     // 系统操作相关
     SYSTEM_OPEN_FILE: 'system:open-file',

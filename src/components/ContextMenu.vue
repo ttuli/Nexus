@@ -183,7 +183,7 @@ const close = () => {
     background: var(--bg-card);
     border-radius: 10px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
-    min-width: 136px;
+    min-width: 100px;
     padding: 5px;
     border: 1px solid var(--border-color);
     display: flex;

@@ -17,6 +17,10 @@ import { Worker } from 'worker_threads';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { settingManager } from '@/electron/resource/settingManager';
+import { storage } from '@/electron/utils/storage';
+import { StorageKeys } from '@shared/config/storage';
+import type { StoragePathMigrationRecord } from '@shared/types/settings';
+import { rewritePathPrefix } from '@/electron/resource/storageMigrator';
 import { dbKeyManager } from './dbKeyManager';
 
 // ── 消息类型（与 db.worker.ts 中的定义镜像） ─────────────────────────────────
@@ -127,6 +131,81 @@ class DbWorkerBridge {
             userSql: this.userSql,
             key: dbKeyManager.getUserKey(userId),
         });
+        await this.applyPendingPathMigrations(userId);
+    }
+
+    async checkpointAllDb(): Promise<void> {
+        if (!this.worker) return;
+        await this.send({ type: 'checkpoint_all' });
+    }
+
+    /**
+     * 若资源存储目录发生过迁移，且当前账号尚未刷新聊天记录中的 localPath/thumbnailUrl 前缀，
+     * 在打开用户私有库后顺带批量重写一次（异常不影响登录流程）。
+     */
+    private async applyPendingPathMigrations(userId: number): Promise<void> {
+        try {
+            const records = storage.get<StoragePathMigrationRecord[]>(StorageKeys.STORAGE_PATH_MIGRATIONS) ?? [];
+            const pending = records.filter(
+                (r) => !Array.isArray(r.appliedUsers) || !r.appliedUsers.includes(userId)
+            );
+            if (pending.length === 0) return;
+
+            const rows = await this.query<{ pk: string; data: string }>(
+                'user',
+                `SELECT pk, data FROM chat_messages
+                 WHERE (json_extract(data, '$.localPath') IS NOT NULL AND json_extract(data, '$.localPath') != '')
+                    OR (json_extract(data, '$.thumbnailUrl') IS NOT NULL AND json_extract(data, '$.thumbnailUrl') != '')`
+            );
+
+            const now = Date.now();
+            const ops: TransactionOp[] = [];
+            for (const row of rows) {
+                try {
+                    const parsed = JSON.parse(row.data) as Record<string, unknown>;
+                    let changed = false;
+
+                    for (const field of ['localPath', 'thumbnailUrl'] as const) {
+                        const original = parsed[field];
+                        if (typeof original !== 'string' || !original) continue;
+                        let current = original;
+                        for (const rec of pending) {
+                            current = rewritePathPrefix(current, rec.from, rec.to);
+                        }
+                        if (current !== original) {
+                            parsed[field] = current;
+                            changed = true;
+                        }
+                    }
+
+                    if (changed) {
+                        ops.push({
+                            sql: 'UPDATE chat_messages SET data = ?, updated_at = ? WHERE pk = ?',
+                            params: [JSON.stringify(parsed), now, row.pk],
+                        });
+                    }
+                } catch {
+                    // 单条 JSON 解析异常跳过，不影响其他消息
+                }
+            }
+
+            if (ops.length > 0) {
+                await this.transaction('user', ops);
+            }
+
+            const updatedRecords = records.map((r) => {
+                if (Array.isArray(r.appliedUsers) && r.appliedUsers.includes(userId)) {
+                    return r;
+                }
+                return {
+                    ...r,
+                    appliedUsers: [...(Array.isArray(r.appliedUsers) ? r.appliedUsers : []), userId],
+                };
+            });
+            storage.set(StorageKeys.STORAGE_PATH_MIGRATIONS, updatedRecords);
+        } catch (err) {
+            console.error('[DbWorkerBridge] applyPendingPathMigrations failed:', err);
+        }
     }
 
     async closePrivateDB(): Promise<void> {

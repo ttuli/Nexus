@@ -10,18 +10,13 @@
                 <!-- Header Info -->
                 <div class="info-card">
                     <div class="header-row">
-                        <template v-if="isOwnerOrAdmin">
-                            <AvatarUpload :uid="groupInfo.id" type="group" title="点击修改群头像"
-                                :close-on-backdrop="false" class="group-avatar"
-                                style="width: 80px; height: 80px;" @success="handleAvatarSuccess" />
-                        </template>
-                        <template v-else>
-                            <Avatar :uid="groupInfo.id" type="group" :width="'80px'" :height="'80px'"
-                                class="group-avatar" />
-                        </template>
+                        <Avatar :uid="groupInfo.id" type="group" :width="'80px'" :height="'80px'"
+                            class="group-avatar" />
                         <div class="text-info">
                             <div class="main-info">
-                                <h2 class="group-name">{{ groupInfo.name }}</h2>
+                                <CusTooltip :content="groupInfo.name" placement="top">
+                                    <h2 class="group-name">{{ groupInfo.name }}</h2>
+                                </CusTooltip>
                             </div>
                             <CusTooltip content="点击复制" placement="top">
                                 <div class="group-id" @click="copyGroupId">
@@ -32,13 +27,25 @@
                                 </div>
                             </CusTooltip>
                         </div>
+                        <CusTooltip v-if="isMember && isOwnerOrAdmin" content="群设置" placement="top">
+                            <button type="button" class="group-action-btn" aria-label="群设置" @click="openGroupSettings">
+                                <Setting class="app-icon app-icon--sm" />
+                            </button>
+                        </CusTooltip>
                     </div>
                 </div>
 
                 <!-- Members Grid -->
-                <GroupMemberGrid :members="members" 
-                :total-count="groupInfo.member_count" 
-                :max-width="600" />
+                <GroupMemberGrid
+                    :members="members"
+                    :total-count="members.length || groupInfo.member_count"
+                    :max-width="600"
+                    :can-invite="isMember"
+                    :can-remove="isMember && isOwnerOrAdmin"
+                    @view-all="viewAllMembers"
+                    @invite="inviteMembers"
+                    @remove="removeMembers"
+                />
 
                 <!-- Group Announcement -->
                 <div class="notice-card">
@@ -46,21 +53,28 @@
                         <span class="title">群公告</span>
                     </div>
                     <div class="notice-content">
-                        {{ groupInfo.notice || '暂无公告' }}
+                        {{ groupInfo.notice || '暂无群公告' }}
                     </div>
                 </div>
 
-
                 <!-- Settings List -->
                 <div class="section-card settings">
-                    <!-- ImTypes.GroupInfo Settings -->
                     <div class="setting-item static">
                         <span class="label">群聊名称</span>
-                        <span class="value">{{ groupInfo.name }}</span>
+                        <CusTooltip :content="groupInfo.name" placement="top">
+                            <span class="value">{{ groupInfo.name }}</span>
+                        </CusTooltip>
                     </div>
-                    <div class="setting-item static">
+                    <div v-if="isMember" class="setting-item clickable" @click="editMyNickname">
                         <span class="label">我在本群的昵称</span>
-                        <span class="value">{{ myNickname }}</span>
+                        <div class="value-wrapper">
+                            <CusTooltip :content="myNickname" placement="top">
+                                <span class="value">{{ myNickname }}</span>
+                            </CusTooltip>
+                            <el-icon class="edit-icon">
+                                <Edit />
+                            </el-icon>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -69,7 +83,9 @@
             <div class="quit-section">
                 <template v-if="isMember">
                     <CusButton type="primary" @click="toChat" :show-icon="false">发消息</CusButton>
-                    <CusButton class="danger-btn" :show-icon="false" @click="confirmQuit">退出群聊</CusButton>
+                    <CusButton class="danger-btn" :show-icon="false" @click="confirmQuit">
+                        {{ isOwner ? '解散该群' : '退出群聊' }}
+                    </CusButton>
                 </template>
                 <template v-else>
                     <CusButton class="join-btn" type="primary" :show-icon="false" @click="handleJoin">加入群聊</CusButton>
@@ -80,43 +96,108 @@
         <div v-else class="loading-state">
             <GlobalLoading />
         </div>
+
+        <!-- 群设置模态弹窗 -->
+        <GroupSettingsModal
+            :visible="settingsDialogVisible"
+            :group-id="groupId"
+            v-model:name="editForm.name"
+            v-model:join-type="editForm.join_type"
+            v-model:notice="editForm.notice"
+            :pending-avatar-preview="pendingAvatarPreview"
+            :submit-loading="submitLoading"
+            @avatar-select="handleAvatarSelect"
+            @close="closeGroupSettings"
+            @save="saveGroupSettings"
+        />
+
+        <!-- 邀请群成员弹窗 -->
+        <UserSelectorModal
+            :visible="inviteDialogVisible"
+            title="邀请新成员"
+            confirm-text="邀请"
+            :existing-member-ids="existingMemberIds"
+            :submit-loading="inviteSubmitLoading"
+            @close="inviteDialogVisible = false"
+            @submit="handleInviteMembers"
+        />
+
+        <!-- 全部群成员弹窗 -->
+        <GroupMembersModal
+            mode="view"
+            :visible="allMembersModalVisible"
+            :members="members"
+            @close="allMembersModalVisible = false"
+        />
+
+        <!-- 移除群成员弹窗 -->
+        <GroupMembersModal
+            mode="remove"
+            :visible="removeDialogVisible"
+            :members="members"
+            :submit-loading="removeSubmitLoading"
+            @close="removeDialogVisible = false"
+            @submit="handleRemoveMembers"
+        />
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import GroupMemberGrid from './components/GroupMemberGrid.vue';
-import { useUserStore } from '@/src/store/user';
-import { generateGroupSessionId } from '@/src/utils/sessionUtils';
-
-defineOptions({ name: 'GroupDetail' });
-import { useChatNavigation } from '@/src/composables/useChatNavigation';
-import { useGroup } from '@/src/composables/useGroup';
-import { useGroupActions } from '@/src/composables/useGroupActions';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { CopyDocument } from '@element-plus/icons-vue';
+import { CopyDocument, Edit } from '@element-plus/icons-vue';
+import { Setting } from 'reicon-vue';
+import GroupMemberGrid from './components/GroupMemberGrid.vue';
+import GroupSettingsModal from '@/src/components/GroupSettingsModal.vue';
+import GroupMembersModal from '@/src/views/home/chat/components/Sidebar/components/GroupMembersModal.vue';
+import { generateGroupSessionId } from '@/src/utils/sessionUtils';
+import { useChatNavigation } from '@/src/composables/useChatNavigation';
+import { useGroupActions } from '@/src/composables/useGroupActions';
+import { useGroupManagement } from '@/src/composables/useGroupManagement';
 import { useGroupStore } from '@/src/store/group.ts';
 import { groupService } from '@/src/services';
 import CusInputDialog from '@/src/components/CusInputDialog';
 import { ImTypes } from '@shared/types';
 
+defineOptions({ name: 'GroupDetail' });
+
 const route = useRoute();
-const userStore = useUserStore();
+const router = useRouter();
 const groupStore = useGroupStore();
 const { navigateToChat } = useChatNavigation();
 const { quitOrDismissGroup, loadGroupInfo, loadGroupMembers } = useGroupActions();
 
-const groupId = computed(() => parseInt(route.query.id as string));
+const groupId = computed(() => parseInt(route.query.id as string) || 0);
 const {
     groupInfo,
     members,
+    existingMemberIds,
     myNickname,
     isMember,
+    isOwner,
     isOwnerOrAdmin,
-    copyGroupId: copyGroupIdToClipboard,
-    updateGroup,
-} = useGroup(groupId);
+    copyGroupId,
+    pendingAvatarPreview,
+    handleAvatarSelect,
+    editMyNickname,
+    settingsDialogVisible,
+    submitLoading,
+    editForm,
+    openGroupSettings,
+    closeGroupSettings,
+    saveGroupSettings,
+    allMembersModalVisible,
+    viewAllMembers,
+    inviteDialogVisible,
+    inviteSubmitLoading,
+    inviteMembers,
+    handleInviteMembers,
+    removeDialogVisible,
+    removeSubmitLoading,
+    removeMembers,
+    handleRemoveMembers,
+} = useGroupManagement(groupId);
 
 watch(groupId, (newId) => {
     if (newId) {
@@ -131,25 +212,12 @@ const toChat = () => {
     navigateToChat(sessionId, { toggle: false });
 };
 
-const copyGroupId = async () => {
-    const ok = await copyGroupIdToClipboard();
-    ok ? ElMessage.success('群号已复制') : ElMessage.error('复制失败');
-};
-
-const handleAvatarSuccess = async (url: string) => {
-    if (!groupInfo.value) return;
-    const success = await updateGroup({ avatar: url });
-    if (success) {
-        ElMessage.success('群头像修改成功');
-    } else {
-        ElMessage.error('群头像修改失败');
-    }
-};
-
 const confirmQuit = async () => {
     if (!groupInfo.value) return;
-
-    return quitOrDismissGroup(groupInfo.value.id, groupInfo.value.owner_id === userStore.userID, { groupName: groupInfo.value.name });
+    const ok = await quitOrDismissGroup(groupInfo.value.id, isOwner.value, { groupName: groupInfo.value.name });
+    if (ok) {
+        router.replace('/home/contacts/empty');
+    }
 };
 
 const handleJoin = async () => {
@@ -260,8 +328,13 @@ const handleJoin = async () => {
                     gap: 20px;
                     align-items: flex-start;
 
+                    .group-avatar {
+                        flex-shrink: 0;
+                    }
+
                     .text-info {
                         flex: 1;
+                        min-width: 0;
                         display: flex;
                         flex-direction: column;
                         gap: 8px;
@@ -276,10 +349,12 @@ const handleJoin = async () => {
                                 font-size: 20px;
                                 font-weight: 600;
                                 color: $color-text-primary;
+                                @include ellipsis;
                             }
                         }
 
                         .group-id {
+                            align-self: flex-start;
                             font-size: 14px;
                             color: $color-text-secondary;
                             -webkit-app-region: no-drag;
@@ -292,6 +367,33 @@ const handleJoin = async () => {
                             &:hover {
                                 color: $color-primary;
                             }
+                        }
+                    }
+
+                    .group-action-btn {
+                        flex-shrink: 0;
+                        width: 32px;
+                        height: 32px;
+                        padding: 0;
+                        border: none;
+                        border-radius: 8px;
+                        background: transparent;
+                        color: $color-text-secondary;
+                        cursor: pointer;
+                        -webkit-app-region: no-drag;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+
+                        &:hover {
+                            background-color: var(--bg-hover);
+                            color: $color-primary;
+                        }
+
+                        &:active {
+                            background-color: var(--bg-active);
+                            transform: scale(0.94);
                         }
                     }
                 }
@@ -337,6 +439,7 @@ const handleJoin = async () => {
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
+                    gap: 16px;
                     padding: 16px 20px;
                     border-bottom: 1px solid $color-border;
                     cursor: pointer;
@@ -358,15 +461,44 @@ const handleJoin = async () => {
                         }
                     }
 
+                    &.clickable:hover .edit-icon {
+                        color: $color-primary;
+                    }
+
                     .label {
                         font-size: 15px;
                         color: $color-text-primary;
+                        flex-shrink: 0;
+                    }
+
+                    .value-wrapper {
+                        display: flex;
+                        align-items: center;
+                        justify-content: flex-end;
+                        flex: 1;
+                        min-width: 0;
+                        gap: 8px;
+                        overflow: hidden;
+
+                        .edit-icon {
+                            flex-shrink: 0;
+                            cursor: pointer;
+                            color: $color-text-secondary;
+                            font-size: 14px;
+                            transition: all 0.2s;
+
+                            &:hover {
+                                color: $color-primary;
+                                transform: scale(1.15);
+                            }
+                        }
                     }
 
                     .value {
                         font-size: 14px;
                         color: $color-text-secondary;
-                        margin-right: 8px;
+                        @include ellipsis;
+                        min-width: 0;
                     }
                 }
             }

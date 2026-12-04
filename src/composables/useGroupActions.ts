@@ -187,8 +187,8 @@ export function useGroupActions() {
         options?: { groupName?: string; skipConfirm?: boolean }
     ): Promise<boolean> => {
         if (!groupId) return false;
-        let actionType = 0;
-        if(isOwner && !options?.skipConfirm){
+        let actionType: 'leave' | 'dismiss' = 'leave';
+        if (isOwner && !options?.skipConfirm) {
             const res = await CusDialog.open({
                 title: '警告',
                 content: '您可选择解散群聊或仅自己退出',
@@ -196,14 +196,18 @@ export function useGroupActions() {
                 confirmText: '仅自己退出',
                 cancelText: '解散群聊',
             });
-            if (res === DialogResult.Confirm) {
-                actionType = 1
+            if (res === DialogResult.Cancel) {
+                actionType = 'dismiss';
+            } else if (res === DialogResult.Confirm) {
+                actionType = 'leave';
+            } else {
+                return false;
             }
         }
 
         if (!options?.skipConfirm) {
             const displayName = options?.groupName || groupId;
-            const actionName = actionType === 1 ? '解散' : '退出';
+            const actionName = actionType === 'dismiss' ? '解散' : '退出';
             const confirmRes = await CusDialog.open({
                 title: '提示',
                 content: `确定要${actionName} ${displayName} 吗？`,
@@ -216,7 +220,7 @@ export function useGroupActions() {
 
         try {
             let res;
-            if (actionType === 1) {
+            if (actionType === 'dismiss') {
                 res = await groupService.dismissGroup({ group_id: groupId } as ApiTypes.group.DismissGroupReq);
             } else {
                 res = await groupService.leaveGroup({ group_id: groupId } as ApiTypes.group.LeaveGroupReq);

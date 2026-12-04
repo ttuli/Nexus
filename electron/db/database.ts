@@ -44,3 +44,10 @@ export async function closePrivateDB(): Promise<void> {
 export async function closeAllDb(): Promise<void> {
     await dbBridge.closeAllDb();
 }
+
+/**
+ * 将打开中的 WAL 日志刷入主数据库文件并截断 -wal（用于存储目录在线迁移前的一致性同步）。
+ */
+export async function checkpointAllDb(): Promise<void> {
+    await dbBridge.checkpointAllDb();
+}

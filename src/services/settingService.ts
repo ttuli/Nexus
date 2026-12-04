@@ -2,8 +2,13 @@
  * 设置服务
  * 封装客户端设置相关的 IPC 调用（存储路径、文件系统操作等）
  */
-import { ipcService } from './ipcService';
+import { ipcService, type IpcResponse } from './ipcService';
 import { IpcChannels } from '@shared/types/ipc';
+import type {
+    StorageInfo,
+    StorageMigrationProgress,
+    StorageMigrationResult,
+} from '@shared/types/settings';
 
 class SettingService {
     /**
@@ -16,6 +21,52 @@ class SettingService {
             return res.data;
         }
         throw new Error(`[SettingService] 获取存储路径失败: ${res?.error ?? 'unknown'}`);
+    }
+
+    /**
+     * 获取当前存储目录详情（路径、待重启状态、文件数量与总大小）
+     */
+    async getStorageInfo(): Promise<StorageInfo> {
+        const res = await ipcService.invoke<StorageInfo>(IpcChannels.SETTINGS_GET_STORAGE_INFO);
+        if (res?.success && res.data) {
+            return res.data;
+        }
+        throw new Error(res?.error ?? '获取存储信息失败');
+    }
+
+    /**
+     * 打开目录选择器并将资源迁移到所选位置
+     */
+    async selectStoragePath(): Promise<IpcResponse<StorageMigrationResult>> {
+        return ipcService.invoke<StorageMigrationResult>(IpcChannels.SETTINGS_SELECT_STORAGE_PATH);
+    }
+
+    /**
+     * 监听存储目录迁移进度推送
+     */
+    onStorageMigrateProgress(callback: (progress: StorageMigrationProgress) => void): void {
+        ipcService.off(IpcChannels.SETTINGS_STORAGE_MIGRATE_PROGRESS);
+        ipcService.on(IpcChannels.SETTINGS_STORAGE_MIGRATE_PROGRESS, (_event, progress: StorageMigrationProgress) => {
+            callback(progress);
+        });
+    }
+
+    /**
+     * 移除存储目录迁移进度监听
+     */
+    offStorageMigrateProgress(): void {
+        ipcService.off(IpcChannels.SETTINGS_STORAGE_MIGRATE_PROGRESS);
+    }
+
+    /**
+     * 立即重启应用（用于生效新的存储路径并清理旧目录文件）
+     */
+    async restartApp(): Promise<{ success: boolean; error?: string }> {
+        const res = await ipcService.invoke(IpcChannels.SETTINGS_RESTART_APP);
+        return {
+            success: res?.success === true,
+            error: res?.error,
+        };
     }
 
     /**

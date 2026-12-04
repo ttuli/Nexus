@@ -28,7 +28,7 @@
                 <div class="name">邀请</div>
             </div>
             <div class="member-item" @click="$emit('remove')" v-if="canRemove">
-                <div class="invite-btn remove">—</div>
+                <div class="invite-btn remove">__</div>
                 <div class="name">移除</div>
             </div>
         </div>
@@ -179,7 +179,7 @@ const displayMembers = computed(() => {
             width: 32px;
             height: 32px;
             display: flex;
-            align-items: center;
+            align-items: top;
             justify-content: center;
             background-color: $bg-hover;
             color: $color-text-secondary;

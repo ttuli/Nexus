@@ -18,4 +18,4 @@ export { groupMemberStore } from './groupMemberStore';
 export { kvCache } from './kvCache';
 export { messageStore } from './messageStore';
 export { sessionStore } from './sessionStore';
-export { openSharedDb, openDb, closePrivateDB, closeAllDb } from './database';
+export { openSharedDb, openDb, closePrivateDB, closeAllDb, checkpointAllDb } from './database';
