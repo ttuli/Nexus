@@ -47,3 +47,8 @@ declare module '*.sql?raw' {
   const content: string;
   export default content;
 }
+
+/** 构建期注入的当前版本更新说明（取自 release-notes/<version>.md） */
+declare const __APP_RELEASE_NOTES__: string;
+/** 构建期注入的发版更新方式（scripts/build.mjs 的 --update-mode） */
+declare const __APP_BUILD_UPDATE_MODE__: 'prompt' | 'silent';

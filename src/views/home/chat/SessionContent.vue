@@ -25,26 +25,72 @@
             <!-- Message List -->
             <MessageList
                 :active="isPageActive"
+                :selecting="isSelecting"
+                :selected-keys="selectedKeys"
                 @message-contextmenu="handleMessageContextMenu"
                 @resend="handleResendMessage"
                 @jump-quote="handleJumpQuote"
+                @open-forward="viewingForwardMessage = $event"
+                @toggle-select="toggleSelect"
+                @avatar-click="handleAvatarClick"
             />
 
             <!-- Chat Sidebar -->
             <ChatSidebar :visible="sidebarVisible" :chat="currentSession" @close="sidebarVisible = false" @click.stop />
 
-            <ContextMenu v-model:visible="menuVisible" :x="menuX" :y="menuY" :options="menuOptions"
-                @select="handleMenuSelect" />
-
             <!-- Resize Handle -->
-            <div class="resize-handle" @mousedown="startResize"></div>
+            <div class="resize-handle" :class="{ 'is-disabled': isSelecting }" @mousedown="startResize"></div>
 
-            <!-- Input Area -->
+            <!-- Input Area / Multi-Select Overlay -->
             <div class="input-area" :style="{ height: inputHeight + 'px' }">
-                <ChatInput ref="chatInputRef" :disable-reason="chatDisableReason" :quote="quotingMessage"
-                    :external-drop="true" @send="handleSendMessage" @sendImage="handleSendImage"
-                    @sendFile="handleSendFile" @openHistory="openHistory" @clearQuote="quotingMessage = null" />
+                <ChatInput
+                    ref="chatInputRef"
+                    :disable-reason="chatDisableReason"
+                    :quote="quotingMessage"
+                    :external-drop="true"
+                    @send="handleSendMessage"
+                    @sendImage="handleSendImage"
+                    @sendFile="handleSendFile"
+                    @openHistory="openHistory"
+                    @clearQuote="quotingMessage = null"
+                />
+                <Transition name="multi-select-overlay">
+                    <MultiSelectBar
+                        v-if="isSelecting"
+                        :selected-count="selectedCount"
+                        :forwardable-count="forwardableMessages.length"
+                        :unforwardable-count="unforwardableCount"
+                        @forward="handleMultiForward"
+                        @merge-forward="handleMultiMergeForward"
+                        @delete="handleMultiDelete"
+                        @cancel="exitSelection"
+                    />
+                </Transition>
             </div>
+
+            <ForwardTargetModal
+                :visible="forwardModalVisible"
+                :message-count="pendingForwardMessages.length"
+                :mode="forwardMode"
+                :submitting="forwarding"
+                @close="closeForwardModal"
+                @submit="handleConfirmForward"
+            />
+
+            <ForwardDetailModal
+                :visible="!!viewingForwardMessage"
+                :message="viewingForwardMessage"
+                @close="viewingForwardMessage = null"
+            />
+
+            <ApplyRelationModal
+                :visible="showApplyModal"
+                search-type="user"
+                :target-user="applyingUser"
+                :target-group="null"
+                @close="closeApplyModal"
+                @submit="confirmApplyFriend"
+            />
         </div>
     </div>
     <BlankPage v-else />
@@ -57,8 +103,10 @@ defineOptions({ name: 'SessionContent' });
 
 import { storeToRefs } from 'pinia';
 import { ElMessage } from 'element-plus';
-import { IChatMessage, type QuotePayload } from '@shared/types/chatMessage';
+import { IChatMessage, ILocalForwardMessage, type QuotePayload } from '@shared/types/chatMessage';
+import { MESSAGE_FORWARD_CONFIG } from '@shared/config/message';
 import { ImTypes } from '@shared/types';
+import { CACHE_CONFIG } from '@shared/config/storage';
 import { WindowKey } from '@shared/config/windowKeys';
 import { useSessionStore } from '@/src/store/session';
 import { useMessageStore } from '@/src/store/message';
@@ -67,6 +115,8 @@ import { useGroupStore } from '@/src/store/group';
 import { windowService } from '@/src/services';
 import { useChatPage } from '@/src/composables/useChatPage';
 import { useMessageContextMenu } from '@/src/composables/useMessageContextMenu';
+import { useMessageSelection } from '@/src/composables/useMessageSelection';
+import contextMenu from '@/src/components/ContextMenu';
 import { useChatDropZone } from '@/src/composables/useChatDropZone';
 import { useResizableHeight } from '@/src/composables/useResizableHeight';
 import { jumpToMessage } from '@/src/composables/messageJump';
@@ -74,12 +124,24 @@ import CusDialog from '@/src/components/CusDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { serializeQuoteExt } from '@/src/utils/messageQuote';
-import { getSessionTitle } from '@/src/utils/displayName';
+import {
+    buildMergeForwardTitle,
+    canForwardMessage,
+    type ForwardSenderInfo,
+    type ForwardTarget,
+} from '@/src/utils/messageForward';
+import { createGroupNameResolver, getSessionTitle } from '@/src/utils/displayName';
 import { openAudioCallWindow } from '@/src/utils/window';
+import { useUserProfilePopover } from '@/src/composables/useUserProfilePopover';
+import { useFriendActions } from '@/src/composables/useFriendActions';
 import ChatHeader from './components/ChatHeader.vue';
 import MessageList from './components/MessageList.vue';
 import ChatInput from './components/ChatInput/ChatInput.vue';
+import MultiSelectBar from './components/MultiSelectBar.vue';
 import ChatSidebar from './components/Sidebar/index.vue';
+import ForwardTargetModal from '@/src/components/ForwardTargetModal.vue';
+import ForwardDetailModal from '@/src/components/ForwardDetailModal.vue';
+import ApplyRelationModal from '@/src/components/ApplyRelationModal.vue';
 
 const sessionStore = useSessionStore();
 const messageStore = useMessageStore();
@@ -87,10 +149,51 @@ const userStore = useUserStore();
 const groupStore = useGroupStore();
 
 const { currentSession, currentSessionKey } = storeToRefs(sessionStore);
-const { sendTextMessage, sendImageMessage, sendVideoMessage, sendFileMessage, resendMessage, recallMessage, deleteMessage } = useChatPage();
+const { messages } = storeToRefs(messageStore);
+const {
+    sendTextMessage,
+    sendImageMessage,
+    sendVideoMessage,
+    sendFileMessage,
+    resendMessage,
+    recallMessage,
+    deleteMessage,
+    deleteMessages,
+    forwardMessages,
+    mergeForwardMessages,
+} = useChatPage();
+const {
+    isSelecting,
+    selectedKeys,
+    selectedMessages,
+    selectedCount,
+    forwardableMessages,
+    unforwardableCount,
+    enterSelection,
+    exitSelection,
+    toggleSelect,
+} = useMessageSelection(messages);
 
 const currentTargetId = computed(() =>
     extractTargetIdFromSessionId(currentSessionKey.value, userStore.getUserID()),
+);
+
+const currentGroupId = computed(() =>
+    currentSession.value?.type === ImTypes.SessionType.SESSION_TYPE_GROUP
+        ? (currentTargetId.value || undefined)
+        : undefined,
+);
+
+const { refreshUserInfoIfStale } = useFriendActions();
+
+watch(
+    [() => currentSession.value?.type, currentTargetId] as const,
+    ([sessionType, targetId]) => {
+        if (sessionType === ImTypes.SessionType.SESSION_TYPE_PRIVATE && targetId && targetId > 0) {
+            void refreshUserInfoIfStale(targetId, CACHE_CONFIG.userRefreshCooldownMs.sessionSwitch);
+        }
+    },
+    { immediate: true },
 );
 
 const isSelf = (uid: number) => uid === userStore.userID;
@@ -142,17 +245,212 @@ watch(canOpenSidebar, (allowed) => {
     }
 });
 
-// Context Menu & Input Quote
+// Context Menu, Input Quote & Forward Modal
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
 const quotingMessage = ref<QuotePayload | null>(null);
+const forwardModalVisible = ref(false);
+const forwarding = ref(false);
+const confirmingForward = ref(false);
+const pendingForwardMessages = ref<IChatMessage[]>([]);
+const forwardMode = ref<'single' | 'merge'>('single');
+const pendingForwardTitle = ref('');
+const viewingForwardMessage = ref<ILocalForwardMessage | null>(null);
 
 const {
-    menuVisible,
-    menuX,
-    menuY,
-    menuOptions,
+    showApplyModal,
+    applyingUser,
+    openUserPopover,
+    closeUserPopover,
+    isUserPopoverOpen,
+    closeApplyModal,
+    confirmApplyFriend,
+} = useUserProfilePopover({
+    groupId: currentGroupId,
+    disableMentionReason: chatDisableReason,
+    onMention: ({ name }) => {
+        const mentionText = `@${name} `;
+        void nextTick(() => {
+            chatInputRef.value?.focus();
+            chatInputRef.value?.insertText(mentionText);
+        });
+    },
+    onFocusCurrentChat: () => {
+        void nextTick(() => chatInputRef.value?.focus());
+    },
+});
+
+const handleAvatarClick = (payload: { uid: number; rect: DOMRect }) => {
+    if (isSelecting.value || !payload.uid) return;
+    openUserPopover(payload);
+};
+
+const resolveForwardSender = (userId: number): ForwardSenderInfo => {
+    const groupId = currentSession.value?.type === ImTypes.SessionType.SESSION_TYPE_GROUP
+        ? (currentTargetId.value || undefined)
+        : undefined;
+    const resolveName = createGroupNameResolver(groupId);
+    return {
+        name: resolveName(userId) || `用户${userId}`,
+        avatar: userStore.getUser(userId)?.avatar || '',
+    };
+};
+
+const openForwardModal = (msgs: IChatMessage[], mode: 'single' | 'merge' = 'single', title = '') => {
+    const valid = msgs.filter(canForwardMessage);
+    if (valid.length === 0) {
+        ElMessage.warning('所选消息暂不支持转发');
+        return;
+    }
+    if (valid.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
+        ElMessage.warning(`单次最多转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
+        return;
+    }
+    forwardMode.value = mode;
+    pendingForwardTitle.value = title;
+    pendingForwardMessages.value = valid;
+    forwardModalVisible.value = true;
+};
+
+const closeForwardModal = () => {
+    if (forwarding.value || confirmingForward.value) return;
+    forwardModalVisible.value = false;
+    pendingForwardMessages.value = [];
+    pendingForwardTitle.value = '';
+    forwardMode.value = 'single';
+};
+
+const handleMultiForward = () => {
+    if (forwardableMessages.value.length === 0) {
+        ElMessage.warning('所选消息暂不支持转发');
+        return;
+    }
+    if (forwardableMessages.value.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
+        ElMessage.warning(`单次最多转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
+        return;
+    }
+    if (unforwardableCount.value > 0) {
+        ElMessage.info(`已自动跳过 ${unforwardableCount.value} 条不支持转发的消息`);
+    }
+    openForwardModal(forwardableMessages.value, 'single');
+};
+
+const handleMultiMergeForward = () => {
+    if (forwardableMessages.value.length === 0) {
+        ElMessage.warning('所选消息暂不支持转发');
+        return;
+    }
+    if (forwardableMessages.value.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
+        ElMessage.warning(`单次最多合并转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
+        return;
+    }
+    if (unforwardableCount.value > 0) {
+        ElMessage.info(`已自动跳过 ${unforwardableCount.value} 条不支持转发的消息`);
+    }
+    const meName = userStore.getUser(userStore.userID)?.user_name
+        || userStore.getDisplayName(userStore.userID)
+        || '我';
+    const peerName = getSessionTitle(currentSession.value);
+    const title = buildMergeForwardTitle(
+        currentSession.value?.type ?? ImTypes.SessionType.SESSION_TYPE_PRIVATE,
+        meName,
+        peerName,
+    );
+    openForwardModal(forwardableMessages.value, 'merge', title);
+};
+
+const handleMultiDelete = async () => {
+    if (selectedMessages.value.length === 0) return;
+    const count = selectedMessages.value.length;
+    const res = await CusDialog.open({
+        title: '批量删除消息',
+        content: `选中的 ${count} 条消息将从本设备永久删除，确定删除吗？`,
+        status: 'danger',
+        showCancel: true,
+        confirmText: '确定删除',
+        cancelText: '取消',
+    });
+    if (res !== DialogResult.Confirm) return;
+
+    const removed = await deleteMessages(selectedMessages.value);
+    exitSelection();
+    if (removed > 0) {
+        ElMessage.success(`已删除 ${removed} 条消息`);
+    } else {
+        ElMessage.error('删除失败');
+    }
+};
+
+const formatForwardTargetsDesc = (targets: ForwardTarget[]) => {
+    if (targets.length === 1) return `「${targets[0].name}」`;
+    if (targets.length === 2) return `「${targets[0].name}」、「${targets[1].name}」`;
+    return `「${targets[0].name}」、「${targets[1].name}」等 ${targets.length} 个会话`;
+};
+
+const handleConfirmForward = async (payload: { targets: ForwardTarget[]; note: string }) => {
+    if (
+        forwarding.value
+        || confirmingForward.value
+        || pendingForwardMessages.value.length === 0
+        || payload.targets.length === 0
+    ) {
+        return;
+    }
+
+    confirmingForward.value = true;
+    try {
+        const msgCount = pendingForwardMessages.value.length;
+        const targetDesc = formatForwardTargetsDesc(payload.targets);
+        const confirmContent = forwardMode.value === 'merge'
+            ? `确定将选中的 ${msgCount} 条消息合并转发给${targetDesc}吗？`
+            : msgCount === 1
+                ? `确定将该消息转发给${targetDesc}吗？`
+                : `确定将选中的 ${msgCount} 条消息逐条转发给${targetDesc}吗？`;
+
+        const res = await CusDialog.open({
+            title: '确认转发',
+            content: confirmContent,
+            showCancel: true,
+            confirmText: '确认转发',
+            cancelText: '取消',
+        });
+        if (res !== DialogResult.Confirm) return;
+
+        forwarding.value = true;
+        const { sentCount, failedCount } = forwardMode.value === 'merge'
+            ? await mergeForwardMessages(
+                pendingForwardMessages.value,
+                pendingForwardTitle.value,
+                payload.targets,
+                resolveForwardSender,
+                payload.note,
+            )
+            : await forwardMessages(
+                pendingForwardMessages.value,
+                payload.targets,
+                payload.note,
+            );
+        forwardModalVisible.value = false;
+        pendingForwardMessages.value = [];
+        pendingForwardTitle.value = '';
+        forwardMode.value = 'single';
+        if (isSelecting.value) {
+            exitSelection();
+        }
+        if (failedCount === 0 && sentCount > 0) {
+            ElMessage.success(`已转发到 ${payload.targets.length} 个会话`);
+        } else if (sentCount > 0) {
+            ElMessage.warning(`部分转发失败（成功 ${sentCount} 条，失败 ${failedCount} 条）`);
+        } else {
+            ElMessage.error('转发失败');
+        }
+    } finally {
+        confirmingForward.value = false;
+        forwarding.value = false;
+    }
+};
+
+const {
     handleMessageContextMenu,
-    handleMenuSelect,
 } = useMessageContextMenu({
     isSelf,
     chatDisableReason,
@@ -160,6 +458,14 @@ const {
     onQuote: (quote) => {
         quotingMessage.value = quote;
         chatInputRef.value?.focus();
+    },
+    onForward: (msg) => openForwardModal([msg]),
+    onMultiSelect: (msg) => {
+        if (!isSelecting.value) {
+            enterSelection(msg);
+        } else {
+            toggleSelect(msg);
+        }
     },
     onRecall: recallMessage,
     onDelete: deleteMessage,
@@ -189,6 +495,15 @@ const restoreSessionInput = (key: string, clearIfEmpty = false) => {
 };
 
 watch(currentSessionKey, (newKey, oldKey) => {
+    contextMenu.close();
+    closeUserPopover();
+    closeApplyModal();
+    exitSelection();
+    forwardModalVisible.value = false;
+    pendingForwardMessages.value = [];
+    pendingForwardTitle.value = '';
+    forwardMode.value = 'single';
+    viewingForwardMessage.value = null;
     if (oldKey) {
         const draft = chatInputRef.value?.exportDraft() ?? null;
         sessionStore.setDraft(oldKey, draft);
@@ -204,7 +519,21 @@ watch(currentSessionKey, (newKey, oldKey) => {
 
 const isPageActive = ref(true);
 
+const handleWindowKeydown = (event: KeyboardEvent) => {
+    if (
+        event.key === 'Escape'
+        && isSelecting.value
+        && !isUserPopoverOpen()
+        && !showApplyModal.value
+        && !forwardModalVisible.value
+        && !viewingForwardMessage.value
+    ) {
+        exitSelection();
+    }
+};
+
 onMounted(() => {
+    window.addEventListener('keydown', handleWindowKeydown);
     if (currentSessionKey.value) {
         void nextTick(() => restoreSessionInput(currentSessionKey.value));
     }
@@ -221,9 +550,23 @@ onActivated(() => {
 
 onDeactivated(() => {
     isPageActive.value = false;
+    contextMenu.close();
+    closeUserPopover();
+    closeApplyModal();
+    exitSelection();
+    forwardModalVisible.value = false;
+    pendingForwardMessages.value = [];
+    pendingForwardTitle.value = '';
+    forwardMode.value = 'single';
+    viewingForwardMessage.value = null;
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleWindowKeydown);
+    contextMenu.close();
+    closeUserPopover();
+    closeApplyModal();
+    exitSelection();
     if (currentSessionKey.value) {
         const draft = chatInputRef.value?.exportDraft() ?? null;
         sessionStore.setDraft(currentSessionKey.value, draft);
@@ -238,7 +581,7 @@ const {
     handleDragLeave: handleWrapperDragLeave,
     handleDrop: handleWrapperDrop,
 } = useChatDropZone({
-    disabled: () => !!chatDisableReason.value,
+    disabled: () => !!chatDisableReason.value || isSelecting.value,
     onDropFiles: (files) => chatInputRef.value?.insertFiles(files),
 });
 
@@ -374,13 +717,33 @@ const { height: inputHeight, startResize } = useResizableHeight({
             &:hover {
                 background-color: rgba($color-primary, 0.2);
             }
+
+            &.is-disabled {
+                pointer-events: none;
+                cursor: default;
+            }
         }
 
         .input-area {
             -webkit-app-region: no-drag;
+            position: relative;
+            overflow: hidden;
             border-top: 1px solid $color-border;
             background-color: var(--surface-default, #ffffff);
             flex-shrink: 0;
+        }
+
+        .multi-select-overlay-enter-active {
+            transition: opacity 0.18s ease-out;
+        }
+
+        .multi-select-overlay-leave-active {
+            transition: opacity 0.16s ease-in;
+        }
+
+        .multi-select-overlay-enter-from,
+        .multi-select-overlay-leave-to {
+            opacity: 0;
         }
     }
 }

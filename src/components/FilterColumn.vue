@@ -15,16 +15,14 @@
                 <Add class="app-icon app-icon--sm add-icon" />
             </button>
         </div>
-        <ContextMenu v-model:visible="menuVisible" :x="menuX" :y="menuY" :options="menuOptions" align="right"
-            @select="handleMenuSelect" />
 
     </div>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onBeforeUnmount } from 'vue';
 import { Search, Add, UserAdd, Messages, CloseCircle } from 'reicon-vue';
-import type { MenuOption } from '@/src/components/ContextMenu.vue';
+import contextMenu, { type MenuOption } from '@/src/components/ContextMenu';
 
 withDefaults(defineProps<{
     modelValue?: string;
@@ -45,32 +43,27 @@ const clearSearch = () => {
     emit('update:modelValue', '');
 };
 
-const menuVisible = ref(false);
-
-const menuX = ref(0);
-const menuY = ref(0);
+const FILTER_MENU_ID = 'filter-column-add';
 
 const menuOptions: MenuOption[] = [
-    { label: '添加关系', key: 'search', icon: UserAdd },
-    { label: '发起群聊', key: 'createGroup', icon: Messages }
+    { label: '添加关系', key: 'search', icon: UserAdd, onClick: () => emit('menu-select', 'search') },
+    { label: '发起群聊', key: 'createGroup', icon: Messages, onClick: () => emit('menu-select', 'createGroup') }
 ];
 
 const toggleMenu = (event: MouseEvent) => {
-    if (menuVisible.value) {
-        menuVisible.value = false;
-        return;
-    }
-
-    // Calculate position
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    menuX.value = rect.right;
-    menuY.value = rect.bottom + 5;
-    menuVisible.value = true;
+    const btn = event.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    contextMenu.toggle(
+        FILTER_MENU_ID,
+        { x: rect.right, y: rect.bottom + 5, align: 'right' },
+        menuOptions,
+        { triggerEl: btn },
+    );
 };
 
-const handleMenuSelect = (option: MenuOption) => {
-    emit('menu-select', option.key);
-};
+onBeforeUnmount(() => {
+    contextMenu.close(FILTER_MENU_ID);
+});
 </script>
 
 <style lang="scss" scoped>

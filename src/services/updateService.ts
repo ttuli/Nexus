@@ -8,7 +8,13 @@
  */
 import { ipcService } from './ipcService'
 import { IpcChannels } from '@shared/types'
-import type { UpdateCheckResult, UpdatePromptAction, UpdatePromptInfo, UpdateState } from '@shared/types'
+import type {
+    UpdateCheckResult,
+    UpdatePromptAction,
+    UpdatePromptInfo,
+    UpdateState,
+    UpdateWhatsNewInfo,
+} from '@shared/types'
 
 class UpdateService {
     // ==================== 可选更新提示 ====================
@@ -29,6 +35,19 @@ class UpdateService {
 
     respondPrompt(action: UpdatePromptAction): void {
         ipcService.send(IpcChannels.UPDATE_PROMPT_RESPOND, action)
+    }
+
+    // ==================== 更新完成说明 ====================
+
+    /** 主窗口挂载时拉取刚完成更新的当前版本说明（无感更新或已确认过时返回 null） */
+    async getWhatsNew(): Promise<UpdateWhatsNewInfo | null> {
+        const res = await ipcService.invoke<UpdateWhatsNewInfo | null>(IpcChannels.UPDATE_GET_WHATS_NEW)
+        return res.success ? res.data ?? null : null
+    }
+
+    /** 通知主进程用户已阅更新说明并落盘当前版本号 */
+    ackWhatsNew(): void {
+        ipcService.send(IpcChannels.UPDATE_ACK_WHATS_NEW)
     }
 
     // ==================== 设置页 ====================

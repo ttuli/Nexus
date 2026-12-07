@@ -32,14 +32,37 @@
                         <!-- 系统 / 群通知 / 已撤回消息气泡 -->
                         <SystemMessageBubble v-if="isSystemOrRecalled(messages[virtualRow.index])" :message="(messages[virtualRow.index] as any)" />
                         <!-- 普通用户聊天气泡 -->
-                        <MessageBubble
+                        <div
                             v-else
-                            :message="messages[virtualRow.index]"
-                            :is-self="isSelf(messages[virtualRow.index].fromUserId)"
-                            @contextmenu="(e, msg) => emit('message-contextmenu', e, msg)"
-                            @resend="(msg) => emit('resend', msg)"
-                            @jump-quote="(quote) => emit('jump-quote', quote)"
-                        />
+                            class="message-select-row"
+                            :class="{
+                                'is-selecting': selecting,
+                                'is-selected': selecting && isMessageSelected(messages[virtualRow.index]),
+                                'is-selectable': selecting && canSelectMessage(messages[virtualRow.index]),
+                            }"
+                            @click="handleRowClick($event, messages[virtualRow.index])"
+                        >
+                            <div v-if="selecting" class="select-checkbox-col">
+                                <div
+                                    class="select-checkbox"
+                                    :class="{ checked: isMessageSelected(messages[virtualRow.index]) }"
+                                >
+                                    <Check v-if="isMessageSelected(messages[virtualRow.index])" class="check-icon" />
+                                </div>
+                            </div>
+                            <div class="bubble-slot" :class="{ 'is-selecting': selecting }">
+                                <MessageBubble
+                                    :message="messages[virtualRow.index]"
+                                    :is-self="isSelf(messages[virtualRow.index].fromUserId)"
+                                    :selecting="selecting"
+                                    @contextmenu="(e, msg) => emit('message-contextmenu', e, msg)"
+                                    @resend="(msg) => emit('resend', msg)"
+                                    @jump-quote="(quote) => emit('jump-quote', quote)"
+                                    @open-forward="(msg) => emit('open-forward', msg)"
+                                    @avatar-click="(payload) => emit('avatar-click', payload)"
+                                />
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -59,10 +82,15 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import {
+    observeElementRect as defaultObserveElementRect,
+    useVirtualizer,
+    type Rect,
+    type Virtualizer,
+} from '@tanstack/vue-virtual';
 import { storeToRefs } from 'pinia';
-import { ArrowDown } from 'reicon-vue';
-import type { IChatMessage, QuotePayload } from '@shared/types/chatMessage';
+import { ArrowDown, Check } from 'reicon-vue';
+import type { IChatMessage, ILocalForwardMessage, QuotePayload } from '@shared/types/chatMessage';
 import { seqPositive } from '@shared/utils/seq';
 import { useSessionStore } from '@/src/store/session';
 import { useMessageStore } from '@/src/store/message';
@@ -72,21 +100,42 @@ import { isSystemOrRecalled } from '@/src/composables/useMessageContextMenu';
 import { loadNewerMessages, returnToLatest } from '@/src/composables/messageJump';
 import { useToday } from '@/src/composables/useToday';
 import { formatMessageTime, startsTimeGroup } from '@/src/utils/messageTime';
+import { canSelectMessage, getMessageSelectionKey } from '@/src/utils/messageForward';
 import MessageBubble from '@/src/views/home/chat/components/Bubble/MessageBubble.vue';
 import SystemMessageBubble from '@/src/views/home/chat/components/Bubble/SystemMessageBubble.vue';
 
 const props = withDefaults(defineProps<{
     /** 所属页面当前在 keep-alive 中是否处于激活态；隐藏时延迟执行跳转定位 */
     active?: boolean;
+    /** 是否处于多选模式 */
+    selecting?: boolean;
+    /** 多选模式下当前已选中的消息 key 集合 */
+    selectedKeys?: Set<string>;
 }>(), {
     active: true,
+    selecting: false,
+    selectedKeys: undefined,
 });
 
 const emit = defineEmits<{
     (e: 'message-contextmenu', event: MouseEvent, message: IChatMessage): void;
     (e: 'resend', message: IChatMessage): void;
     (e: 'jump-quote', quote: QuotePayload): void;
+    (e: 'open-forward', message: ILocalForwardMessage): void;
+    (e: 'toggle-select', message: IChatMessage, shiftKey: boolean): void;
+    (e: 'avatar-click', payload: { uid: number; rect: DOMRect }): void;
 }>();
+
+const isMessageSelected = (msg: IChatMessage): boolean => {
+    const key = getMessageSelectionKey(msg);
+    return Boolean(key && props.selectedKeys?.has(key));
+};
+
+const handleRowClick = (event: MouseEvent, msg: IChatMessage) => {
+    if (!props.selecting || !canSelectMessage(msg)) return;
+    event.stopPropagation();
+    emit('toggle-select', msg, event.shiftKey);
+};
 
 const sessionStore = useSessionStore();
 const messageStore = useMessageStore();
@@ -115,6 +164,7 @@ const timeGroupStarts = computed(() => {
 // Messages Layout and Virtualizer
 const messageListRef = ref<HTMLElement | null>(null);
 const messageKey = (msg: IChatMessage) => msg.clientId || msg.msgId;
+let syncVirtualizerRect: (() => void) | null = null;
 
 // Virtualizer setup for dynamic height chat bubbles
 const virtualizer = useVirtualizer(computed(() => ({
@@ -127,7 +177,33 @@ const virtualizer = useVirtualizer(computed(() => ({
     getItemKey: (index: number) => {
         const msg = messages.value[index];
         return msg ? messageKey(msg) : index;
-    }
+    },
+    observeElementRect: (instance: Virtualizer<HTMLElement, Element>, cb: (rect: Rect) => void) => {
+        const element = instance.scrollElement;
+        if (!element) {
+            syncVirtualizerRect = null;
+            return;
+        }
+        syncVirtualizerRect = () => {
+            if (element.isConnected && element.offsetHeight > 0) {
+                cb({
+                    width: Math.round(element.offsetWidth),
+                    height: Math.round(element.offsetHeight),
+                });
+            }
+        };
+        const unsub = defaultObserveElementRect(instance, (rect) => {
+            // keep-alive 离屏时 ResizeObserver 会回报 {0, 0}，屏蔽之避免清空 virtualizer.scrollRect
+            if (!element.isConnected || (rect.width === 0 && rect.height === 0)) {
+                return;
+            }
+            cb(rect);
+        });
+        return () => {
+            syncVirtualizerRect = null;
+            unsub?.();
+        };
+    },
 })));
 
 // ─── 列表前面插入消息时保持视口不动（往更早翻页、后台补齐） ────────────────────
@@ -136,6 +212,17 @@ const virtualizer = useVirtualizer(computed(() => ({
 let anchorGeneration = 0;
 /** 正在替浏览器提前补发一次 scroll 事件给虚拟列表（见 restoreAfterPrepend）：这一次不是用户在滚，不走翻页等逻辑 */
 let syncingVirtualizer = false;
+/** keep-alive 切走前保存的滚动位置快照，用于切回后恢复 */
+let savedScrollTop = 0;
+let savedAtBottom = true;
+
+const syncVirtualizerOffset = (el: HTMLElement) => {
+    syncingVirtualizer = true;
+    lastScrollTop = el.scrollTop;
+    savedScrollTop = el.scrollTop;
+    el.dispatchEvent(new Event('scroll'));
+    syncingVirtualizer = false;
+};
 
 /**
  * 列表变长时，在 DOM 更新前（读到的还是旧的行）记下锚点：视口里第一条仍在新列表里的消息，以及它那一行的底边离视口顶部的距离。
@@ -197,14 +284,13 @@ const restoreAfterPrepend = (anchor: { key: string; bottom: number }) => {
             if (item) {
                 el.scrollTop = item.end - anchor.bottom;
                 lastScrollTop = el.scrollTop;
+                savedScrollTop = el.scrollTop;
             }
         };
 
         placeAnchor();
         // 浏览器要到下一帧才派发 scroll 事件，在那之前虚拟列表不知道位置变了：替它补发一次
-        syncingVirtualizer = true;
-        el.dispatchEvent(new Event('scroll'));
-        syncingVirtualizer = false;
+        syncVirtualizerOffset(el);
         await nextTick();
         if (gen !== anchorGeneration || messageListRef.value !== el) return;
 
@@ -297,12 +383,17 @@ const scrollToBottom = () => {
     anchorGeneration++;
     unreadBelowCount.value = 0;
     showBackToBottom.value = false;
+    savedAtBottom = true;
+    if (!props.active) return;
     const gen = scrollGeneration;
     nextTick(() => {
-        if (!virtualizer.value || messages.value.length === 0 || gen !== scrollGeneration) return;
+        if (!props.active || !virtualizer.value || messages.value.length === 0 || gen !== scrollGeneration) return;
         const scrollOnce = () => {
-            if (virtualizer.value && messages.value.length > 0) {
-                virtualizer.value.scrollToIndex(messages.value.length - 1, { align: 'end' });
+            if (!props.active || !virtualizer.value || messages.value.length === 0) return;
+            virtualizer.value.scrollToIndex(messages.value.length - 1, { align: 'end' });
+            const el = messageListRef.value;
+            if (el?.isConnected) {
+                syncVirtualizerOffset(el);
             }
         };
         scrollOnce();
@@ -311,8 +402,8 @@ const scrollToBottom = () => {
         // 几帧重试直到收敛到真正的底部（已测量过的会话第一帧即命中，重试无感）
         let attempts = 0;
         const settle = () => {
-            // 期间发生了跳转定位：不再往底部拉
-            if (attempts++ >= 3 || gen !== scrollGeneration) return;
+            // 期间发生了跳转定位或页面失活：不再往底部拉
+            if (!props.active || attempts++ >= 3 || gen !== scrollGeneration) return;
             scrollOnce();
             requestAnimationFrame(settle);
         };
@@ -337,6 +428,8 @@ watch(currentSessionKey, () => {
     flashMsgId.value = '';
     anchorGeneration++;
     lastScrollTop = 0;
+    savedScrollTop = 0;
+    savedAtBottom = true;
     cancelPendingScrollCheck();
 });
 
@@ -452,17 +545,74 @@ watch(jumpRequest, (request) => {
     if (request) handleJumpRequest(request);
 }, { immediate: true });
 
+function restoreScrollOnActivate() {
+    const gen = ++scrollGeneration;
+    nextTick(() => {
+        if (!props.active || gen !== scrollGeneration) return;
+        const el = messageListRef.value;
+        if (!el || !el.isConnected) return;
+
+        syncVirtualizerRect?.();
+
+        if (messages.value.length === 0) return;
+
+        if (savedAtBottom && !holdPosition.value && !hasNewer.value) {
+            scrollToBottom();
+            syncVirtualizerOffset(el);
+            return;
+        }
+
+        const restorePosition = () => {
+            if (!props.active || gen !== scrollGeneration || !el.isConnected) return;
+            syncVirtualizerRect?.();
+            const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+            el.scrollTop = Math.min(Math.max(0, savedScrollTop), maxScrollTop);
+            syncVirtualizerOffset(el);
+            for (const row of el.querySelectorAll<HTMLElement>('.virtual-item')) {
+                virtualizer.value.measureElement(row);
+            }
+            const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            const atBottom = distanceToBottom < AT_BOTTOM_PX;
+            isAtBottom.value = atBottom;
+            savedAtBottom = atBottom;
+            showBackToBottom.value = distanceToBottom > SHOW_BACK_TO_BOTTOM_PX;
+            if (atBottom) {
+                unreadBelowCount.value = 0;
+            }
+        };
+
+        restorePosition();
+        requestAnimationFrame(restorePosition);
+    });
+}
+
 watch(() => props.active, (active) => {
     if (active) {
-        if (jumpRequest.value) handleJumpRequest(jumpRequest.value);
+        if (jumpRequest.value) {
+            nextTick(() => {
+                syncVirtualizerRect?.();
+                if (jumpRequest.value) {
+                    handleJumpRequest(jumpRequest.value);
+                }
+            });
+            return;
+        }
+        restoreScrollOnActivate();
     } else {
         cancelPendingScrollCheck();
+        scrollGeneration++;
+        anchorGeneration++;
+        const fallbackOffset = virtualizer.value.scrollOffset ?? 0;
+        if (!savedAtBottom && savedScrollTop === 0 && fallbackOffset > 0) {
+            savedScrollTop = fallbackOffset;
+        }
     }
 });
 
 onBeforeUnmount(() => {
     scrollGeneration++;
     anchorGeneration++;
+    syncVirtualizerRect = null;
     clearAnimTimers();
     clearTimeout(flashTimer);
     cancelPendingScrollCheck();
@@ -498,7 +648,7 @@ const goLatest = async () => {
 const evaluateScroll = () => {
     scrollRafId = null;
     const el = messageListRef.value;
-    if (!el || syncingVirtualizer) return;
+    if (!el || !el.isConnected || !props.active || syncingVirtualizer) return;
 
     const scrollTop = el.scrollTop;
     const scrollingUp = scrollTop <= lastScrollTop;
@@ -506,6 +656,8 @@ const evaluateScroll = () => {
 
     const distanceToBottom = el.scrollHeight - scrollTop - el.clientHeight;
     isAtBottom.value = distanceToBottom < AT_BOTTOM_PX;
+    savedScrollTop = scrollTop;
+    savedAtBottom = isAtBottom.value;
     showBackToBottom.value = distanceToBottom > SHOW_BACK_TO_BOTTOM_PX;
     if (isAtBottom.value) {
         unreadBelowCount.value = 0;
@@ -524,7 +676,12 @@ const evaluateScroll = () => {
 };
 
 const handleScroll = () => {
-    if (syncingVirtualizer || scrollRafId !== null) return;
+    if (syncingVirtualizer || !props.active) return;
+    const el = messageListRef.value;
+    if (el?.isConnected) {
+        savedScrollTop = el.scrollTop;
+    }
+    if (scrollRafId !== null) return;
     scrollRafId = requestAnimationFrame(evaluateScroll);
 };
 </script>
@@ -625,6 +782,77 @@ const handleScroll = () => {
             &.is-flash .bubble-anim {
                 border-radius: 8px;
                 animation: msg-flash 1.6s ease-in-out;
+            }
+
+            .message-select-row {
+                display: flex;
+                align-items: flex-start;
+                width: 100%;
+                border-radius: 8px;
+                transition: background-color 0.15s ease;
+
+                &.is-selectable {
+                    cursor: pointer;
+
+                    &:hover {
+                        background-color: color-mix(in srgb, var(--color-primary) 5%, transparent);
+                    }
+                }
+
+                &.is-selected {
+                    background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
+
+                    &:hover {
+                        background-color: color-mix(in srgb, var(--color-primary) 13%, transparent);
+                    }
+                }
+
+                .select-checkbox-col {
+                    flex-shrink: 0;
+                    padding: 10px 4px 0 6px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+
+                .select-checkbox {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 50%;
+                    border: 1.5px solid var(--border-color, #c9cdd4);
+                    background-color: var(--surface-default, #ffffff);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    transition: all 0.15s ease;
+                    box-sizing: border-box;
+
+                    &.checked {
+                        background-color: $color-primary;
+                        border-color: $color-primary;
+                    }
+
+                    .check-icon {
+                        width: 11px;
+                        height: 11px;
+                        color: #ffffff;
+
+                        :deep(svg) {
+                            width: 100%;
+                            height: 100%;
+                        }
+                    }
+                }
+
+                .bubble-slot {
+                    flex: 1;
+                    min-width: 0;
+
+                    &.is-selecting {
+                        pointer-events: none;
+                        user-select: none;
+                    }
+                }
             }
         }
 

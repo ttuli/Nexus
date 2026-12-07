@@ -1,7 +1,12 @@
 <template>
     <div class="message-bubble" :class="{ 'is-self': isSelf, 'is-recalling': recalling }">
         <div class="avatar-wrapper">
-            <Avatar :uid="message.fromUserId" type="user" />
+            <Avatar
+                :uid="message.fromUserId"
+                type="user"
+                :click-mode="selecting ? 'none' : 'custom'"
+                @click="handleAvatarClick"
+            />
         </div>
 
         <div class="content-wrapper">
@@ -11,7 +16,7 @@
 
             <!-- New wrapper for bubble and status -->
             <div class="bubble-row" :class="{ 'is-self': isSelf }">
-                <div class="bubble" :class="{ 'is-image': isImageMessage, 'is-video': isVideoMessage, 'is-file': isFileMessage, 'is-call': isCallMessage, 'is-recalling': recalling }"
+                <div class="bubble" :class="{ 'is-image': isImageMessage, 'is-video': isVideoMessage, 'is-file': isFileMessage, 'is-call': isCallMessage, 'is-forward': isForwardMessage, 'is-recalling': recalling }"
                     @contextmenu.prevent="handleContextMenu">
                     <!-- Image Messages -->
                     <ImageMessageBubble v-if="isImageMessage" :message="(message as ILocalImageMessage)" />
@@ -26,6 +31,14 @@
                     <!-- 通话记录 -->
                     <CallMessageBubble v-else-if="isCallMessage" :message="(message as ILocalCallMessage)"
                         :isSelf="isSelf" />
+
+                    <!-- 合并转发聊天记录 -->
+                    <ForwardMessageBubble
+                        v-else-if="isForwardMessage"
+                        :message="(message as ILocalForwardMessage)"
+                        :is-self="isSelf"
+                        @open="emit('openForward', message as ILocalForwardMessage)"
+                    />
 
                     <!-- Text & Fallback Messages -->
                     <div class="text" v-else>{{ messageContent }}</div>
@@ -81,12 +94,14 @@ import { isRecalling } from '@/src/composables/useChatPage';
 import ImageMessageBubble from './ImageMessageBubble.vue';
 import FileMessageBubble from './FileMessageBubble.vue';
 import CallMessageBubble from './CallMessageBubble.vue';
+import ForwardMessageBubble from './ForwardMessageBubble.vue';
 import VideoMessageBubble from './VideoMessageBubble.vue';
 import { parseQuoteFromMessage } from '@/src/utils/messageQuote';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
+import type { AvatarClickPayload } from '@/src/components/Avatar.vue';
 
 // Replace MessageItem definition with IChatMessage import
-import { IChatMessage, ILocalTextMessage, ILocalFileMessage, ILocalImageMessage, ILocalVideoMessage, ILocalCallMessage, type QuotePayload } from '@shared/types/chatMessage';
+import { IChatMessage, ILocalTextMessage, ILocalFileMessage, ILocalImageMessage, ILocalVideoMessage, ILocalCallMessage, ILocalForwardMessage, type QuotePayload } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
 import { MESSAGE_UI_CONFIG } from '@shared/config/message';
 
@@ -97,9 +112,12 @@ const MessageStatus = ImTypes.MessageStatus;
 interface Props {
     message: IChatMessage;
     isSelf: boolean;
+    selecting?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    selecting: false,
+});
 const userStore = useUserStore();
 const messageStore = useMessageStore();
 
@@ -180,6 +198,10 @@ const isFileMessage = computed(() => {
 
 const isCallMessage = computed(() => props.message.type === MessageType.CHAT_CALL);
 
+const isForwardMessage = computed(() => {
+    return props.message.type === MessageType.CHAT_FORWARD || props.message.type === MessageType.GROUP_FORWARD;
+});
+
 // Helper to get message content based on type (for text & fallback messages)
 const messageContent = computed(() => {
     switch (props.message.type) {
@@ -226,7 +248,14 @@ const emit = defineEmits<{
     (e: 'contextmenu', event: MouseEvent, message: IChatMessage): void;
     (e: 'resend', message: IChatMessage): void;
     (e: 'jumpQuote', quote: QuotePayload): void;
+    (e: 'openForward', message: ILocalForwardMessage): void;
+    (e: 'avatarClick', payload: { uid: number; rect: DOMRect }): void;
 }>();
+
+const handleAvatarClick = (payload: AvatarClickPayload) => {
+    if (props.selecting) return;
+    emit('avatarClick', { uid: payload.uid, rect: payload.rect });
+};
 
 const handleContextMenu = (event: MouseEvent) => {
     emit('contextmenu', event, props.message);
@@ -397,8 +426,9 @@ const handleQuoteClick = () => {
             &.is-image,
             &.is-video,
             &.is-file,
-            &.is-call {
-                padding: 0; // 图片、视频、文件或通话气泡不需要外层 padding
+            &.is-call,
+            &.is-forward {
+                padding: 0; // 图片、视频、文件、通话或聊天记录气泡不需要外层 padding
                 background-color: transparent !important; // 不需要外层背景色
                 box-shadow: none !important; // 阴影移交到内层
             }
@@ -406,7 +436,7 @@ const handleQuoteClick = () => {
             &:hover {
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 
-                &:not(.is-image):not(.is-video):not(.is-file):not(.is-call) {
+                &:not(.is-image):not(.is-video):not(.is-file):not(.is-call):not(.is-forward) {
                     filter: brightness(0.93);
                 }
             }

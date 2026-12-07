@@ -31,6 +31,8 @@ export interface UserInfo {
   create_time: number;
   /** @gotags: json:"update_time" */
   update_time: number;
+  /** @gotags: json:"background" */
+  background: string;
 }
 
 /** Friend */
@@ -106,6 +108,8 @@ export interface UpdateInfoReq {
   join_type: number;
   /** @gotags: json:"personal_signature,optional" */
   personal_signature: string;
+  /** @gotags: json:"background,optional" */
+  background: string;
 }
 
 /** GetFriendsReq */
@@ -216,6 +220,7 @@ function createBaseUserInfo(): UserInfo {
     status: 0,
     create_time: 0,
     update_time: 0,
+    background: "",
   };
 }
 
@@ -250,6 +255,9 @@ export const UserInfo: MessageFns<UserInfo> = {
     }
     if (message.update_time !== 0) {
       writer.uint32(80).int64(message.update_time);
+    }
+    if (message.background !== "") {
+      writer.uint32(90).string(message.background);
     }
     return writer;
   },
@@ -341,6 +349,14 @@ export const UserInfo: MessageFns<UserInfo> = {
           message.update_time = longToNumber(reader.int64());
           continue;
         }
+        case 11: {
+          if (tag !== 90) {
+            break;
+          }
+
+          message.background = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -386,6 +402,7 @@ export const UserInfo: MessageFns<UserInfo> = {
         : isSet(object.update_time)
         ? globalThis.Number(object.update_time)
         : 0,
+      background: isSet(object.background) ? globalThis.String(object.background) : "",
     };
   },
 
@@ -421,6 +438,9 @@ export const UserInfo: MessageFns<UserInfo> = {
     if (message.update_time !== 0) {
       obj.updateTime = Math.round(message.update_time);
     }
+    if (message.background !== "") {
+      obj.background = message.background;
+    }
     return obj;
   },
 
@@ -439,6 +459,7 @@ export const UserInfo: MessageFns<UserInfo> = {
     message.status = object.status ?? 0;
     message.create_time = object.create_time ?? 0;
     message.update_time = object.update_time ?? 0;
+    message.background = object.background ?? "";
     return message;
   },
 };
@@ -1044,7 +1065,7 @@ export const GetUserInfoResp: MessageFns<GetUserInfoResp> = {
 };
 
 function createBaseUpdateInfoReq(): UpdateInfoReq {
-  return { user_name: "", gender: 0, avatar: "", join_type: 0, personal_signature: "" };
+  return { user_name: "", gender: 0, avatar: "", join_type: 0, personal_signature: "", background: "" };
 }
 
 export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
@@ -1063,6 +1084,9 @@ export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
     }
     if (message.personal_signature !== "") {
       writer.uint32(42).string(message.personal_signature);
+    }
+    if (message.background !== "") {
+      writer.uint32(50).string(message.background);
     }
     return writer;
   },
@@ -1114,6 +1138,14 @@ export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
           message.personal_signature = reader.string();
           continue;
         }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.background = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1142,6 +1174,7 @@ export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
         : isSet(object.personal_signature)
         ? globalThis.String(object.personal_signature)
         : "",
+      background: isSet(object.background) ? globalThis.String(object.background) : "",
     };
   },
 
@@ -1162,6 +1195,9 @@ export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
     if (message.personal_signature !== "") {
       obj.personalSignature = message.personal_signature;
     }
+    if (message.background !== "") {
+      obj.background = message.background;
+    }
     return obj;
   },
 
@@ -1175,6 +1211,7 @@ export const UpdateInfoReq: MessageFns<UpdateInfoReq> = {
     message.avatar = object.avatar ?? "";
     message.join_type = object.join_type ?? 0;
     message.personal_signature = object.personal_signature ?? "";
+    message.background = object.background ?? "";
     return message;
   },
 };

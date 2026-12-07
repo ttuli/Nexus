@@ -213,10 +213,12 @@ onUnmounted(() => {
     .close-btn {
         &:hover {
             background-color: red;
+            color: #ffffff;
         }
 
         &:hover:active {
             background-color: #cc0000; // red 变暗 10%
+            color: #ffffff;
         }
     }
 

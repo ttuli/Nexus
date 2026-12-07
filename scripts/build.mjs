@@ -68,6 +68,7 @@ if (!UPDATE_MODES.includes(updateMode)) {
   }
   process.exit(1)
 }
+process.env.UPDATE_MODE = updateMode
 builderArgs.push(`-c.releaseInfo.vendor.updateMode=${updateMode}`)
 console.log(`[build] 更新方式: ${updateMode}`)
 

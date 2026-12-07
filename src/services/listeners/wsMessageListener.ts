@@ -188,15 +188,21 @@ export function initWsMessageListener(): void {
         );
 
         // 只需把状态变更持久化，不走 receiveMessage（避免重复未读/摘要更新）
+        const pendingKey = data.ack.client_id ? messageStore.getPendingSessionKey(data.ack.client_id) : undefined;
         if (msg) {
             try {
                 await messageService.saveMessage(toRaw(msg) as IChatMessage);
             } catch (e: any) {
                 console.error('[WsMessageListener] Failed to update message from MessageAck', e);
             }
+        } else if (newStatus !== undefined && data.ack.client_id) {
+            const fallbackKey = data.ack.session_key || pendingKey || data.ack.session_id || '';
+            if (fallbackKey) {
+                await messageService.updateMessageStatus(fallbackKey, data.ack.client_id, newStatus);
+            }
         }
 
-        const sessionKey = msg?.sessionKey || data.ack.session_key || '';
+        const sessionKey = msg?.sessionKey || data.ack.session_key || pendingKey || '';
         const anchorTime = msg?.sendTime || data.timestamp || Date.now();
         if (ackStatus === ImTypes.AckStatus.ACK_STATUS_BLOCKED_BY_PEER && sessionKey) {
             await appendLocalSystemTip(sessionKey, '消息已发出，但被对方拒收', anchorTime);
@@ -209,24 +215,32 @@ export function initWsMessageListener(): void {
     // 注：成功 ACK 不再携带 session_key，消息定位依赖 client_id
     ipcService.on(IpcChannels.WS_MESSAGE_PERSIST_ACK, async (_event, data: { ack: ImTypes.PersistAck; timestamp: number }) => {
         const messageStore = useMessageStore();
+        const sessionStore = useSessionStore();
+        const pendingKey = data.ack.client_id ? messageStore.takePendingSessionKey(data.ack.client_id) : undefined;
         let msg: IChatMessage | undefined;
         if (data.ack.ack_status === ImTypes.AckStatus.ACK_STATUS_FAILED) {
             msg = messageStore.updateMessageStatus(data.ack.session_id, '', data.ack.client_id, ImTypes.MessageStatus.MESSAGE_STATUS_FAILED, data.timestamp);
         } else if (data.ack.ack_status === ImTypes.AckStatus.ACK_STATUS_SUCCESS) {
             msg = messageStore.updateMessageStatus(data.ack.session_id, data.ack.msg_id, data.ack.client_id, ImTypes.MessageStatus.MESSAGE_STATUS_DELIVERED, data.timestamp, data.ack.seq);
+        }
 
+        const targetSessionKey =
+            msg?.sessionKey
+            || data.ack.session_key
+            || pendingKey
+            || sessionStore.sessionList.find(s => data.ack.session_id && s.session_id === data.ack.session_id)?.session_key
+            || '';
+
+        if (data.ack.ack_status === ImTypes.AckStatus.ACK_STATUS_SUCCESS && targetSessionKey) {
             // 自己发出的消息持久化成功后，同步前进会话 max_seq 并回填 session_id，
             // 避免本地游标滞后于服务端 actual_seq 导致下次上线误判离线缺口
-            if (msg?.sessionKey) {
-                const sessionStore = useSessionStore();
-                const updatedSession = sessionStore.upsertSession({
-                    session_key: msg.sessionKey,
-                    session_id: data.ack.session_id,
-                    max_seq: data.ack.seq,
-                });
-                if (updatedSession) {
-                    void sessionService.saveMany([toRaw(updatedSession)]);
-                }
+            const updatedSession = sessionStore.upsertSession({
+                session_key: targetSessionKey,
+                session_id: data.ack.session_id,
+                max_seq: data.ack.seq,
+            });
+            if (updatedSession) {
+                void sessionService.saveMany([toRaw(updatedSession)]);
             }
         }
 
@@ -236,6 +250,23 @@ export function initWsMessageListener(): void {
                 await messageService.saveMessage(toRaw(msg) as IChatMessage);
             } catch (e: any) {
                 console.error('[WsMessageListener] Failed to update message from PersistAck', e);
+            }
+        } else if (data.ack.client_id) {
+            const targetKey = targetSessionKey || data.ack.session_id || 'unknown';
+            if (data.ack.ack_status === ImTypes.AckStatus.ACK_STATUS_FAILED) {
+                await messageService.updateMessageStatus(
+                    targetKey,
+                    data.ack.client_id,
+                    ImTypes.MessageStatus.MESSAGE_STATUS_FAILED,
+                );
+            } else if (data.ack.ack_status === ImTypes.AckStatus.ACK_STATUS_SUCCESS) {
+                await messageService.updateMessageStatus(
+                    targetKey,
+                    data.ack.client_id,
+                    ImTypes.MessageStatus.MESSAGE_STATUS_DELIVERED,
+                    data.ack.msg_id,
+                    data.ack.seq,
+                );
             }
         }
     });

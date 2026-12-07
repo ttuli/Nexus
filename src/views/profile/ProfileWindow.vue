@@ -1,181 +1,254 @@
 <template>
     <div class="profile-window">
-        <TitleBar :needMax="false" title="个人资料" />
-        <div class="scroll-container scroll-bar-thin">
-            <div class="profile-content">
-                <!-- 顶部 Hero 个人名片 -->
-                <div class="hero-card">
-                    <div class="hero-banner"></div>
-                    <div class="hero-body">
-                        <div class="avatar-ring">
-                            <AvatarUpload :uid="userStore.getUserID()" :close-on-backdrop="false"
-                                @success="handleAvatarSuccess" />
-                        </div>
-                        <div class="name-row">
-                            <span class="user-name">{{ userInfo?.user_name || '加载中...' }}</span>
-                            <Male v-if="userInfo?.gender === ImTypes.Gender.GENDER_MALE"
-                                class="gender-icon male app-icon app-icon--sm" />
-                            <Female v-else-if="userInfo?.gender === ImTypes.Gender.GENDER_FEMALE"
-                                class="gender-icon female app-icon app-icon--sm" />
-                        </div>
-                        <CusTooltip v-if="userInfo?.user_id" content="点击复制 ID" placement="top">
-                            <div class="uid-pill" @click="copyId(String(userInfo.user_id))">
-                                <span>ID: {{ userInfo.user_id }}</span>
-                                <Copy class="copy-icon app-icon app-icon--xs" />
-                            </div>
-                        </CusTooltip>
-                        <p class="user-signature" :class="{ muted: !userInfo?.personal_signature }">
-                            {{ userInfo?.personal_signature || '这个人很懒，还没有填写个性签名' }}
-                        </p>
+        <!-- 顶部固定区域：封面图紧贴窗口顶部 + 右上角窗口控制按钮 + 头像区（不参与滚动） -->
+        <div class="profile-hero">
+            <div class="cover-banner">
+                <img :src="coverSrc" alt="个人资料封面" class="cover-image" @error="handleCoverError" />
+                <!-- 仅顶部 34px 保留窗口拖拽，避免覆盖整个封面导致 Electron 下吞掉 :hover -->
+                <div class="window-drag-strip"></div>
+                <CusTooltip content="更换背景图" placement="top">
+                    <button
+                        type="button"
+                        class="cover-camera-btn"
+                        aria-label="更换背景图"
+                        @click="handleCoverClick"
+                    >
+                        <svg viewBox="0 0 24 24" class="camera-icon">
+                            <path
+                                d="M12 15.5c1.93 0 3.5-1.57 3.5-3.5s-1.57-3.5-3.5-3.5-3.5 1.57-3.5 3.5 1.57 3.5 3.5 3.5zM17.5 9c.28 0 .5-.22.5-.5s-.22-.5-.5-.5-.5.22-.5.5.22.5.5.5zM20 4h-3.17l-1.24-1.35c-.37-.41-.91-.65-1.47-.65H9.88c-.56 0-1.1.24-1.47.65L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"
+                            />
+                        </svg>
+                    </button>
+                </CusTooltip>
+                <div class="window-controls">
+                    <button type="button" class="control-btn min-btn" aria-label="最小化" @click="handleMinimize">
+                        <Minus class="app-icon app-icon--xs" />
+                    </button>
+                    <button type="button" class="control-btn close-btn" aria-label="关闭" @click="handleClose">
+                        <X class="app-icon app-icon--xs" />
+                    </button>
+                </div>
+            </div>
+
+            <!-- 左下重叠圆形头像 + 昵称预览 -->
+            <div class="avatar-bar">
+                <div class="avatar-ring">
+                    <AvatarUpload
+                        :uid="userStore.getUserID()"
+                        :close-on-backdrop="false"
+                        style="width: 100%; height: 100%;"
+                        @success="handleAvatarSuccess"
+                    />
+                </div>
+                <div class="identity-meta">
+                    <div class="identity-name-row">
+                        <span class="identity-name">{{ form.user_name || userInfo?.user_name || '加载中...' }}</span>
+                        <Male
+                            v-if="form.gender === ImTypes.Gender.GENDER_MALE"
+                            class="gender-icon male app-icon app-icon--sm"
+                        />
+                        <Female
+                            v-else-if="form.gender === ImTypes.Gender.GENDER_FEMALE"
+                            class="gender-icon female app-icon app-icon--sm"
+                        />
                     </div>
                 </div>
-
-                <!-- 信息卡片组 -->
-                <div class="info-cards">
-                    <div class="info-card">
-                        <div class="card-title">基本信息</div>
-                        <div class="info-row">
-                            <span class="label">用户 ID</span>
-                            <CusTooltip :content="userInfo?.user_id ? '点击复制' : ''" placement="top">
-                                <span class="value copyable" @click="copyId(String(userInfo?.user_id || ''))">
-                                    <span class="mono">{{ userInfo?.user_id ?? '-' }}</span>
-                                    <Copy v-if="userInfo?.user_id" class="copy-icon app-icon app-icon--xs" />
-                                </span>
-                            </CusTooltip>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">用户名</span>
-                            <span class="value">{{ userInfo?.user_name || '-' }}</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">性别</span>
-                            <span class="value">{{ genderText }}</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">手机号</span>
-                            <span class="value mono">{{ maskPhone(userInfo?.phone) }}</span>
-                        </div>
-                    </div>
-
-                    <div class="info-card">
-                        <div class="card-title">账号与隐私</div>
-                        <div class="info-row">
-                            <span class="label">加好友方式</span>
-                            <span class="value">{{ joinTypeText }}</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">个性签名</span>
-                            <span class="value signature" :class="{ muted: !userInfo?.personal_signature }">
-                                {{ userInfo?.personal_signature || '未设置' }}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 底部操作按钮 -->
-                <div class="action-buttons">
-                    <CusButton type="primary" @click="openEditDialog" :show-icon="false">
-                        编辑资料
-                    </CusButton>
-                </div>
-
-                <!-- 编辑资料模态框：禁止点击遮罩关闭，避免填表误触丢失 -->
-                <CusModal :visible="showEditDialog" title="编辑资料" width="380px" :close-on-backdrop="false"
-                    @close="closeEditDialog">
-                    <div class="edit-form">
-                        <div class="form-item">
-                            <label for="profile-username">用户名</label>
-                            <input id="profile-username" v-model="editForm.user_name" type="text" maxlength="24"
-                                placeholder="请输入用户名" />
-                        </div>
-
-                        <div class="form-item">
-                            <label>性别</label>
-                            <div class="gender-segment">
-                                <button type="button" class="gender-btn"
-                                    :class="{ active: editForm.gender === ImTypes.Gender.GENDER_MALE }"
-                                    @click="editForm.gender = ImTypes.Gender.GENDER_MALE">
-                                    <Male class="gender-icon male app-icon app-icon--xs" />
-                                    <span>男</span>
-                                </button>
-                                <button type="button" class="gender-btn"
-                                    :class="{ active: editForm.gender === ImTypes.Gender.GENDER_FEMALE }"
-                                    @click="editForm.gender = ImTypes.Gender.GENDER_FEMALE">
-                                    <Female class="gender-icon female app-icon app-icon--xs" />
-                                    <span>女</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="form-item switch-card">
-                            <div class="switch-text">
-                                <span class="switch-title">加好友需要验证</span>
-                                <span class="switch-desc">开启后对方添加你时需经你同意</span>
-                            </div>
-                            <CusSwitch v-model="editForm.join_type"
-                                :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
-                                :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT" :cooldown="0" />
-                        </div>
-
-                        <div class="form-item">
-                            <label for="profile-signature">个性签名</label>
-                            <div class="textarea-wrap">
-                                <textarea id="profile-signature" v-model="editForm.personal_signature"
-                                    placeholder="介绍一下自己吧~" maxlength="100" rows="3"></textarea>
-                                <span class="char-count">{{ editForm.personal_signature.length }}/100</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <template #footer>
-                        <CusButton class="modal-btn" type="normal" @click="closeEditDialog" :disabled="updating"
-                            :show-icon="false">
-                            取消
-                        </CusButton>
-                        <CusButton class="modal-btn" type="primary" @click="handleUpdateProfile" :loading="updating"
-                            :show-icon="false">
-                            保存修改
-                        </CusButton>
-                    </template>
-                </CusModal>
             </div>
         </div>
+
+        <!-- 仅下方信息表单区滚动，左右各留 5px 空白 -->
+        <div class="scroll-container scroll-bar-thin">
+            <!-- 页面内直接编辑表单 -->
+            <div class="profile-form">
+                <div class="form-row two-cols">
+                    <div class="form-item">
+                        <label>用户 ID</label>
+                        <CusInput :model-value="String(userInfo?.user_id ?? '-')" size="sm" readonly>
+                            <template v-if="userInfo?.user_id" #right-area>
+                                <CusTooltip content="点击复制 ID" placement="top">
+                                    <button
+                                        type="button"
+                                        class="input-action-btn"
+                                        aria-label="复制用户 ID"
+                                        @click="copyId(String(userInfo.user_id))"
+                                    >
+                                        <Copy class="app-icon app-icon--xs" />
+                                    </button>
+                                </CusTooltip>
+                            </template>
+                        </CusInput>
+                    </div>
+
+                    <div class="form-item">
+                        <label>手机号</label>
+                        <CusInput :model-value="maskPhone(userInfo?.phone)" size="sm" readonly />
+                    </div>
+                </div>
+
+                <div class="form-item">
+                    <label for="profile-username">用户名</label>
+                    <CusInput
+                        id="profile-username"
+                        v-model="form.user_name"
+                        size="sm"
+                        :maxlength="24"
+                        placeholder="请输入用户名"
+                    >
+                        <template v-if="form.user_name.trim()" #right-area>
+                            <Check class="valid-check-icon app-icon app-icon--xs" />
+                        </template>
+                    </CusInput>
+                </div>
+
+                <div class="form-item">
+                    <label>性别</label>
+                    <div class="gender-segment">
+                        <button
+                            type="button"
+                            class="gender-btn"
+                            :class="{ active: form.gender === ImTypes.Gender.GENDER_MALE }"
+                            @click="form.gender = ImTypes.Gender.GENDER_MALE"
+                        >
+                            <Male class="gender-icon male app-icon app-icon--xs" />
+                            <span>男</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="gender-btn"
+                            :class="{ active: form.gender === ImTypes.Gender.GENDER_FEMALE }"
+                            @click="form.gender = ImTypes.Gender.GENDER_FEMALE"
+                        >
+                            <Female class="gender-icon female app-icon app-icon--xs" />
+                            <span>女</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="switch-card">
+                    <div class="switch-text">
+                        <span class="switch-title">加好友需要验证</span>
+                        <span class="switch-desc">开启后对方添加你时需经你同意</span>
+                    </div>
+                    <CusSwitch
+                        v-model="form.join_type"
+                        :active-value="ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL"
+                        :inactive-value="ImTypes.JoinType.JOIN_TYPE_DIRECT"
+                        :cooldown="0"
+                    />
+                </div>
+
+                <div class="form-item">
+                    <label for="profile-signature">个性签名</label>
+                    <textarea
+                        id="profile-signature"
+                        v-model="form.personal_signature"
+                        class="signature-textarea scroll-bar-thin"
+                        placeholder="介绍一下自己吧~"
+                        maxlength="100"
+                        rows="3"
+                    ></textarea>
+                    <div class="char-hint">还可输入 {{ 100 - form.personal_signature.length }} 字</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部操作区：默认隐藏，内容有修改时以高度动画平滑展开 -->
+        <div class="footer-collapse" :class="{ open: hasChanges }">
+            <div class="footer-collapse-inner">
+                <div class="footer-bar">
+                    <CusButton
+                        class="footer-btn"
+                        type="normal"
+                        :disabled="updating"
+                        :show-icon="false"
+                        @click="handleCancel"
+                    >
+                        取消
+                    </CusButton>
+                    <CusButton
+                        class="footer-btn"
+                        type="primary"
+                        :loading="updating"
+                        :show-icon="false"
+                        @click="handleUpdateProfile"
+                    >
+                        保存更改
+                    </CusButton>
+                </div>
+            </div>
+        </div>
+
+        <CoverUploadModal ref="coverUploadModalRef" @success="handleCoverSuccess" />
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Copy, Female, Male } from 'reicon-vue';
-import { ImTypes, ResourceType, UpdateAction } from '@shared/types';
+import { Check, Copy, Female, Male, Minus, X } from 'reicon-vue';
+import { ApiTypes, ImTypes, ResourceType, UpdateAction } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
 import { useFriendActions } from '@/src/composables/useFriendActions';
+import { useUserCover } from '@/src/composables/useUserCover';
 import { signalWindowReady } from '@/src/utils/window';
 import { copyToClipboard } from '@/src/utils/clipboard';
-import { cacheService, userService } from '@/src/services';
+import { cacheService, userService, windowService } from '@/src/services';
+import CoverUploadModal from '@/src/components/CoverUploadModal.vue';
 
 const userStore = useUserStore();
 const { updateMyUserInfo, loadUserInfo } = useFriendActions();
 
 const userInfo = computed(() => userStore.getUser(userStore.getUserID()));
+const coverUploadModalRef = ref<InstanceType<typeof CoverUploadModal> | null>(null);
+const { coverSrc, handleCoverError } = useUserCover(() => userInfo.value?.background);
 
-const genderText = computed(() => {
-    if (!userInfo.value) return '-';
-    switch (userInfo.value.gender) {
-        case ImTypes.Gender.GENDER_MALE: return '男';
-        case ImTypes.Gender.GENDER_FEMALE: return '女';
-        default: return '未知';
-    }
+const initialized = ref(false);
+const updating = ref(false);
+const form = ref({
+    user_name: '',
+    gender: ImTypes.Gender.GENDER_MALE,
+    join_type: ImTypes.JoinType.JOIN_TYPE_DIRECT,
+    personal_signature: '',
 });
 
-const joinTypeText = computed(() => {
-    if (!userInfo.value) return '-';
-    switch (userInfo.value.join_type) {
-        case ImTypes.JoinType.JOIN_TYPE_DIRECT: return '直接添加';
-        case ImTypes.JoinType.JOIN_TYPE_AFTER_APPROVAL: return '需要验证';
-        default: return '未知';
-    }
+const syncForm = (info: ImTypes.UserInfo) => {
+    form.value = {
+        user_name: info.user_name || '',
+        gender: info.gender,
+        join_type: info.join_type,
+        personal_signature: info.personal_signature || '',
+    };
+};
+
+const hasChanges = computed(() => {
+    if (!initialized.value || !userInfo.value) return false;
+    return (
+        form.value.user_name !== (userInfo.value.user_name || '') ||
+        form.value.gender !== userInfo.value.gender ||
+        form.value.join_type !== userInfo.value.join_type ||
+        form.value.personal_signature !== (userInfo.value.personal_signature || '')
+    );
 });
+
+watch(userInfo, (info) => {
+    if (!info) return;
+    if (!initialized.value) {
+        syncForm(info);
+        initialized.value = true;
+        return;
+    }
+    if (!hasChanges.value) {
+        syncForm(info);
+    }
+}, { immediate: true });
+
+const handleMinimize = () => {
+    windowService.minimize();
+};
+
+const handleClose = () => {
+    windowService.close();
+};
 
 const maskPhone = (phone?: string) => {
     if (!phone) return '-';
@@ -188,6 +261,35 @@ const maskPhone = (phone?: string) => {
 const copyId = (id: string) => {
     if (!id) return;
     void copyToClipboard(id, { successMsg: '用户 ID 已复制' });
+};
+
+const handleCoverClick = () => {
+    coverUploadModalRef.value?.openPicker();
+};
+
+const handleCoverSuccess = async (url: string) => {
+    if (!userInfo.value) {
+        ElMessage.error('用户信息不存在');
+        return;
+    }
+    try {
+        const success = await updateMyUserInfo({
+            user_name: '',
+            gender: 0,
+            avatar: '',
+            join_type: 0,
+            personal_signature: '',
+            background: url,
+        });
+        if (success) {
+            ElMessage.success('背景图更新成功');
+        } else {
+            ElMessage.error('背景图更新失败');
+        }
+    } catch (error) {
+        console.error('Failed to update cover:', error);
+        ElMessage.error('背景图更新失败');
+    }
 };
 
 const handleAvatarSuccess = async (url: string) => {
@@ -205,84 +307,51 @@ const handleAvatarSuccess = async (url: string) => {
     }
 };
 
-// Edit Profile Logic
-const showEditDialog = ref(false);
-const editForm = ref({
-    user_name: '',
-    gender: ImTypes.Gender.GENDER_MALE,
-    join_type: ImTypes.JoinType.JOIN_TYPE_DIRECT,
-    personal_signature: ''
-});
-const updating = ref(false);
-
-const openEditDialog = () => {
-    if (!userInfo.value) return;
-    editForm.value = {
-        user_name: userInfo.value.user_name,
-        gender: userInfo.value.gender,
-        join_type: userInfo.value.join_type,
-        personal_signature: userInfo.value.personal_signature || ''
-    };
-    showEditDialog.value = true;
-};
-
-const closeEditDialog = () => {
-    if (updating.value) return;
-    showEditDialog.value = false;
+const handleCancel = () => {
+    if (updating.value || !userInfo.value) return;
+    syncForm(userInfo.value);
 };
 
 const handleUpdateProfile = async () => {
-    if (!userInfo.value) {
-        ElMessage.error('用户信息不存在');
-        return;
-    }
-    if (!editForm.value.user_name.trim()) {
+    if (!userInfo.value || !hasChanges.value || updating.value) return;
+    const trimmedName = form.value.user_name.trim();
+    if (!trimmedName) {
         ElMessage.warning('用户名不能为空');
         return;
     }
 
     updating.value = true;
     try {
-        const changes: ImTypes.UserInfo = {
-            user_id: userInfo.value.user_id,
-            user_name: '',
+        const changes: ApiTypes.user.UpdateInfoReq = {
+            user_name: trimmedName !== (userInfo.value.user_name || '') ? trimmedName : '',
+            gender: form.value.gender,
             avatar: userInfo.value.avatar,
-            phone: userInfo.value.phone,
-            gender: userInfo.value.gender,
-            join_type: userInfo.value.join_type,
-            status: userInfo.value.status,
-            personal_signature: '',
-            create_time: userInfo.value.create_time,
-            update_time: userInfo.value.update_time,
+            join_type: form.value.join_type,
+            personal_signature: form.value.personal_signature,
+            background: userInfo.value.background || '',
         };
-        let hasChanged = false;
-        if (userInfo.value.user_name !== editForm.value.user_name) { changes.user_name = editForm.value.user_name; hasChanged = true; }
-        if (userInfo.value.gender !== editForm.value.gender) { changes.gender = editForm.value.gender; hasChanged = true; }
-        if (userInfo.value.join_type !== editForm.value.join_type) { changes.join_type = editForm.value.join_type; hasChanged = true; }
-        if (userInfo.value.personal_signature !== editForm.value.personal_signature) { changes.personal_signature = editForm.value.personal_signature; hasChanged = true; }
-
-        if (!hasChanged) {
-            showEditDialog.value = false;
-            return;
-        }
 
         const success = await updateMyUserInfo(changes);
         if (success) {
+            form.value.user_name = trimmedName;
             ElMessage.success('修改成功');
-            showEditDialog.value = false;
         } else {
             ElMessage.error('修改失败');
         }
     } catch (error) {
         console.error('Failed to update profile:', error);
+        ElMessage.error('修改失败');
     } finally {
         updating.value = false;
     }
 };
 
 onMounted(async () => {
-    await loadUserInfo(userStore.getUserID());
+    const myId = userStore.getUserID();
+    await loadUserInfo(myId);
     signalWindowReady();
+    // 后台强刷同步多端修改的最新资料
+    void loadUserInfo(myId, true);
 });
 </script>
 
@@ -293,116 +362,178 @@ onMounted(async () => {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: $bg-body;
-
-    .scroll-container {
-        flex: 1;
-        -webkit-app-region: no-drag;
-        overflow-y: auto;
-        position: relative;
-    }
-}
-
-.profile-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 16px 24px 28px;
-    max-width: 420px;
-    width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
-    gap: 14px;
-}
-
-.hero-card {
-    width: 100%;
     background: $bg-card;
-    border: 1px solid $color-border;
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    user-select: none;
+}
 
-    .hero-banner {
-        height: 58px;
-        background: linear-gradient(135deg, rgba(24, 144, 255, 0.16) 0%, rgba(56, 189, 248, 0.1) 100%);
-        border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.12));
+.profile-hero {
+    flex-shrink: 0;
+}
+
+.cover-banner {
+    width: 100%;
+    height: 180px;
+    overflow: hidden;
+    position: relative;
+    background: #1e293b;
+    -webkit-app-region: no-drag;
+
+    .cover-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
     }
 
-    .hero-body {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 0 20px 20px;
-        margin-top: -44px;
+    .window-drag-strip {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 72px;
+        height: 34px;
+        z-index: 2;
+        -webkit-app-region: drag;
+    }
 
-        .avatar-ring {
-            padding: 4px;
-            border-radius: 50%;
-            background: $bg-card;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+    .cover-camera-btn {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) scale(0.92);
+        z-index: 2;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.24s ease, transform 0.24s ease, background-color 0.2s ease;
+
+        .camera-icon {
+            width: 20px;
+            height: 20px;
+            fill: #ffffff;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.25));
         }
 
-        .name-row {
-            margin-top: 10px;
+        &:hover {
+            background: rgba(0, 0, 0, 0.62);
+            transform: translate(-50%, -50%) scale(1.06);
+        }
+
+        &:active {
+            transform: translate(-50%, -50%) scale(0.96);
+        }
+    }
+
+    &:hover .cover-camera-btn {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%, -50%) scale(1);
+    }
+
+    .window-controls {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        -webkit-app-region: no-drag;
+
+        .control-btn {
+            width: 36px;
+            height: 34px;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.92);
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            max-width: 100%;
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease;
 
-            .user-name {
-                font-size: 18px;
+            &.min-btn:hover {
+                background: rgba(255, 255, 255, 0.18);
+                color: #ffffff;
+            }
+
+            &.min-btn:hover:active {
+                background: rgba(255, 255, 255, 0.28);
+            }
+
+            &.close-btn:hover {
+                background: red;
+                color: #ffffff;
+            }
+
+            &.close-btn:hover:active {
+                background: #cc0000;
+                color: #ffffff;
+            }
+        }
+    }
+}
+
+.avatar-bar {
+    padding: 0 24px 12px;
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+
+    .avatar-ring {
+        width: 84px;
+        height: 84px;
+        padding: 4px;
+        box-sizing: border-box;
+        margin-top: -42px;
+        border-radius: 50%;
+        background: $bg-card;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+        flex-shrink: 0;
+        position: relative;
+        z-index: 2;
+        -webkit-app-region: no-drag;
+    }
+
+    .identity-meta {
+        flex: 1;
+        min-width: 0;
+        padding-bottom: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+
+        .identity-name-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+
+            .identity-name {
+                font-size: 16px;
                 font-weight: $font-weight-semibold;
-                color: $color-text-primary;
+                color: $color-text-title;
                 @include ellipsis;
             }
         }
 
-        .uid-pill {
-            margin-top: 6px;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            padding: 2px 10px;
-            border-radius: 999px;
-            background: $bg-hover;
-            color: $color-text-secondary;
-            font-size: 12px;
-            font-variant-numeric: tabular-nums;
-            cursor: pointer;
-            transition: background-color 0.15s ease, color 0.15s ease;
-
-            .copy-icon {
-                width: 12px;
-                height: 12px;
-                opacity: 0.7;
-            }
-
-            &:hover {
-                background: $bg-active;
-                color: $color-primary;
-
-                .copy-icon {
-                    opacity: 1;
-                }
-            }
-        }
-
-        .user-signature {
-            margin: 10px 0 0;
-            font-size: 12.5px;
-            line-height: 1.5;
-            color: $color-text-secondary;
-            text-align: center;
-            max-width: 100%;
-            word-break: break-word;
-
-            &.muted {
-                color: $color-text-placeholder;
-            }
-        }
     }
+}
+
+.scroll-container {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 5px;
+    -webkit-app-region: no-drag;
 }
 
 .gender-icon {
@@ -417,174 +548,81 @@ onMounted(async () => {
     }
 }
 
-.info-cards {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-
-    .info-card {
-        background: $bg-card;
-        border-radius: 14px;
-        padding: 14px 18px 6px;
-        border: 1px solid $color-border;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
-
-        .card-title {
-            font-size: 12px;
-            font-weight: $font-weight-semibold;
-            color: $color-text-secondary;
-            letter-spacing: 0.03em;
-            margin-bottom: 6px;
-        }
-
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 16px;
-            padding: 10px 0;
-            border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.12));
-
-            &:last-child {
-                border-bottom: none;
-            }
-
-            .label {
-                font-size: 13px;
-                color: $color-text-secondary;
-                flex-shrink: 0;
-            }
-
-            .value {
-                font-size: 13px;
-                color: $color-text-primary;
-                text-align: right;
-                word-break: break-word;
-                max-width: 65%;
-
-                &.mono,
-                .mono {
-                    font-variant-numeric: tabular-nums;
-                }
-
-                &.muted {
-                    color: $color-text-placeholder;
-                }
-
-                &.signature {
-                    line-height: 1.5;
-                }
-
-                &.copyable {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 5px;
-                    cursor: pointer;
-                    transition: color 0.15s ease;
-
-                    .copy-icon {
-                        width: 12px;
-                        height: 12px;
-                        color: $color-text-placeholder;
-                    }
-
-                    &:hover {
-                        color: $color-primary;
-
-                        .copy-icon {
-                            color: $color-primary;
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-.action-buttons {
-    margin-top: 2px;
-    display: flex;
-    width: 100%;
-
-    :deep(.cus-button) {
-        flex: 1;
-        height: 42px !important;
-        border-radius: 10px !important;
-        font-size: 14px !important;
-        font-weight: 500;
-    }
-}
-
-/* 编辑资料表单（承载于 CusModal） */
-.edit-form {
+.profile-form {
+    padding: 12px 19px 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
 
+    .form-row.two-cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+    }
+
     .form-item {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 6px;
+        min-width: 0;
 
         label {
             font-size: 12.5px;
-            font-weight: 500;
-            color: $color-text-secondary;
+            font-weight: $font-weight-medium;
+            color: $color-text-title;
         }
+    }
 
-        input[type="text"],
-        textarea {
-            width: 100%;
-            box-sizing: border-box;
-            padding: 9px 12px;
-            border-radius: 8px;
-            border: 1px solid $color-border;
-            background: $bg-body;
-            color: $color-text-primary;
-            font-family: inherit;
-            font-size: 13.5px;
-            line-height: 1.5;
-            outline: none;
-            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    .input-action-btn {
+        border: none;
+        background: transparent;
+        color: $color-text-placeholder;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.16s ease, color 0.16s ease;
 
-            &::placeholder {
-                color: $color-text-placeholder;
-            }
-
-            &:focus {
-                background: $bg-card;
-                border-color: $color-primary;
-                box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
-            }
+        &:hover {
+            background: $bg-hover;
+            color: $color-primary;
         }
+    }
 
-        textarea {
-            resize: none;
-            padding-bottom: 22px;
-        }
+    .valid-check-icon {
+        color: #10b981;
+        flex-shrink: 0;
     }
 
     .gender-segment {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        gap: 10px;
 
         .gender-btn {
-            height: 36px;
+            height: 38px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
-            border-radius: 8px;
+            border-radius: var(--radius-md, 8px);
             border: 1px solid $color-border;
-            background: $bg-body;
+            background: var(--surface-default, #ffffff);
             color: $color-text-secondary;
             font-family: inherit;
-            font-size: 13px;
-            font-weight: 500;
+            font-size: 13.5px;
+            font-weight: $font-weight-medium;
             cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
             transition: all 0.18s ease;
+
+            [data-theme='dark'] & {
+                background: $bg-card;
+            }
 
             &:hover {
                 border-color: var(--color-primary-light, #40a9ff);
@@ -592,7 +630,7 @@ onMounted(async () => {
             }
 
             &.active {
-                background: rgba(24, 144, 255, 0.1);
+                background: $color-primary-bg;
                 border-color: $color-primary;
                 color: $color-primary;
             }
@@ -600,11 +638,11 @@ onMounted(async () => {
     }
 
     .switch-card {
-        flex-direction: row !important;
+        display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 10px 12px;
+        padding: 11px 14px;
         border-radius: 10px;
         background: $bg-body;
         border: 1px solid $color-border;
@@ -617,7 +655,7 @@ onMounted(async () => {
 
             .switch-title {
                 font-size: 13px;
-                font-weight: 500;
+                font-weight: $font-weight-medium;
                 color: $color-text-primary;
             }
 
@@ -628,25 +666,86 @@ onMounted(async () => {
         }
     }
 
-    .textarea-wrap {
-        position: relative;
+    .signature-textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border-radius: var(--radius-md, 8px);
+        border: 1px solid $color-border;
+        background: var(--surface-default, #ffffff);
+        color: $color-text-title;
+        font-family: inherit;
+        font-size: 13.5px;
+        line-height: 1.55;
+        resize: none;
+        outline: none;
+        user-select: text;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 
-        .char-count {
-            position: absolute;
-            right: 10px;
-            bottom: 6px;
-            font-size: 11px;
-            font-variant-numeric: tabular-nums;
-            color: $color-text-placeholder;
-            pointer-events: none;
+        [data-theme='dark'] & {
+            background: $bg-card;
         }
+
+        &::placeholder {
+            color: $color-text-placeholder;
+        }
+
+        &:focus {
+            border-color: $color-primary;
+            box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
+        }
+    }
+
+    .char-hint {
+        font-size: 12px;
+        color: $color-text-secondary;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
     }
 }
 
-.modal-btn {
-    min-width: 84px;
-    height: 36px !important;
-    border-radius: 8px !important;
-    font-size: 13.5px !important;
+.footer-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    flex-shrink: 0;
+    transition:
+        grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.22s ease,
+        visibility 0.28s ease;
+
+    &.open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .footer-collapse-inner {
+        overflow: hidden;
+        min-height: 0;
+    }
+
+    .footer-bar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        padding: 14px 24px 16px;
+        border-top: 1px solid $color-border-divider;
+        background: $bg-card;
+        -webkit-app-region: no-drag;
+
+        .footer-btn {
+            width: auto;
+            min-width: 88px;
+            height: 36px !important;
+            border-radius: 8px !important;
+            font-size: 13.5px !important;
+        }
+    }
 }
 </style>

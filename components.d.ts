@@ -17,7 +17,8 @@ declare module 'vue' {
     Badge: typeof import('./src/components/Badge.vue')['default']
     BlankPage: typeof import('./src/components/BlankPage.vue')['default']
     BoxReveal: typeof import('./src/components/BoxReveal.vue')['default']
-    ContextMenu: typeof import('./src/components/ContextMenu.vue')['default']
+    ContextMenu: typeof import('./src/components/ContextMenu/ContextMenu.vue')['default']
+    CoverUploadModal: typeof import('./src/components/CoverUploadModal.vue')['default']
     CusButton: typeof import('./src/components/CusButton.vue')['default']
     CusCheckBox: typeof import('./src/components/CusCheckBox.vue')['default']
     CusDialog: typeof import('./src/components/CusDialog/CusDialog.vue')['default']
@@ -30,6 +31,8 @@ declare module 'vue' {
     CusSwitch: typeof import('./src/components/CusSwitch.vue')['default']
     CusTooltip: typeof import('./src/components/CusTooltip.vue')['default']
     FilterColumn: typeof import('./src/components/FilterColumn.vue')['default']
+    ForwardDetailModal: typeof import('./src/components/ForwardDetailModal.vue')['default']
+    ForwardTargetModal: typeof import('./src/components/ForwardTargetModal.vue')['default']
     GlobalLoading: typeof import('./src/components/GlobalLoading/GlobalLoading.vue')['default']
     GroupSettingsModal: typeof import('./src/components/GroupSettingsModal.vue')['default']
     HighlightText: typeof import('./src/components/HighlightText.vue')['default']
@@ -40,6 +43,8 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     TitleBar: typeof import('./src/components/TitleBar.vue')['default']
+    UpdatePromptDialog: typeof import('./src/components/UpdatePromptDialog/UpdatePromptDialog.vue')['default']
+    UserProfilePopover: typeof import('./src/components/UserProfilePopover/UserProfilePopover.vue')['default']
     UserSelectorModal: typeof import('./src/components/UserSelectorModal.vue')['default']
   }
 }

@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'path'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Components from 'unplugin-vue-components/vite'
@@ -10,6 +11,12 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig(({ mode }) => {
   // 加载 .env 文件中的环境变量
   const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const rootDir = path.dirname(fileURLToPath(import.meta.url))
+  const pkg = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as { version: string }
+  const notesPath = path.join(rootDir, 'release-notes', `${pkg.version}.md`)
+  const currentReleaseNotes = existsSync(notesPath) ? readFileSync(notesPath, 'utf8') : ''
+  const rawUpdateMode = process.env.UPDATE_MODE || process.env.npm_config_update_mode || 'prompt'
+  const buildUpdateMode = rawUpdateMode === 'silent' ? 'silent' : 'prompt'
 
   return {
     plugins: [
@@ -42,10 +49,14 @@ export default defineConfig(({ mode }) => {
                 '@shared': fileURLToPath(new URL('./share', import.meta.url)),
               }
             },
-            // 将所有 VITE_ 环境变量注入到主进程代码中（构建时替换）
-            define: Object.fromEntries(
-              Object.entries(env).map(([key, val]) => [`process.env.${key}`, JSON.stringify(val)])
-            ),
+            // 将所有 VITE_ 环境变量以及当前版本更新说明注入到主进程代码中（构建时替换）
+            define: {
+              ...Object.fromEntries(
+                Object.entries(env).map(([key, val]) => [`process.env.${key}`, JSON.stringify(val)])
+              ),
+              __APP_RELEASE_NOTES__: JSON.stringify(currentReleaseNotes),
+              __APP_BUILD_UPDATE_MODE__: JSON.stringify(buildUpdateMode),
+            },
           },
         },
         preload: {

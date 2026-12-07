@@ -1,8 +1,7 @@
 import { getEnv } from './env';
-import { TRAY_MENU_CONFIG } from './window';
-import { FILE_CACHE_CONFIG } from './storage';
+import { TRAY_MENU_CONFIG, CALL_WINDOW_LAYOUT } from './window';
 
-export { getEnv, TRAY_MENU_CONFIG };
+export { getEnv, TRAY_MENU_CONFIG, CALL_WINDOW_LAYOUT };
 
 export const LOCAL_CACHE_SCHEME = 'localcache';
 
@@ -36,6 +35,9 @@ export const CALL_CONFIG = {
     /** 通话结束后停留多久再关窗，留时间让用户看清结束原因 */
     endedCloseDelayMs: 1200,
 
+    /** 拒接 / 忙线 / 未接通等非正常结束停留时间，确保收起态自动展开后底部气泡提示清晰可见 */
+    rejectedCloseDelayMs: 2200,
+
     /** 本端失败（麦克风不可用、连接不上）时停留更久，失败原因比结束原因长 */
     errorCloseDelayMs: 3000,
 
@@ -45,16 +47,6 @@ export const CALL_CONFIG = {
      * 走 TURN 中继正常 1~3 秒可通，20 秒已足够宽松。
      */
     connectTimeoutMs: 20_000,
-
-    /** 铃声资源 */
-    ringtone: {
-        /** 主叫侧回铃音 + 被叫侧来电铃声共用一段音频，靠音量区分。路径相对 public/，渲染层经 publicUrl() 取 URL */
-        path: 'audio/phonering.wav',
-        /** 被叫来电音量 */
-        incomingVolume: 0.8,
-        /** 主叫回铃音量：自己拨出的不需要那么响 */
-        outgoingVolume: 0.4,
-    },
 };
 
 /**
@@ -107,11 +99,11 @@ export const APP_CONSTANTS = {
     get downloadPageUrl() { return getEnv('VITE_DOWNLOAD_PAGE_URL') || ''; },
 
     /** 最大图片宽度 */
-    maxImageWidth: FILE_CACHE_CONFIG.maxWidth,
+    maxImageWidth: 280,
     maxImageHeight: 380,
 
-    /** 图片压缩质量 */
-    imageCompressQuality: FILE_CACHE_CONFIG.quality,
+    // 头像裁剪上传、视频首帧封面截取、OSS 远端缩略图画质参数
+    imageCompressQuality: 90,
 
     /** 下载取消错误信息 */
     ERR_DOWNLOAD_CANCELLED: 'Download cancelled by user',

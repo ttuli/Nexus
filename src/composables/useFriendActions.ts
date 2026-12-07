@@ -8,6 +8,10 @@ import GlobalLoading from '@/src/components/GlobalLoading';
 import { ElMessage } from 'element-plus';
 import CusDialog from '@/src/components/CusDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
+import { CACHE_CONFIG } from '@shared/config/storage';
+
+/** 按 userId 记录最近一次强刷时间（毫秒时间戳），跨组件实例共享 */
+const userRefreshTimestamps = new Map<number, number>();
 
 export function useFriendActions() {
     const sessionStore = useSessionStore();
@@ -221,9 +225,52 @@ export function useFriendActions() {
     const loadUserInfos = async (userIds: number[], forceUpdate = false) => {
         const users = await userService.fetchByIds(userIds, forceUpdate);
         if (users.length > 0) {
-            users.forEach(u => userStore.setUser(u));
+            const now = Date.now();
+            users.forEach(u => {
+                userStore.setUser(u);
+                if (forceUpdate) {
+                    userRefreshTimestamps.set(u.user_id, now);
+                }
+            });
         }
         return users;
+    };
+
+    /**
+     * SWR 冷却节流刷新：超过冷却期才发起强刷，失败时回滚时间戳以便下次重试
+     */
+    const refreshUserInfoIfStale = async (
+        userId: number,
+        cooldownMs: number = CACHE_CONFIG.userRefreshCooldownMs.activeView,
+    ): Promise<ImTypes.UserInfo | undefined> => {
+        if (!userId || userId <= 0) return undefined;
+
+        const now = Date.now();
+        const prev = userRefreshTimestamps.get(userId) ?? 0;
+        if (now - prev < cooldownMs) {
+            return userStore.getUser(userId);
+        }
+
+        // 先占位防止并发重复请求
+        userRefreshTimestamps.set(userId, now);
+        try {
+            const user = await loadUserInfo(userId, true);
+            if (!user) {
+                if (prev) {
+                    userRefreshTimestamps.set(userId, prev);
+                } else {
+                    userRefreshTimestamps.delete(userId);
+                }
+            }
+            return user;
+        } catch {
+            if (prev) {
+                userRefreshTimestamps.set(userId, prev);
+            } else {
+                userRefreshTimestamps.delete(userId);
+            }
+            return undefined;
+        }
     };
 
     /**
@@ -234,7 +281,17 @@ export function useFriendActions() {
         if (!currentUser) return false;
         const success = await userService.updateUserInfo(changes, currentUser);
         if (success) {
-            userStore.setUser({ ...currentUser, ...changes } as ImTypes.UserInfo);
+            const mergedUser: ImTypes.UserInfo = {
+                ...currentUser,
+                ...changes,
+                user_name: changes.user_name || currentUser.user_name,
+                avatar: changes.avatar || currentUser.avatar,
+                gender: changes.gender || currentUser.gender,
+                join_type: changes.join_type || currentUser.join_type,
+                personal_signature: changes.personal_signature || currentUser.personal_signature,
+                background: changes.background || currentUser.background,
+            };
+            userStore.setUser(mergedUser);
         }
         return success;
     };
@@ -250,6 +307,7 @@ export function useFriendActions() {
         deleteFriend,
         loadUserInfo,
         loadUserInfos,
+        refreshUserInfoIfStale,
         updateMyUserInfo,
     };
 }

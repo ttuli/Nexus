@@ -39,6 +39,9 @@
             @close="createGroupVisible = false"
             @submit="handleCreateGroup"
         />
+
+        <!-- 个人名片弹层（主界面常驻，避免首次呼出卡顿） -->
+        <UserProfilePopover />
     </div>
 </template>
 
@@ -51,6 +54,7 @@ import { signalWindowReady } from '@/src/utils/window';
 import { useSessionStore } from '@/src/store/session';
 import { useMessageStore } from '@/src/store/message';
 import UserSelectorModal from '@/src/components/UserSelectorModal.vue';
+import UserProfilePopover from '@/src/components/UserProfilePopover/UserProfilePopover.vue';
 import { WindowKey } from '@shared/config/windowKeys';
 import { useGroupActions } from '@/src/composables/useGroupActions'
 import { IpcChannels, ApiTypes, ConnectionState } from '@shared/types';

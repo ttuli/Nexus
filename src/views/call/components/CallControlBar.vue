@@ -1,139 +1,214 @@
 <template>
-  <div class="control-bar">
-    <!-- 麦克风：关闭时高亮并换成划线图标，外加文字，开关状态一眼可辨 -->
-    <div v-if="showMic" class="action">
-      <button
-        class="action-btn"
-        :class="{ 'is-off': isMuted, 'is-disabled': micDisabled }"
-        :disabled="micDisabled"
-        @click="!micDisabled && emit('toggle-mute')"
-      >
-        <MicrophoneSlash v-if="isMuted" class="app-icon app-icon--md" />
-        <Microphone v-else class="app-icon app-icon--md" />
-      </button>
-      <span class="label">{{ micDisabled ? '无麦克风' : (isMuted ? '麦克风已关' : '麦克风已开') }}</span>
-    </div>
+  <div class="call-control-bar" :class="{ 'is-incoming-ringing': showAccept }">
+    <template v-if="showAccept">
+      <CusTooltip content="接听" placement="top">
+        <button
+          type="button"
+          class="circle-btn accept-btn"
+          :disabled="disabled"
+          aria-label="接听"
+          @click.stop="emit('accept')"
+        >
+          <Phone class="app-icon app-icon--md" />
+        </button>
+      </CusTooltip>
 
-    <div class="action">
-      <button class="action-btn hangup-btn" @click="emit('hangup')">
-        <Phone class="app-icon app-icon--md" />
-      </button>
-      <span class="label">{{ hangupLabel }}</span>
-    </div>
+      <CusTooltip content="拒绝" placement="top">
+        <button
+          type="button"
+          class="circle-btn hangup-btn"
+          :disabled="disabled"
+          aria-label="拒绝"
+          @click.stop="emit('hangup')"
+        >
+          <PhoneHangup class="app-icon app-icon--md" />
+        </button>
+      </CusTooltip>
+    </template>
 
-    <div v-if="showAccept" class="action">
-      <button class="action-btn accept-btn" @click="emit('accept')">
-        <Phone class="app-icon app-icon--md" />
-      </button>
-      <span class="label">接听</span>
-    </div>
+    <template v-else>
+      <CusTooltip :content="micTooltip" placement="top">
+        <button
+          type="button"
+          class="circle-btn toggle-btn"
+          :class="{ 'is-off': isMuted, 'is-disabled': micDisabled || disabled }"
+          :disabled="micDisabled || disabled"
+          :aria-label="micTooltip"
+          @click.stop="!micDisabled && !disabled && emit('toggle-mute')"
+        >
+          <MicOff v-if="isMuted" class="app-icon app-icon--md" />
+          <Mic v-else class="app-icon app-icon--md" />
+        </button>
+      </CusTooltip>
+
+      <CusTooltip :content="speakerTooltip" placement="top">
+        <button
+          type="button"
+          class="circle-btn toggle-btn"
+          :class="{ 'is-off': isSpeakerMuted, 'is-disabled': disabled }"
+          :disabled="disabled"
+          :aria-label="speakerTooltip"
+          @click.stop="!disabled && emit('toggle-speaker')"
+        >
+          <VolumeOff v-if="isSpeakerMuted" class="app-icon app-icon--md" />
+          <VolumeUp v-else class="app-icon app-icon--md" />
+        </button>
+      </CusTooltip>
+
+      <CusTooltip :content="hangupTooltip" placement="top">
+        <button
+          type="button"
+          class="circle-btn hangup-btn"
+          :class="{ 'is-disabled': disabled }"
+          :disabled="disabled"
+          :aria-label="hangupTooltip"
+          @click.stop="!disabled && emit('hangup')"
+        >
+          <PhoneHangup class="app-icon app-icon--md" />
+        </button>
+      </CusTooltip>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Microphone, MicrophoneSlash, Phone } from 'reicon-vue';
+import { computed } from 'vue';
+import { Mic, MicOff, Phone, PhoneHangup, VolumeOff, VolumeUp } from 'reicon-vue';
+import CusTooltip from '@/src/components/CusTooltip.vue';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   isMuted: boolean;
   micDisabled?: boolean;
-  /** 是否显示麦克风开关（接听后才有意义） */
-  showMic: boolean;
-  /** 是否显示接听按钮（被叫振铃中） */
+  isSpeakerMuted: boolean;
   showAccept: boolean;
-  /** 挂断按钮文案：振铃中是「拒绝」/「取消」，接听后是「挂断」 */
-  hangupLabel?: string;
+  disabled?: boolean;
+  hangupTooltip?: string;
 }>(), {
   micDisabled: false,
-  hangupLabel: '挂断',
+  disabled: false,
+  hangupTooltip: '退出通话',
 });
 
 const emit = defineEmits<{
   (e: 'toggle-mute'): void;
+  (e: 'toggle-speaker'): void;
   (e: 'hangup'): void;
   (e: 'accept'): void;
 }>();
+
+const micTooltip = computed(() => {
+  if (props.micDisabled) return '未检测到麦克风';
+  return props.isMuted ? '开启麦克风' : '关闭麦克风';
+});
+
+const speakerTooltip = computed(() => (props.isSpeakerMuted ? '开启声音' : '关闭声音'));
 </script>
 
 <style scoped lang="scss">
-.control-bar {
-  position: absolute;
-  bottom: 40px;
-  left: 50%;
-  transform: translateX(-50%);
+.call-control-bar {
   display: flex;
-  gap: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  -webkit-app-region: no-drag;
 
-  .action {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
+  &.is-incoming-ringing {
+    gap: 36px;
+  }
+}
 
-    .label {
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.7);
-      white-space: nowrap;
-      user-select: none;
+.circle-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.16s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  &.is-disabled,
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.toggle-btn {
+  background-color: var(--bg-hover, #f1f5f9);
+  border-color: var(--border-color, #e2e8f0);
+  color: var(--text-primary, #1e293b);
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-active, #e2e8f0);
+  }
+
+  &.is-off {
+    background-color: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background-color: #1e293b;
+      border-color: #1e293b;
     }
   }
 
-  .action-btn {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    border: none;
-    background-color: rgba(255, 255, 255, 0.15);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 0.2s, color 0.2s;
-    -webkit-app-region: no-drag;
+  [data-theme='dark'] & {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
 
-    &:hover {
-      background-color: rgba(255, 255, 255, 0.25);
+    &:hover:not(:disabled) {
+      background-color: rgba(255, 255, 255, 0.18);
     }
 
-    // 麦克风已关：白底深色划线图标，与「开着」的半透明态明显区分
     &.is-off {
-      background-color: rgba(255, 255, 255, 0.92);
-      color: #1a1a1a;
+      background-color: #f1f5f9;
+      border-color: #f1f5f9;
+      color: #0f172a;
 
-      &:hover {
-        background-color: #fff;
+      &:hover:not(:disabled) {
+        background-color: #ffffff;
+        border-color: #ffffff;
       }
     }
+  }
+}
 
-    &.is-disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
+.accept-btn {
+  background-color: #22c55e;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.28);
 
-      &:hover {
-        background-color: rgba(255, 255, 255, 0.92);
-      }
-    }
+  &:hover:not(:disabled) {
+    background-color: #16a34a;
+    box-shadow: 0 6px 16px rgba(34, 197, 94, 0.36);
+  }
+}
 
-    &.hangup-btn {
-      background-color: #ff4d4f;
+.hangup-btn {
+  background-color: #ef4444;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
 
-      // 听筒图标朝下即「挂断」
-      .app-icon {
-        transform: rotate(135deg);
-      }
-
-      &:hover {
-        background-color: #ff7875;
-      }
-    }
-
-    &.accept-btn {
-      background-color: #52c41a;
-
-      &:hover {
-        background-color: #73d13d;
-      }
-    }
+  &:hover:not(:disabled) {
+    background-color: #dc2626;
+    box-shadow: 0 6px 16px rgba(239, 68, 68, 0.36);
   }
 }
 </style>

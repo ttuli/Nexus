@@ -42,6 +42,26 @@ export const SESSION_CONFIG = {
     maxSessionListCount: 40,
     /** 内存中保留消息列表缓存的会话数上限（LRU 淘汰） */
     maxCachedMessageSessions: 8,
+    /** 在途跨会话发送消息 clientId -> sessionKey 追踪映射的最大保留数 */
+    maxPendingOutboundKeys: 500,
+} as const;
+
+/** 消息转发（单条/逐条/合并转发）配置 */
+export const MESSAGE_FORWARD_CONFIG = {
+    /** 单次最多同时转发的目标会话数 */
+    maxTargets: 9,
+    /** 单次转发（逐条/合并）最多包含的消息条数 */
+    maxMessages: 50,
+    /** 转发弹窗底部单条预览摘要的最大字符数 */
+    maxPreviewLength: 80,
+    /** 合并转发单条文本快照的最大字符数 */
+    maxMergeItemTextLength: 2000,
+    /** 合并转发卡片单行摘要的最大字符数 */
+    maxMergePreviewLineLength: 40,
+    /** 合并转发卡片最多展示的摘要行数 */
+    maxMergePreviewLines: 4,
+    /** 转发附言最大字符数 */
+    maxNoteLength: 200,
 } as const;
 
 /**

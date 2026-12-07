@@ -86,6 +86,7 @@ export function openAudioCallWindow(peerId: number, sessionKey: string): void {
     window.ipcRenderer.send(IpcChannels.WINDOW_NEW, {
         key: WindowKey.Call,
         data: {
+            callId: '',
             peerId,
             sessionKey,
             mediaType: ImTypes.CallMediaType.CALL_MEDIA_TYPE_AUDIO,

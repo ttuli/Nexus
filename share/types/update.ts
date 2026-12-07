@@ -63,6 +63,13 @@ export interface UpdatePromptInfo {
     releaseNotes?: string;
 }
 
+/** 更新完成后首次启动在主窗口展示的本次更新说明 */
+export interface UpdateWhatsNewInfo {
+    version: string;
+    previousVersion?: string;
+    releaseNotes: string;
+}
+
 /**
  * 用户对更新提示框的选择
  * - update：立即更新（打开更新窗口下载）

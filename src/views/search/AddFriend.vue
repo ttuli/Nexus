@@ -39,7 +39,7 @@
 
             <!-- Results Area -->
             <div v-else class="results-area">
-                <div class="result-list-wrapper" v-infinite-scroll="onLoad" :infinite-scroll-disabled="loading || finished" :infinite-scroll-distance="10" :infinite-scroll-immediate="false">
+                <div class="result-list-wrapper" ref="listWrapperRef" v-infinite-scroll="onLoad" :infinite-scroll-disabled="loading || finished" :infinite-scroll-distance="10" :infinite-scroll-immediate="false">
                     <template v-if="searchType === 'user'">
                         <UserCard v-for="user in (resultList as ImTypes.UserInfo[])" :key="user.user_id"
                             :user-info="user" :keyword="lastKeyword" @add="handleAddUser" />
@@ -100,6 +100,8 @@ const page = ref(1);
 const pageSize = 20;
 
 const lastKeyword = ref('');
+const listWrapperRef = ref<HTMLElement | null>(null);
+let searchToken = 0;
 
 // Dialog State
 const showAddDialog = ref(false);
@@ -113,7 +115,14 @@ watch(searchType, () => {
     resetSearch();
 });
 
+const getItemId = (item: ImTypes.UserInfo | ImTypes.GroupInfo, type: 'user' | 'group'): number => {
+    return type === 'user'
+        ? (item as ImTypes.UserInfo).user_id
+        : (item as ImTypes.GroupInfo).id;
+};
+
 const resetSearch = () => {
+    searchToken++;
     resultList.value = [];
     page.value = 1;
     finished.value = false;
@@ -126,29 +135,39 @@ const startSearch = async () => {
     const currentKeyword = keyword.value.trim();
     if (!currentKeyword) return;
 
-    // Reset list and pagination
+    // Invalidate in-flight requests and reset list/pagination
+    searchToken++;
     resultList.value = [];
     page.value = 1;
     finished.value = false;
-    loading.value = true;
+    loading.value = false;
     hasSearched.value = true;
-
     lastKeyword.value = currentKeyword;
+
+    if (listWrapperRef.value) {
+        listWrapperRef.value.scrollTop = 0;
+    }
 
     await onLoad();
 };
 
 // Load more data
 const onLoad = async () => {
-    if (finished.value && page.value !== 1) return;
+    if (loading.value || finished.value) return;
+
+    const currentToken = searchToken;
+    const currentType = searchType.value;
+    const currentKeyword = lastKeyword.value;
+    if (!currentKeyword) return;
+
+    loading.value = true;
 
     try {
         const offset = (page.value - 1) * pageSize;
-        const currentKeyword = lastKeyword.value;
+        let newItems: (ImTypes.UserInfo | ImTypes.GroupInfo)[] = [];
+        let reachedEnd = false;
 
-        let newItems: ImTypes.UserInfo[] | ImTypes.GroupInfo[] = [];
-
-        if (searchType.value === 'user') {
+        if (currentType === 'user') {
             const isPhone = /^1[3-9]\d{9}$/.test(currentKeyword);
             const isUserId = /^\d{10}$/.test(currentKeyword);
 
@@ -156,47 +175,60 @@ const onLoad = async () => {
                 searchMode.value = ImTypes.ApplySource.APPLY_SOURCE_SEARCH_PHONE;
                 if (page.value === 1) {
                     newItems = await userService.fetchByPhone(currentKeyword);
-                    finished.value = true;
                 }
+                reachedEnd = true;
             } else if (isUserId) {
                 searchMode.value = ImTypes.ApplySource.APPLY_SOURCE_SEARCH_ACCOUNT;
                 if (page.value === 1) {
                     newItems = await userService.fetchByIds([parseInt(currentKeyword)]);
-                    finished.value = true;
                 }
+                reachedEnd = true;
             } else {
                 searchMode.value = ImTypes.ApplySource.APPLY_SOURCE_SEARCH_NAME;
                 newItems = await userService.fetchByName(currentKeyword, pageSize, offset);
-
-                if (newItems.length < pageSize) {
-                    finished.value = true;
-                } else {
-                    page.value++;
-                }
+                reachedEnd = newItems.length < pageSize;
             }
         } else {
             const isGroupId = /^\d{8}$/.test(currentKeyword);
             if (isGroupId) {
                 if (page.value === 1) {
                     newItems = await groupService.fetchByIds([parseInt(currentKeyword)]);
-                    finished.value = true;
                 }
+                reachedEnd = true;
             } else {
                 newItems = await groupService.fetchByName(currentKeyword, pageSize, offset);
-                if (newItems.length < pageSize) {
-                    finished.value = true;
-                } else {
-                    page.value++;
-                }
+                reachedEnd = newItems.length < pageSize;
             }
         }
 
-        resultList.value.push(...newItems);
+        if (currentToken !== searchToken) return;
+
+        const existingIds = new Set(resultList.value.map(item => getItemId(item, currentType)));
+        const uniqueNewItems: (ImTypes.UserInfo | ImTypes.GroupInfo)[] = [];
+        for (const item of newItems) {
+            const id = getItemId(item, currentType);
+            if (!existingIds.has(id)) {
+                existingIds.add(id);
+                uniqueNewItems.push(item);
+            }
+        }
+
+        resultList.value.push(...uniqueNewItems);
+
+        if (reachedEnd || (newItems.length > 0 && uniqueNewItems.length === 0)) {
+            finished.value = true;
+        } else {
+            page.value++;
+        }
     } catch (error) {
-        console.error('Search failed:', error);
-        finished.value = true;
+        if (currentToken === searchToken) {
+            console.error('Search failed:', error);
+            finished.value = true;
+        }
     } finally {
-        loading.value = false;
+        if (currentToken === searchToken) {
+            loading.value = false;
+        }
     }
 };
 // Handle Add Click

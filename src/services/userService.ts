@@ -64,7 +64,17 @@ class UserService {
     async updateUserInfo(changes: ApiTypes.user.UpdateInfoReq, currentUser: ImTypes.UserInfo): Promise<boolean> {
         try {
             await updateUserInfo(changes)
-            await cacheService.updateItems(UpdateAction.Update, ResourceType.USER, [{ ...currentUser, ...changes } as ImTypes.UserInfo])
+            const mergedUser: ImTypes.UserInfo = {
+                ...currentUser,
+                ...changes,
+                user_name: changes.user_name || currentUser.user_name,
+                avatar: changes.avatar || currentUser.avatar,
+                gender: changes.gender || currentUser.gender,
+                join_type: changes.join_type || currentUser.join_type,
+                personal_signature: changes.personal_signature || currentUser.personal_signature,
+                background: changes.background || currentUser.background,
+            }
+            await cacheService.updateItems(UpdateAction.Update, ResourceType.USER, [mergedUser])
             return true
 
         } catch (e) {

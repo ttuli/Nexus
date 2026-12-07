@@ -52,6 +52,13 @@ export interface CallWindowConfig {
     targetType: 'private' | 'group';
 }
 
+export interface CallWindowBounds {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
 /** 历史消息窗口参数：首次打开经 URL query 传入，窗口已打开时经 WINDOW_DATA 推送 */
 export interface HistoryWindowConfig {
     sessionKey: string;

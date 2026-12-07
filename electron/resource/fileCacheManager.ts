@@ -124,7 +124,7 @@ class FileCacheManager {
         // 本地文件处理：支持带缩放和不带缩放两种模式
         let width = opts.width || 0;
         let height = opts.height || 0;
-        let quality = opts.quality || 100;
+        let quality = opts.quality || APP_CONSTANTS.imageCompressQuality;
         let cacheKey = pathOrUrl;
 
         switch (opts.cacheType) {
@@ -302,7 +302,7 @@ class FileCacheManager {
             const qMatch = paramsStr.match(/q_(\d+)/);
             const width = wMatch ? parseInt(wMatch[1], 10) : 0;
             const height = hMatch ? parseInt(hMatch[1], 10) : 0;
-            const quality = qMatch ? parseInt(qMatch[1], 10) : FILE_CACHE_CONFIG.quality;
+            const quality = qMatch ? parseInt(qMatch[1], 10) : APP_CONSTANTS.imageCompressQuality;
 
             // 命中缓存则直接返回
             const cachePath = this.getLocalPath(cacheKey);

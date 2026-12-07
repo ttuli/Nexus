@@ -2,88 +2,115 @@
     <div class="private-sidebar">
         <!-- Header -->
         <div class="sidebar-content scroll-bar-thin" v-if="friendInfo || userInfo">
-            <!-- Profile Card -->
-            <div class="profile-card">
-                <div class="avatar-wrapper">
-                    <Avatar :uid="targetId" type="user" width="68px" height="68px" class="profile-avatar" />
+            <!-- Profile Hero: 8:3 背景图横幅 + 叠层圆形头像 -->
+            <div class="profile-hero">
+                <div
+                    class="cover-banner"
+                    :class="{ clickable: hasCustomCover }"
+                    @click="previewCover"
+                >
+                    <img :src="coverSrc" alt="用户背景图" class="cover-image" @error="handleCoverError" />
+                    <div class="cover-scrim"></div>
                 </div>
-                <h3 class="profile-name">{{ friendInfo?.remark || userInfo?.user_name || '未知用户' }}</h3>
-                <div class="profile-id" v-if="friendInfo?.remark && userInfo?.user_name">
-                    <span>用户名: {{ userInfo.user_name }}</span>
-                </div>
-                <div class="profile-id profile-account" v-if="targetId">
-                    <span>账号: {{ targetId }}</span>
-                    <CusTooltip content="复制账号" placement="top">
-                        <el-icon class="copy-icon" @click="copyAccount">
-                            <CopyDocument />
-                        </el-icon>
+
+                <div class="profile-card">
+                    <div class="avatar-wrapper">
+                        <Avatar :uid="targetId" type="user" width="100%" height="100%" class="profile-avatar" />
+                    </div>
+                    <div class="profile-name-row">
+                        <h3 class="profile-name">{{ friendInfo?.remark || userInfo?.user_name || '未知用户' }}</h3>
+                        <Male
+                            v-if="userInfo?.gender === ImTypes.Gender.GENDER_MALE"
+                            class="gender-icon male app-icon app-icon--xs"
+                        />
+                        <Female
+                            v-else-if="userInfo?.gender === ImTypes.Gender.GENDER_FEMALE"
+                            class="gender-icon female app-icon app-icon--xs"
+                        />
+                    </div>
+                    <div class="profile-id" v-if="friendInfo?.remark && userInfo?.user_name">
+                        <span>用户名: {{ userInfo.user_name }}</span>
+                    </div>
+                    <div class="profile-id profile-account" v-if="targetId">
+                        <span>账号: {{ targetId }}</span>
+                        <CusTooltip content="复制账号" placement="top">
+                            <el-icon class="copy-icon" @click="copyAccount">
+                                <CopyDocument />
+                            </el-icon>
+                        </CusTooltip>
+                    </div>
+                    <CusTooltip v-if="userInfo?.personal_signature" :content="userInfo.personal_signature" placement="top">
+                        <div class="profile-signature">
+                            “{{ userInfo.personal_signature }}”
+                        </div>
                     </CusTooltip>
                 </div>
-                <CusTooltip v-if="userInfo?.personal_signature" :content="userInfo.personal_signature" placement="top">
-                    <div class="profile-signature">
-                        “{{ userInfo.personal_signature }}”
-                    </div>
-                </CusTooltip>
             </div>
 
-            <!-- Settings Group 1: Remark -->
-            <div class="detail-group mt-15">
-                <div class="detail-item remark-item" :class="{ clickable: !!friendInfo }" @click="friendInfo && openEditRemark()">
-                    <span class="label">备注</span>
-                    <div class="value-wrapper">
-                        <CusTooltip :content="friendInfo?.remark || ''" placement="top">
-                            <span class="value" :class="{ muted: !friendInfo?.remark }">
-                                {{ friendInfo?.remark || '暂无备注' }}
-                            </span>
-                        </CusTooltip>
-                        <el-icon class="edit-icon" v-if="friendInfo">
-                            <Edit />
-                        </el-icon>
+            <div class="sidebar-sections">
+                <!-- Settings Group 1: Remark -->
+                <div class="detail-group">
+                    <div class="detail-item remark-item" :class="{ clickable: !!friendInfo }" @click="friendInfo && openEditRemark()">
+                        <span class="label">备注</span>
+                        <div class="value-wrapper">
+                            <CusTooltip :content="friendInfo?.remark || ''" placement="top">
+                                <span class="value" :class="{ muted: !friendInfo?.remark }">
+                                    {{ friendInfo?.remark || '暂无备注' }}
+                                </span>
+                            </CusTooltip>
+                            <el-icon class="edit-icon" v-if="friendInfo">
+                                <Edit />
+                            </el-icon>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Settings Group 2: Switches -->
-            <div class="detail-group mt-15">
-                <div class="detail-item action-toggle">
-                    <span class="label">置顶聊天</span>
-                    <CusSwitch :model-value="props.chat.is_top" :active-value="2" :inactive-value="1"
-                        @change="handleUpdatePinned" />
+                <!-- Settings Group 2: Switches -->
+                <div class="detail-group mt-15">
+                    <div class="detail-item action-toggle">
+                        <span class="label">置顶聊天</span>
+                        <CusSwitch :model-value="props.chat.is_top" :active-value="2" :inactive-value="1"
+                            @change="handleUpdatePinned" />
+                    </div>
+                    <div class="detail-item action-toggle">
+                        <span class="label">消息免打扰</span>
+                        <CusSwitch :model-value="props.chat.is_disturb" :active-value="2" :inactive-value="1"
+                            @change="handleUpdateDisturb" />
+                    </div>
+                    <div class="detail-item action-toggle" v-if="friendInfo">
+                        <span class="label">加入黑名单</span>
+                        <CusSwitch :model-value="friendInfo.blocked" :loading="blockLoading"
+                            @change="handleToggleBlocked" />
+                    </div>
                 </div>
-                <div class="detail-item action-toggle">
-                    <span class="label">消息免打扰</span>
-                    <CusSwitch :model-value="props.chat.is_disturb" :active-value="2" :inactive-value="1"
-                        @change="handleUpdateDisturb" />
-                </div>
-                <div class="detail-item action-toggle" v-if="friendInfo">
-                    <span class="label">加入黑名单</span>
-                    <CusSwitch :model-value="friendInfo.blocked" :loading="blockLoading"
-                        @change="handleToggleBlocked" />
-                </div>
-            </div>
 
-            <!-- Actions Section -->
-            <div class="actions-section">
-                <CusButton class="action-btn" type="normal" :show-icon="false" @click="clearChatData">
-                    清除聊天记录
-                </CusButton>
-                <CusButton class="action-btn danger mt-15" type="normal" :show-icon="false" @click="confirmDeleteFriend">
-                    删除好友
-                </CusButton>
+                <!-- Actions Section -->
+                <div class="actions-section">
+                    <CusButton class="action-btn" type="normal" :show-icon="false" @click="clearChatData">
+                        清除聊天记录
+                    </CusButton>
+                    <CusButton class="action-btn danger mt-15" type="normal" :show-icon="false" @click="confirmDeleteFriend">
+                        删除好友
+                    </CusButton>
+                </div>
             </div>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useUserStore } from '@/src/store/user';
 import { ImTypes } from '@shared/types';
+import { CACHE_CONFIG } from '@shared/config/storage';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { copyToClipboard } from '@/src/utils/clipboard';
+import { openPhotoViewer } from '@/src/utils/window';
 import { CopyDocument, Edit } from '@element-plus/icons-vue';
+import { Female, Male } from 'reicon-vue';
 import CusInputDialog from '@/src/components/CusInputDialog';
 import { useFriendActions } from '@/src/composables/useFriendActions';
+import { useUserCover } from '@/src/composables/useUserCover';
 import { updateSessionOptions, clearSessionMessages } from '@/src/composables/sessionActions';
 
 const props = defineProps<{
@@ -93,12 +120,28 @@ const props = defineProps<{
 const emit = defineEmits(['close']);
 
 const userStore = useUserStore();
-const { updateFriendRemark, toggleFriendBlocked, deleteFriend } = useFriendActions();
+const { updateFriendRemark, toggleFriendBlocked, deleteFriend, refreshUserInfoIfStale } = useFriendActions();
 const blockLoading = ref(false);
 
 const targetId = computed(() => extractTargetIdFromSessionId(props.chat.session_key, userStore.getUserID()) || 0);
 const friendInfo = computed(() => userStore.getFriend(targetId.value));
 const userInfo = computed(() => userStore.getUser(targetId.value));
+const { coverSrc, remoteCoverUrl, hasCustomCover, handleCoverError } = useUserCover(() => userInfo.value?.background);
+
+const previewCover = () => {
+    if (!hasCustomCover.value || !remoteCoverUrl.value) return;
+    void openPhotoViewer([remoteCoverUrl.value], 0);
+};
+
+watch(
+    targetId,
+    (uid) => {
+        if (uid > 0) {
+            void refreshUserInfoIfStale(uid, CACHE_CONFIG.userRefreshCooldownMs.activeView);
+        }
+    },
+    { immediate: true },
+);
 
 const copyAccount = () => copyToClipboard(String(targetId.value), {
     successMsg: '已复制',
@@ -188,7 +231,7 @@ const confirmDeleteFriend = async () => {
     .sidebar-content {
         flex: 1;
         overflow-y: auto;
-        padding: 20px;
+        padding: 0 0 20px;
         display: flex;
         flex-direction: column;
 
@@ -196,30 +239,90 @@ const confirmDeleteFriend = async () => {
             margin-top: 15px;
         }
 
+        .profile-hero {
+            flex-shrink: 0;
+            border-bottom: 1px solid var(--border-divider);
+
+            .cover-banner {
+                width: 100%;
+                height: 105px;
+                position: relative;
+                overflow: hidden;
+                background: #1e293b;
+
+                .cover-image {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    display: block;
+                    transition: transform 0.35s ease;
+                }
+
+                .cover-scrim {
+                    position: absolute;
+                    inset: 0;
+                    background: linear-gradient(
+                        180deg,
+                        rgba(15, 23, 42, 0.08) 0%,
+                        rgba(15, 23, 42, 0.02) 45%,
+                        rgba(15, 23, 42, 0.28) 100%
+                    );
+                    pointer-events: none;
+                }
+
+                &.clickable {
+                    cursor: pointer;
+
+                    &:hover .cover-image {
+                        transform: scale(1.03);
+                    }
+                }
+            }
+        }
+
         .profile-card {
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 0px 10px 24px 10px;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 10px;
+            padding: 0 16px 18px;
 
             .avatar-wrapper {
                 position: relative;
-                border-radius: 50%;
+                z-index: 2;
+                width: 68px;
+                height: 68px;
                 padding: 3px;
-                background: linear-gradient(135deg, var(--color-primary-light), var(--color-primary));
-                box-shadow: var(--shadow-sm);
-                margin-bottom: 12px;
+                margin: -34px auto 10px;
+                border-radius: 50%;
+                background: var(--bg-card);
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+                box-sizing: border-box;
                 display: inline-flex;
+                flex-shrink: 0;
             }
 
             .profile-avatar {
-                transition: transform 0.3s ease;
                 cursor: pointer;
+            }
 
-                &:hover {
-                    transform: scale(1.05);
+            .profile-name-row {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                max-width: 100%;
+                min-width: 0;
+
+                .gender-icon {
+                    flex-shrink: 0;
+
+                    &.male {
+                        color: #3b82f6;
+                    }
+
+                    &.female {
+                        color: #ec4899;
+                    }
                 }
             }
 
@@ -228,6 +331,7 @@ const confirmDeleteFriend = async () => {
                 font-weight: 600;
                 color: var(--text-title);
                 margin: 0;
+                @include ellipsis;
             }
 
             .profile-id {
@@ -258,14 +362,21 @@ const confirmDeleteFriend = async () => {
                 color: var(--text-secondary);
                 font-style: italic;
                 text-align: center;
-                max-width: 90%;
+                max-width: 100%;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                padding: 4px 8px;
+                padding: 4px 10px;
                 background-color: var(--surface-subtle);
                 border-radius: 6px;
+                box-sizing: border-box;
             }
+        }
+
+        .sidebar-sections {
+            padding: 14px 16px 0;
+            display: flex;
+            flex-direction: column;
         }
 
         .detail-group {
@@ -345,7 +456,7 @@ const confirmDeleteFriend = async () => {
         }
 
         .actions-section {
-            margin-top: 30px;
+            margin-top: 24px;
             display: flex;
             flex-direction: column;
 

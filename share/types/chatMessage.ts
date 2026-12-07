@@ -149,6 +149,28 @@ export interface ILocalCallMessage extends ILocalMessageBase {
     duration: number;
 }
 
+export interface ForwardSnapshotItem {
+    senderId: number;
+    senderName: string;
+    senderAvatar?: string;
+    sendTime: number;
+    msgType: MessageType;
+    content: string;
+    mediaUrl?: string;
+    meta?: Record<string, string>;
+}
+
+/**
+ * 合并转发聊天记录消息 (CHAT_FORWARD / GROUP_FORWARD)
+ */
+export interface ILocalForwardMessage extends ILocalMessageBase {
+    type: MessageType.CHAT_FORWARD | MessageType.GROUP_FORWARD;
+    title: string;
+    previewLines: string[];
+    totalCount: number;
+    items: ForwardSnapshotItem[];
+}
+
 /**
  * 联合类型：聊天消息
  */
@@ -159,6 +181,7 @@ export type IChatMessage =
     | ILocalAudioMessage
     | ILocalFileMessage
     | ILocalCallMessage
+    | ILocalForwardMessage
     | ILocalSystemMessage;
 // 未来可扩展其他类型
 

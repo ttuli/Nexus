@@ -16,6 +16,14 @@ import {
     buildVideoLocalMsg,
     buildWsPayloadFromLocalMsg,
 } from '@/src/utils/messageBuilder';
+import {
+    buildForwardedLocalMsg,
+    buildMergedForwardLocalMsg,
+    canForwardMessage,
+    sortMessagesForForward,
+    type ForwardSenderInfo,
+    type ForwardTarget,
+} from '@/src/utils/messageForward';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { extractVideoFrame } from '@/src/utils/mediaUtils';
 import { seqGt, seqPositive } from '@shared/utils/seq';
@@ -135,6 +143,9 @@ export function useChatPage() {
             if (!finalMsg) {
                 storedMsg.status = ImTypes.MessageStatus.MESSAGE_STATUS_FAILED;
                 return;
+            }
+            if (clientId && sessionKey) {
+                messageStore.registerPendingOutbound(clientId, sessionKey);
             }
             const result = await websocketService.send(finalMsg, clientId, sessionId);
             if (!result.success || !result.data?.sent) {
@@ -514,6 +525,223 @@ export function useChatPage() {
         return true;
     }
 
+    /**
+     * 批量删除本地消息（并记墓碑），全部完成后按受影响的 sessionKey 仅重算一次会话预览。
+     */
+    async function deleteMessages(msgs: IChatMessage[]): Promise<number> {
+        if (msgs.length === 0) return 0;
+
+        let removedCount = 0;
+        const affectedSessions = new Set<string>();
+
+        for (const msg of msgs) {
+            const sessionKey = msg.sessionKey || sessionStore.currentSessionKey;
+            const msgId = msg.msgId || '';
+            const clientId = msg.clientId || '';
+            if (!sessionKey || (!msgId && !clientId)) continue;
+
+            if (clientId) cancelUpload(clientId);
+
+            const removedFromDb = await messageService.deleteMessage(sessionKey, msgId, clientId);
+            const removedFromMemory = messageStore.removeMessage(msgId, clientId);
+            if (removedFromDb || removedFromMemory) {
+                removedCount++;
+                affectedSessions.add(sessionKey);
+            }
+        }
+
+        for (const key of affectedSessions) {
+            await refreshSummaryAfterDelete(key);
+        }
+
+        return removedCount;
+    }
+
+    /**
+     * 单条 / 逐条转发消息到一个或多个目标会话（复用已有 OSS URL，按时序串行发出）。
+     */
+    async function forwardMessages(
+        sourceMessages: IChatMessage[],
+        targets: ForwardTarget[],
+        note?: string,
+    ): Promise<{ sentCount: number; failedCount: number }> {
+        const forwardable = sortMessagesForForward(sourceMessages.filter(canForwardMessage));
+        if (forwardable.length === 0 || targets.length === 0) {
+            return { sentCount: 0, failedCount: 0 };
+        }
+
+        const meId = userStore.getUserID();
+        const noteText = (note ?? '').trim();
+        let sentCount = 0;
+        let failedCount = 0;
+
+        for (const target of targets) {
+            let session = sessionStore.getSession(target.sessionKey);
+            if (!session) {
+                session = sessionStore.upsertSession({
+                    session_key: target.sessionKey,
+                    type: target.sessionType,
+                });
+            }
+            const sessionId = session?.session_id || '';
+
+            if (target.sessionKey === sessionStore.currentSessionKey && messageStore.hasNewer) {
+                await returnToLatest();
+            }
+
+            let lastMsg: IChatMessage | null = null;
+            for (const source of forwardable) {
+                const localMsg = buildForwardedLocalMsg(
+                    source,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                );
+                if (!localMsg) {
+                    failedCount++;
+                    continue;
+                }
+                const storedMsg = messageStore.upsertMessage(localMsg);
+                await deliverMessage(
+                    storedMsg,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                    undefined,
+                    'forwardMessage',
+                );
+                if (storedMsg.status === ImTypes.MessageStatus.MESSAGE_STATUS_FAILED) {
+                    failedCount++;
+                } else {
+                    sentCount++;
+                }
+                lastMsg = storedMsg;
+            }
+
+            if (noteText) {
+                const { localMsg: noteLocal } = buildTextWsMessage(
+                    noteText,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                );
+                const storedNote = messageStore.upsertMessage(noteLocal);
+                await deliverMessage(
+                    storedNote,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                    undefined,
+                    'forwardNote',
+                );
+                lastMsg = storedNote;
+            }
+
+            if (lastMsg) {
+                refreshSessionSummary(target.sessionKey, lastMsg);
+            }
+        }
+
+        return { sentCount, failedCount };
+    }
+
+    /**
+     * 合并转发消息到一个或多个目标会话（将多条记录打包为 1 条聊天记录卡片发送，禁止嵌套）。
+     */
+    async function mergeForwardMessages(
+        sourceMessages: IChatMessage[],
+        title: string,
+        targets: ForwardTarget[],
+        resolveSender: (userId: number) => ForwardSenderInfo,
+        note?: string,
+    ): Promise<{ sentCount: number; failedCount: number }> {
+        const forwardable = sortMessagesForForward(sourceMessages.filter(canForwardMessage));
+        if (forwardable.length === 0 || targets.length === 0) {
+            return { sentCount: 0, failedCount: 0 };
+        }
+
+        const meId = userStore.getUserID();
+        const noteText = (note ?? '').trim();
+        let sentCount = 0;
+        let failedCount = 0;
+
+        for (const target of targets) {
+            let session = sessionStore.getSession(target.sessionKey);
+            if (!session) {
+                session = sessionStore.upsertSession({
+                    session_key: target.sessionKey,
+                    type: target.sessionType,
+                });
+            }
+            const sessionId = session?.session_id || '';
+
+            if (target.sessionKey === sessionStore.currentSessionKey && messageStore.hasNewer) {
+                await returnToLatest();
+            }
+
+            const localMsg = buildMergedForwardLocalMsg(
+                forwardable,
+                title,
+                sessionId,
+                target.sessionKey,
+                target.sessionType,
+                meId,
+                resolveSender,
+            );
+            if (!localMsg) {
+                failedCount++;
+                continue;
+            }
+
+            const storedMsg = messageStore.upsertMessage(localMsg);
+            await deliverMessage(
+                storedMsg,
+                sessionId,
+                target.sessionKey,
+                target.sessionType,
+                meId,
+                undefined,
+                'mergeForwardMessage',
+            );
+
+            let lastMsg: IChatMessage = storedMsg;
+            if (storedMsg.status === ImTypes.MessageStatus.MESSAGE_STATUS_FAILED) {
+                failedCount++;
+            } else {
+                sentCount++;
+            }
+
+            if (noteText) {
+                const { localMsg: noteLocal } = buildTextWsMessage(
+                    noteText,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                );
+                const storedNote = messageStore.upsertMessage(noteLocal);
+                await deliverMessage(
+                    storedNote,
+                    sessionId,
+                    target.sessionKey,
+                    target.sessionType,
+                    meId,
+                    undefined,
+                    'mergeForwardNote',
+                );
+                lastMsg = storedNote;
+            }
+
+            refreshSessionSummary(target.sessionKey, lastMsg);
+        }
+
+        return { sentCount, failedCount };
+    }
+
     return {
         inputText,
         isSending,
@@ -525,6 +753,9 @@ export function useChatPage() {
         loadMore,
         recallMessage,
         deleteMessage,
+        deleteMessages,
+        forwardMessages,
+        mergeForwardMessages,
         recallingMsgIds,
         isRecalling,
     };

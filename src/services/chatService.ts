@@ -2,7 +2,7 @@ import { toRaw } from 'vue';
 import { getHistory, getSession, getUserActiveSessions, getUserSessions, markSessionRead, recallMessage as recallMessageApi, updateSession as updateSessionApi } from '@/src/apis/message';
 import { ApiTypes, ImTypes, PartialExcept, ResourceType, UpdateAction } from '@shared/types';
 import { MessageStatus, MessageType, MessageExtraKey } from '@shared/types/proto';
-import { IChatMessage, ILocalSystemMessage } from '@shared/types/chatMessage';
+import { ForwardSnapshotItem, IChatMessage, ILocalForwardMessage, ILocalSystemMessage } from '@shared/types/chatMessage';
 import { toSeq, seqPositive, seqLt, seqGt, seqCompare, seqPlusOne, seqMax } from '@shared/utils/seq';
 
 import { convertNotificationToChatMessage } from '@/src/utils/messageConverter';
@@ -152,6 +152,55 @@ class ChatService {
                 endReason: this.extraNum(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_CALL_END_REASON),
                 duration: this.extraNum(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_DURATION),
             };
+        }
+
+        if (type === MessageType.CHAT_FORWARD || type === MessageType.GROUP_FORWARD) {
+            const rawPayload = this.extraStr(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD) ?? '';
+            let title = '聊天记录';
+            let previewLines: string[] = [];
+            let totalCount = 0;
+            let items: ForwardSnapshotItem[] = [];
+            if (rawPayload) {
+                try {
+                    const parsed = JSON.parse(rawPayload) as {
+                        title?: unknown;
+                        preview_lines?: unknown;
+                        total_count?: unknown;
+                        items?: unknown;
+                    };
+                    if (typeof parsed.title === 'string' && parsed.title) {
+                        title = parsed.title;
+                    }
+                    if (Array.isArray(parsed.preview_lines)) {
+                        previewLines = parsed.preview_lines.map(v => String(v ?? ''));
+                    }
+                    if (Array.isArray(parsed.items)) {
+                        items = parsed.items
+                            .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
+                            .map(it => ({
+                                senderId: this.normalizeNumber(it.sender_id),
+                                senderName: typeof it.sender_name === 'string' ? it.sender_name : '',
+                                senderAvatar: typeof it.sender_avatar === 'string' && it.sender_avatar ? it.sender_avatar : undefined,
+                                sendTime: this.normalizeNumber(it.send_time),
+                                msgType: this.normalizeNumber(it.msg_type) as MessageType,
+                                content: typeof it.content === 'string' ? it.content : '',
+                                mediaUrl: typeof it.media_url === 'string' && it.media_url ? it.media_url : undefined,
+                                meta: this.toStringMap(it.meta),
+                            }));
+                    }
+                    totalCount = this.normalizeNumber(parsed.total_count) || items.length;
+                } catch (e) {
+                    console.error('[ChatService] Failed to parse forward payload:', e);
+                }
+            }
+            return {
+                ...common,
+                type,
+                title,
+                previewLines,
+                totalCount,
+                items,
+            } as ILocalForwardMessage;
         }
 
         // 撤回通知的落库 msg_type 是 MSG_OP_RECALL（与群操作通知同为 NotifyMessage

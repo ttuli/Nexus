@@ -57,6 +57,25 @@ export const WINDOW_DEFAULTS = {
     },
 } as const;
 
+/**
+ * 语音通话悬浮窗布局。
+ * 主进程按此计算展开/收起后的窗口边界，渲染层按此绘制变形卡片与透明投影留白。
+ */
+export const CALL_WINDOW_LAYOUT = {
+    /** 透明窗口围绕悬浮卡片的四边留白，仅比可视区域大一圈，给紧凑投影留足空间不裁切 */
+    shadowPadding: 10,
+    /** 收起态胶囊尺寸 */
+    collapsedWidth: 216,
+    collapsedHeight: 60,
+    /** 展开态卡片尺寸 */
+    expandedWidth: 320,
+    expandedHeight: 272,
+    /** 展开时与屏幕工作区边缘的最小留白 */
+    screenMargin: 8,
+    /** 展开/收起变形动画时长（毫秒） */
+    morphDurationMs: 500,
+} as const;
+
 /** 各业务窗口的声明式属性配置 */
 export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
     [WindowKey.Login]: {
@@ -153,11 +172,16 @@ export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
         url: '/call',
         modal: false,
         frame: false,
-        resizable: true,
-        width: 400,
-        height: 600,
-        minWidth: 400,
-        minHeight: 600,
+        resizable: false,
+        maximizable: false,
+        alwaysOnTop: true,
+        transparent: true,
+        hasShadow: false,
+        backgroundColor: '#00000000',
+        width: CALL_WINDOW_LAYOUT.expandedWidth + CALL_WINDOW_LAYOUT.shadowPadding * 2,
+        height: CALL_WINDOW_LAYOUT.expandedHeight + CALL_WINDOW_LAYOUT.shadowPadding * 2,
+        minWidth: CALL_WINDOW_LAYOUT.expandedWidth + CALL_WINDOW_LAYOUT.shadowPadding * 2,
+        minHeight: CALL_WINDOW_LAYOUT.expandedHeight + CALL_WINDOW_LAYOUT.shadowPadding * 2,
         webPreferences: {
             // 通话窗是新开的，用户还没在里面产生过交互，默认自动播放策略会拦掉
             // `new Audio().play()` —— 而来电铃声恰恰必须在用户操作之前就响起。

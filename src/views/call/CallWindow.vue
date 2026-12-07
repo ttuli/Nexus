@@ -1,8 +1,6 @@
 <template>
   <div class="call-window-wrapper">
-    <TitleBar theme="dark" :needMax="true"></TitleBar>
     <PrivateCall
-      class="main-content"
       :call-id="callId"
       :peer-id="peerId"
       :session-key="sessionKey"
@@ -37,18 +35,10 @@ onMounted(signalWindowReady);
 <style scoped lang="scss">
 .call-window-wrapper {
   position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  right: 0;
-  background-color: #1a1a1a;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-
-  .main-content {
-    width: 100%;
-    height: 100%;
-  }
+  inset: 0;
+  background: transparent;
+  overflow: hidden;
+  // 覆盖 App.vue .container 的全局 drag，避免吞掉收起胶囊态单击展开与自定义拖拽指针事件
+  -webkit-app-region: no-drag;
 }
 </style>

@@ -23,7 +23,7 @@
         </div>
 
         <!-- 滚轮不会触发菜单的外部点击关闭，菜单是 fixed 定位，内容滚走后就对不上了，主动关掉 -->
-        <div ref="listRef" class="history-list scroll-bar-thin" @scroll.passive="handleScroll" @wheel.passive="closeMenu">
+        <div ref="listRef" class="history-list scroll-bar-thin" @scroll.passive="handleScroll" @wheel.passive="contextMenu.close()">
             <!-- 容器常驻，不随有无消息 v-if：与行同批新建时，行的 ref 回调触发时还没插进文档，
                  量出的高度是 0，要等 ResizeObserver 下一帧才校正，首屏滚到底会停在半路 -->
             <div class="virtual-container" :style="{ height: `${virtualizer.getTotalSize()}px` }">
@@ -78,9 +78,6 @@
         </div>
 
         <div v-if="hasNewer" class="back-to-latest" @click="showLatestPage">回到最新</div>
-
-        <ContextMenu v-model:visible="menuVisible" :x="menuX" :y="menuY" :options="MENU_OPTIONS"
-            @select="handleMenuSelect" @close="menuTarget = null" />
     </div>
 </template>
 
@@ -97,7 +94,7 @@ import { useMessageHistory } from '@/src/composables/useMessageHistory';
 import { signalWindowReady } from '@/src/utils/window';
 import { isGroupSession } from '@/src/utils/sessionUtils';
 import { startOfDay, formatDateDivider } from '@/src/utils/messageTime';
-import ContextMenu, { type MenuOption } from '@/src/components/ContextMenu.vue';
+import contextMenu from '@/src/components/ContextMenu';
 import HistoryMessageItem from './components/HistoryMessageItem.vue';
 
 /** 顶部「加载中 / 没有更早的消息了」所占高度，同时是虚拟列表的 paddingStart（底部有更新的消息时也留这么高） */
@@ -319,7 +316,7 @@ const openSession = async (key: string) => {
     cancelPendingScrollCheck();
     lastScrollTop = 0;
     // 菜单里记的是上一个会话的消息，不能再拿它按新会话跳转
-    closeMenu();
+    contextMenu.close();
     keywordInput.value = '';
     activeCategory.value = undefined;
     focusSearch();
@@ -343,32 +340,10 @@ const jumpTo = (message: IChatMessage) => {
 
 // ─── 右键菜单 ───────────────────────────────────────────────────────────────
 
-const MENU_OPTIONS: MenuOption[] = [
-    { label: '跳转到此处', key: 'jump', icon: Gps },
-];
-
-const menuVisible = ref(false);
-const menuX = ref(0);
-const menuY = ref(0);
-/** 弹出菜单时右键的那条消息（虚拟列表滚动时行会被卸载，所以记消息本身而不是行） */
-const menuTarget = ref<IChatMessage | null>(null);
-
 const openMenu = (event: MouseEvent, message: IChatMessage) => {
-    menuTarget.value = message;
-    menuX.value = event.clientX;
-    menuY.value = event.clientY;
-    menuVisible.value = true;
-};
-
-const closeMenu = () => {
-    menuVisible.value = false;
-    menuTarget.value = null;
-};
-
-const handleMenuSelect = (option: MenuOption) => {
-    const target = menuTarget.value;
-    if (!target) return;
-    if (option.key === 'jump') jumpTo(target);
+    contextMenu.open(event, [
+        { label: '跳转到此处', key: 'jump', icon: Gps, onClick: () => jumpTo(message) },
+    ]);
 };
 
 // ─── 窗口参数 ───────────────────────────────────────────────────────────────
@@ -388,6 +363,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    contextMenu.close();
     clearTimeout(keywordTimer);
     cancelPendingScrollCheck();
     windowService.offWindowData();

@@ -161,11 +161,13 @@ export const wsRouteTable: Record<number, MessageHandler> = {
     [ImTypes.MessageType.CHAT_AUDIO]: handleChatMessage,
     // 通话记录：终态时由服务端铸造的普通聊天消息，走常规链路（含未读累计）
     [ImTypes.MessageType.CHAT_CALL]: handleChatMessage,
+    [ImTypes.MessageType.CHAT_FORWARD]: handleChatMessage,
     [ImTypes.MessageType.GROUP_IMAGE]: handleChatMessage,
     [ImTypes.MessageType.GROUP_FILE]: handleChatMessage,
     [ImTypes.MessageType.GROUP_VIDEO]: handleChatMessage,
     [ImTypes.MessageType.GROUP_AUDIO]: handleChatMessage,
     [ImTypes.MessageType.GROUP_TEXT]: handleChatMessage,
+    [ImTypes.MessageType.GROUP_FORWARD]: handleChatMessage,
 
 
     [ImTypes.MessageType.FRIEND_REQUEST]: handleNotification,

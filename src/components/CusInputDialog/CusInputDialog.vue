@@ -1,9 +1,11 @@
 <template>
     <ModalBackground :visible="visible" :zIndex="10000" :close-on-backdrop="false">
         <div class="cus-input-dialog-card">
+            <button v-if="showClose" type="button" class="window-close-btn" aria-label="关闭" @click="handleCancel">
+                <X class="app-icon app-icon--xs" />
+            </button>
             <div class="dialog-header">
                 <h3 class="title">{{ title }}</h3>
-                <button v-if="showClose" class="close-btn" @click="handleCancel">×</button>
             </div>
             <div class="dialog-body">
                 <div class="input-wrap">
@@ -38,6 +40,7 @@
 <script setup lang="ts">
 import { ref, nextTick, onBeforeUnmount } from 'vue';
 import { ElMessage } from 'element-plus';
+import { X } from 'reicon-vue';
 
 interface Props {
     title?: string;
@@ -114,7 +117,10 @@ defineExpose({ open });
 </script>
 
 <style lang="scss" scoped>
+@use "@/src/style/_mixins.scss" as *;
+
 .cus-input-dialog-card {
+    position: relative;
     background: $bg-card;
     border: 1px solid $color-border;
     width: 400px;
@@ -144,37 +150,20 @@ defineExpose({ open });
     }
 }
 
+.window-close-btn {
+    @include window-close-button;
+}
+
 .dialog-header {
-    padding: 20px 24px 12px;
+    padding: 20px 48px 12px 24px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
 
     .title {
         margin: 0;
         font-size: 18px;
         font-weight: 600;
         color: $color-text-primary;
-    }
-
-    .close-btn {
-        background: none;
-        border: none;
-        font-size: 20px;
-        color: $color-text-secondary;
-        cursor: pointer;
-        width: 24px;
-        height: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-        transition: background-color 0.2s;
-
-        &:hover {
-            background-color: $bg-hover;
-            color: $color-text-primary;
-        }
     }
 }
 

@@ -67,6 +67,11 @@
                     <span>{{ callText }}</span>
                 </div>
 
+                <div v-else-if="kind === 'forward'" class="text">
+                    <span>[聊天记录] </span>
+                    <HighlightText :text="(message as ILocalForwardMessage).title || '聊天记录'" :keyword="keyword" />
+                </div>
+
                 <div v-else class="text placeholder">{{ fallbackText }}</div>
             </div>
         </div>
@@ -78,7 +83,7 @@ import { computed } from 'vue';
 import { CallCalling, Play, Soundwave } from 'reicon-vue';
 import type {
     IChatMessage, ILocalTextMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage,
-    ILocalAudioMessage, ILocalCallMessage,
+    ILocalAudioMessage, ILocalCallMessage, ILocalForwardMessage,
 } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
@@ -121,7 +126,7 @@ const senderName = computed(() => {
     return resolveName.value(props.message.fromUserId) || `用户${props.message.fromUserId}`;
 });
 
-const kind = computed<'text' | 'image' | 'video' | 'file' | 'audio' | 'call' | 'other'>(() => {
+const kind = computed<'text' | 'image' | 'video' | 'file' | 'audio' | 'call' | 'forward' | 'other'>(() => {
     switch (props.message.type) {
         case MessageType.CHAT_TEXT:
         case MessageType.GROUP_TEXT:
@@ -140,6 +145,9 @@ const kind = computed<'text' | 'image' | 'video' | 'file' | 'audio' | 'call' | '
             return 'audio';
         case MessageType.CHAT_CALL:
             return 'call';
+        case MessageType.CHAT_FORWARD:
+        case MessageType.GROUP_FORWARD:
+            return 'forward';
         default:
             return 'other';
     }

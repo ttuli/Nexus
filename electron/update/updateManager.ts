@@ -36,6 +36,7 @@ import {
     UpdatePromptAction,
     UpdatePromptInfo,
     UpdateState,
+    UpdateWhatsNewInfo,
 } from '@shared/types';
 import {
     UpgradeRequiredInfo,
@@ -44,35 +45,20 @@ import {
     onUpdateWindowClosed,
     onUpgradeRequired,
 } from './updateSignals';
+import {
+    InstallRecord,
+    ReleaseUpdateMode,
+    compareVersions,
+    normalizeReleaseNotes,
+    resolveStartupWhatsNew,
+} from './whatsNew';
 import { setupUpdateIpcHandlers } from './ipcHandlers';
 
 // electron-updater 是 CommonJS 包，导出挂在 getter 上，ESM 下具名导入会被 Node 拒绝，只能取默认导出再解构
 const { autoUpdater, CancellationToken } = electronUpdater;
 type CancellationTokenInstance = InstanceType<typeof CancellationToken>;
 
-/**
- * 发版时指定的更新方式，取自 latest.yml 的 vendor.updateMode，缺省或不认识的值按 prompt 处理。
- * 强制更新不在这里指定，由服务端的最低版本（etcd config/app.min_version）决定。
- */
-type ReleaseUpdateMode = 'prompt' | 'silent';
-
-interface InstallRecord {
-    version: string;
-    attempts: number;
-}
-
 type Shutdown = (onQuit: () => void) => void;
-
-/** 比较 x.y.z，忽略预发布后缀；非法版本按 0.0.0 处理 */
-function compareVersions(a: string, b: string): number {
-    const parse = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1) ?? ['0', '0', '0']).map(Number);
-    const pa = parse(a);
-    const pb = parse(b);
-    for (let i = 0; i < 3; i++) {
-        if (pa[i] !== pb[i]) return pa[i] - pb[i];
-    }
-    return 0;
-}
 
 /** electron-builder 把 releaseInfo.vendor 原样写进 latest.yml，electron-updater 解析时也原样保留 */
 function releaseUpdateMode(info: UpdateInfo): ReleaseUpdateMode {
@@ -80,20 +66,14 @@ function releaseUpdateMode(info: UpdateInfo): ReleaseUpdateMode {
     return mode === 'silent' ? 'silent' : 'prompt';
 }
 
-/** 更新说明规整为纯文本：部分来源给的是 HTML，渲染层一律按文本展示，不走 v-html */
-function normalizeReleaseNotes(notes: UpdateInfo['releaseNotes']): string | undefined {
-    if (!notes) return undefined;
-    const text = typeof notes === 'string'
-        ? notes
-        : notes.map((n) => n.note ?? '').filter(Boolean).join('\n\n');
-    const plain = text
-        .replace(/\r\n?/g, '\n')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/(p|li|h\d)>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    return plain || undefined;
+function getBundledReleaseNotes(): string {
+    return typeof __APP_RELEASE_NOTES__ === 'string' ? __APP_RELEASE_NOTES__ : '';
+}
+
+function getBuildUpdateMode(): ReleaseUpdateMode {
+    return typeof __APP_BUILD_UPDATE_MODE__ === 'string' && __APP_BUILD_UPDATE_MODE__ === 'silent'
+        ? 'silent'
+        : 'prompt';
 }
 
 /** electron-updater 的错误信息常带整段堆栈和请求头，只取首行给用户看 */
@@ -132,6 +112,10 @@ export class UpdateManager {
     private installing = false;
     /** 退出被推迟，进程留在后台等下载完成 */
     private quitDeferred = false;
+    /** 更新完成后首次启动待展示的当前版本说明 */
+    private whatsNew: UpdateWhatsNewInfo | null = null;
+    /** 正在或已完成后台静默下载的版本号，用于区分无感安装与用户手动安装 */
+    private silentVersion = '';
     private initialized = false;
 
     public init(shutdown: Shutdown): void {
@@ -152,6 +136,8 @@ export class UpdateManager {
         app.on('before-quit', (event) => this.onBeforeQuit(event));
         app.on('quit', (_event, exitCode) => this.onAppQuit(exitCode));
 
+        // 必须先于 reconcileInstallRecord() 执行，否则会提前删掉安装记录里的 silent 标记
+        this.prepareWhatsNew();
         this.reconcileInstallRecord();
         if (this.canAutoUpdate()) {
             this.cleanInstalledUpdate();
@@ -216,10 +202,14 @@ export class UpdateManager {
     /** 无感更新：后台静默下载，下完等下次正常退出时由 autoInstallOnAppQuit 静默安装 */
     private async downloadSilently(version: string): Promise<void> {
         this.silentDownloading = true;
+        this.silentVersion = version;
         try {
             await this.ensureDownload();
             console.info(`[UpdateManager] ${version} 已在后台下载完成，下次退出时安装`);
         } catch (error) {
+            if (this.silentVersion === version) {
+                this.silentVersion = '';
+            }
             // 转入强制更新时会取消后台下载，不算失败
             if (!isUpgradeRequired()) {
                 console.warn('[UpdateManager] 后台下载失败，下次启动重试:', briefError(error));
@@ -257,6 +247,19 @@ export class UpdateManager {
         }
     }
 
+    // ==================== 更新完成说明 ====================
+
+    public getWhatsNew(): UpdateWhatsNewInfo | null {
+        return this.whatsNew;
+    }
+
+    public ackWhatsNew(): void {
+        if (!this.whatsNew) return;
+        const version = this.whatsNew.version;
+        this.whatsNew = null;
+        storage.set(StorageKeys.UPDATE_LAST_VERSION, version);
+    }
+
     // ==================== 可选更新提示 ====================
 
     public getPrompt(): UpdatePromptInfo | null {
@@ -287,6 +290,11 @@ export class UpdateManager {
     /** 打开更新窗口下载 info 对应的版本。更新窗口已经开着（含强制更新）就只把它唤到前面 */
     private openOptionalUpdate(info: UpdatePromptInfo): void {
         this.prompt = null;
+        this.silentVersion = '';
+        const record = storage.get<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD);
+        if (record && record.version === info.version && record.silent) {
+            storage.set<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD, { ...record, silent: false });
+        }
         if (this.state) {
             windowManager.showWindow(WindowKey.Update);
             return;
@@ -306,6 +314,7 @@ export class UpdateManager {
     private async enterForcedMode(info: UpgradeRequiredInfo): Promise<void> {
         console.warn(`[UpdateManager] 服务端要求更新：当前 ${getAppVersion()}，最低 ${info.minVersion || '未知'}`);
         this.prompt = null;
+        this.silentVersion = '';
         this.minVersion = info.minVersion;
         this.cancelDownload();
         this.setState({ mode: 'forced', phase: 'checking', serverMessage: info.message });
@@ -461,7 +470,7 @@ export class UpdateManager {
         if (phase !== 'downloaded' && phase !== 'installing' && phase !== 'install-failed') return;
 
         this.installing = true;
-        this.recordInstallAttempt(target);
+        this.recordInstallAttempt(target, false);
         this.patch({ phase: 'installing', error: undefined });
         // isSilent：NSIS 配的是 oneClick: false，不静默的话每次更新都要再走一遍安装向导
         // isForceRunAfter：装完自动重新打开
@@ -512,7 +521,7 @@ export class UpdateManager {
      */
     private onAppQuit(exitCode: number): void {
         if (exitCode !== 0 || this.installing || !this.downloadedVersion || !autoUpdater.autoInstallOnAppQuit) return;
-        this.recordInstallAttempt(this.downloadedVersion);
+        this.recordInstallAttempt(this.downloadedVersion, this.silentVersion === this.downloadedVersion);
     }
 
     // ==================== 窗口与兜底出口 ====================
@@ -624,6 +633,26 @@ export class UpdateManager {
         }
     }
 
+    private prepareWhatsNew(): void {
+        const currentVersion = getAppVersion();
+        const loginHistory = storage.get<unknown[]>(StorageKeys.LOGIN_HISTORY);
+        const resolution = resolveStartupWhatsNew({
+            isPackaged: this.canAutoUpdate(),
+            currentVersion,
+            lastVersion: storage.get<string>(StorageKeys.UPDATE_LAST_VERSION),
+            installRecord: storage.get<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD),
+            hasLoginHistory: Array.isArray(loginHistory) && loginHistory.length > 0,
+            rawReleaseNotes: getBundledReleaseNotes(),
+            buildUpdateMode: getBuildUpdateMode(),
+        });
+
+        if (resolution.action === 'commit') {
+            storage.set(StorageKeys.UPDATE_LAST_VERSION, currentVersion);
+        } else if (resolution.action === 'show') {
+            this.whatsNew = resolution.info;
+        }
+    }
+
     /** 启动时核对上次的自动安装：已升到目标版本说明装成功了，清掉记录 */
     private reconcileInstallRecord(): void {
         const record = storage.get<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD);
@@ -637,10 +666,10 @@ export class UpdateManager {
         return !!version && record?.version === version && record.attempts >= UPDATE_CONFIG.maxAutoInstallAttempts;
     }
 
-    private recordInstallAttempt(version: string): void {
+    private recordInstallAttempt(version: string, silent: boolean): void {
         const record = storage.get<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD);
         const attempts = record?.version === version ? record.attempts + 1 : 1;
-        storage.set<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD, { version, attempts });
+        storage.set<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD, { version, attempts, silent });
     }
 }
 

@@ -6,7 +6,7 @@
 import {
     ImTypes, IChatMessage, ILocalTextMessage, ILocalImageMessage,
     ILocalVideoMessage, ILocalAudioMessage, ILocalFileMessage, ILocalSystemMessage,
-    ILocalCallMessage,
+    ILocalCallMessage, ILocalForwardMessage,
 } from '@shared/types';
 import { seqPositive, toSeq } from '@shared/utils/seq';
 import { generateGroupSessionId } from './sessionUtils';
@@ -67,6 +67,13 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
                 contentObj = callMsg;
                 break;
             }
+            case ImTypes.MessageType.CHAT_FORWARD:
+            case ImTypes.MessageType.GROUP_FORWARD: {
+                const fwdMsg = ImTypes.ForwardMessage.decode(wsMsg.payload);
+                base = fwdMsg.base;
+                contentObj = fwdMsg;
+                break;
+            }
             default:
                 return null;
         }
@@ -80,7 +87,18 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
     }
 
     // 服务端持久化后在 WSMessage 层回填真实的 msg_id / session_id / msg_seq，
-    // Payload 内 BaseMessage 保持发送方原值（msg_id 为空、seq 为 0），非空时以顶层为准
+    // Payload 内 BaseMessage 保持发送方原值（msg_id 为空、seq 为 0、status 为 SENDING），
+    // 非空/正数时以顶层为准，并将已持久化消息的发送中状态规整为 DELIVERED。
+    const isServerPersisted = Boolean(wsMsg.msg_id) || seqPositive(wsMsg.msg_seq);
+    const rawStatus = (base.status as unknown as ImTypes.MessageStatus) || ImTypes.MessageStatus.MESSAGE_STATUS_UNSPECIFIED;
+    const normalizedStatus = isServerPersisted && (
+        rawStatus === ImTypes.MessageStatus.MESSAGE_STATUS_UNSPECIFIED
+        || rawStatus === ImTypes.MessageStatus.MESSAGE_STATUS_SENDING
+        || rawStatus === ImTypes.MessageStatus.MESSAGE_STATUS_SENT
+    )
+        ? ImTypes.MessageStatus.MESSAGE_STATUS_DELIVERED
+        : rawStatus;
+
     const commonFields = {
         msgId: wsMsg.msg_id || base.msg_id || '',
         sessionId: wsMsg.session_id || base.session_id || '',
@@ -89,7 +107,7 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
         target: base.target || 0,
         sendTime: base.send_time || 0,
         seq: seqPositive(wsMsg.msg_seq) ? toSeq(wsMsg.msg_seq) : toSeq(base.msg_seq),
-        status: (base.status as unknown as ImTypes.MessageStatus) || ImTypes.MessageStatus.MESSAGE_STATUS_UNSPECIFIED,
+        status: normalizedStatus,
         isRead: false,
         clientId: base.client_id || '',
         ext: base.ext || undefined
@@ -173,6 +191,28 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
             endReason: callMsg.end_reason || 0,
             duration: callMsg.duration || 0,
         } as ILocalCallMessage;
+    }
+
+    if (wsMsg.type === ImTypes.MessageType.CHAT_FORWARD || wsMsg.type === ImTypes.MessageType.GROUP_FORWARD) {
+        const fwdMsg = contentObj as ImTypes.ForwardMessage;
+        const items = (fwdMsg.items || []).map(item => ({
+            senderId: item.sender_id || 0,
+            senderName: item.sender_name || '',
+            senderAvatar: item.sender_avatar || undefined,
+            sendTime: item.send_time || 0,
+            msgType: (item.msg_type || ImTypes.MessageType.CHAT_TEXT) as ImTypes.MessageType,
+            content: item.content || '',
+            mediaUrl: item.media_url || undefined,
+            meta: item.meta && Object.keys(item.meta).length > 0 ? { ...item.meta } : undefined,
+        }));
+        return {
+            ...commonFields,
+            type: wsMsg.type,
+            title: fwdMsg.title || '聊天记录',
+            previewLines: fwdMsg.preview_lines || [],
+            totalCount: fwdMsg.total_count || items.length,
+            items,
+        } as ILocalForwardMessage;
     }
 
     return null;
@@ -399,6 +439,10 @@ export function getLastContent(
         case ImTypes.MessageType.CHAT_CALL:
             // 与气泡文案同源，保证会话预览与聊天内容一致
             content = formatCallMessage(message as ILocalCallMessage, meId);
+            break;
+        case ImTypes.MessageType.CHAT_FORWARD:
+        case ImTypes.MessageType.GROUP_FORWARD:
+            content = '[聊天记录]';
             break;
         case ImTypes.MessageType.GROUP_OP_NOTIFICATION:
         case ImTypes.MessageType.MSG_OP_RECALL:

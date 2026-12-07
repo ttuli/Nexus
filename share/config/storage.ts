@@ -14,6 +14,7 @@ export const StorageKeys = {
     DB_KEY_SHARED: 'dbKey.shared',                     // shared.db 的加密密钥（设备级，跨账号共享）
     UPDATE_SKIPPED_VERSION: 'update.skippedVersion',   // 用户选择「跳过此版本」的版本号
     UPDATE_INSTALL_RECORD: 'update.installRecord',     // 自动安装尝试记录，用于识别「装了没生效」的死循环
+    UPDATE_LAST_VERSION: 'update.lastVersion',         // 上次确认运行过的版本号
 } as const;
 
 /** 用户私有库 {userId}.db 的密钥存储键（每个账号一把独立密钥） */
@@ -49,14 +50,17 @@ export const CACHE_CONFIG = {
     maxLoginHistory: 5,
     /** 按名称搜索用户/群组时的默认分页大小 */
     defaultSearchLimit: 20,
+    /** 用户信息 SWR 静默强刷冷却时间（毫秒） */
+    userRefreshCooldownMs: {
+        /** 主动查看入口（名片弹层、好友详情、私聊侧栏） */
+        activeView: 60 * 1000,
+        /** 低频后台同步入口（切换私聊会话） */
+        sessionSwitch: 5 * 60 * 1000,
+    },
 } as const;
 
 /** 本地文件缓存与自定义协议响应配置 */
 export const FILE_CACHE_CONFIG = {
-    /** 本地缩略图默认最大宽度 */
-    maxWidth: 280,
-    /** 本地缩略图默认 JPEG 压缩质量 */
-    quality: 85,
     /** localcache:// 响应缓存头 */
     httpCacheControl: 'max-age=31536000',
     /** 按 CacheOptionType 映射的默认 Content-Type */

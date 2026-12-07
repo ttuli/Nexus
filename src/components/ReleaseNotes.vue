@@ -3,6 +3,7 @@
         <div v-if="!hideVersionHeader" class="version-row">
             <span class="version-tag">v{{ version }}</span>
             <span v-if="currentVersion" class="current-version">当前版本 v{{ currentVersion }}</span>
+            <span v-else-if="previousVersion" class="current-version">从 v{{ previousVersion }} 升级</span>
         </div>
         <!-- 按纯文本逐行结构化渲染（主进程已剥掉 HTML），不走 v-html -->
         <div class="notes scroll-bar-normal" :class="{ embedded }" :style="{ maxHeight }">
@@ -24,7 +25,7 @@
 <script setup lang="ts">
 /**
  * 新版本信息：版本号 + 更新说明。
- * 更新提示框（CusDialog 内容区）与更新窗口共用。
+ * 更新提示框与更新窗口共用。
  */
 import { computed } from 'vue'
 
@@ -36,6 +37,7 @@ type NoteBlock =
 const props = withDefaults(defineProps<{
     version: string
     currentVersion?: string
+    previousVersion?: string
     notes?: string
     /** 说明区最大高度，超出滚动 */
     maxHeight?: string
@@ -45,6 +47,7 @@ const props = withDefaults(defineProps<{
     embedded?: boolean
 }>(), {
     currentVersion: '',
+    previousVersion: '',
     notes: '',
     maxHeight: '180px',
     hideVersionHeader: false,
@@ -140,6 +143,16 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
             border: none;
             border-radius: 0;
             background: transparent;
+        }
+
+        [data-theme='dark'] & {
+            &::-webkit-scrollbar-thumb {
+                background-color: rgba(148, 163, 184, 0.28);
+
+                &:hover {
+                    background-color: rgba(148, 163, 184, 0.48);
+                }
+            }
         }
     }
 

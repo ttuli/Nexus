@@ -1,8 +1,8 @@
 <template>
     <ModalBackground :visible="visible" :zIndex="10000" :close-on-backdrop="false">
         <div class="cus-dialog-card">
-            <button v-if="showClose" class="close-btn" @click="handleClose">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            <button v-if="showClose" type="button" class="window-close-btn" aria-label="关闭" @click="handleClose">
+                <X class="app-icon app-icon--xs" />
             </button>
             <div class="cus-dialog-header">
                 <div v-if="status" :class="['status-icon-wrapper', status]">
@@ -35,6 +35,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { X } from 'reicon-vue';
 import { DialogResult, DialogStatus } from './types';
 
 interface Props {
@@ -111,34 +112,15 @@ defineExpose({ open });
     transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.close-btn {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    background: transparent;
-    border: none;
-    color: $color-text-placeholder;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    transition: all 0.2s;
-    z-index: 10;
-    padding: 0;
-
-    &:hover {
-        background: var(--bg-hover);
-        color: $color-text-title;
-    }
+.window-close-btn {
+    @include window-close-button(38px, 36px, 10);
 }
 
 .cus-dialog-header {
     display: flex;
     flex-direction: row;
     align-items: center;
+    padding-right: 28px;
     margin-bottom: 10px;
 
     .status-icon-wrapper {

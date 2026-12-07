@@ -35,17 +35,22 @@ body {
 
 // thin: 非常薄，不期望交互，只是能看见位置 (4px)
 .scroll-bar-thin {
-    @include scrollbar-style(4px, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.2));
+    @include scrollbar-style(4px, var(--scrollbar-thumb-thin), var(--scrollbar-thumb-thin-hover));
 }
 
 // normal: 可交互可看见但不能太厚 (6px)
 .scroll-bar-normal {
-    @include scrollbar-style(6px, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.35));
+    @include scrollbar-style(6px, var(--scrollbar-thumb), var(--scrollbar-thumb-hover));
 }
 
 // thick: normal稍微厚一点 (10px - 接近原生但稍微美化)
 .scroll-bar-thick {
-    @include scrollbar-style(10px, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.4));
+    @include scrollbar-style(10px, var(--scrollbar-thumb-thick), var(--scrollbar-thumb-thick-hover));
+}
+
+// 全局多行输入框默认细滚动条（跟随明暗主题变量）
+textarea {
+    @include scrollbar-style(4px, var(--scrollbar-thumb-thin), var(--scrollbar-thumb-thin-hover));
 }
 
 /* 全局统一 Tooltip 样式（CusTooltip） */

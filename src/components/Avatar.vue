@@ -1,22 +1,42 @@
 <template>
-    <div class="avatar" :class="{ 'disabled-click': props.disableClick }" @click="handleClick">
+    <div ref="avatarRef" class="avatar" :class="{ 'disabled-click': !isClickable }" @click="handleClick">
         <img :src="avatarSrc" alt="加载失败" class="avatar-img" decoding="async" @error="handleError">
     </div>
 </template>
 
+<script lang="ts">
+export type AvatarClickMode = 'preview' | 'custom' | 'none';
+
+export interface AvatarClickPayload {
+    event: MouseEvent;
+    uid: number;
+    type: string;
+    rect: DOMRect;
+    rawUrl: string;
+}
+</script>
+
 <script lang="ts" setup>
-import defaultImg from '@/src/assets/avatar/default.png'
-import defaultGroupImg from '@/src/assets/avatar/defaultg.png'
+import { computed, ref, watch } from 'vue';
+import defaultImg from '@/src/assets/avatar/default.png';
+import defaultGroupImg from '@/src/assets/avatar/defaultg.png';
+import { userService, groupService } from '@/src/services';
+import { openPhotoViewer } from '@/src/utils/window';
+import { useUserStore } from '@/src/store/user';
+import { useGroupStore } from '@/src/store/group';
+import { toResourceUrl } from '@/src/utils/resourceUrl';
+import { CacheOptionType } from '@shared/types';
 
 const props = withDefaults(
     defineProps<{
-        type?: string
-        uid: number
-        radius?: string
-        width?: string
-        height?: string
-        disableClick?: boolean
-        overrideSrc?: string
+        type?: string;
+        uid: number;
+        radius?: string;
+        width?: string;
+        height?: string;
+        disableClick?: boolean;
+        clickMode?: AvatarClickMode;
+        overrideSrc?: string;
     }>(),
     {
         type: 'user',
@@ -24,20 +44,20 @@ const props = withDefaults(
         width: '40px',
         height: '40px',
         disableClick: false,
-        overrideSrc: ''
-    }
-)
+        clickMode: 'preview',
+        overrideSrc: '',
+    },
+);
 
-import { computed, onMounted } from 'vue'
-import { userService, groupService } from '@/src/services'
-import { openPhotoViewer } from '@/src/utils/window'
-import { useUserStore } from '@/src/store/user';
-import { useGroupStore } from '@/src/store/group';
-import { toResourceUrl } from '@/src/utils/resourceUrl';
-import { CacheOptionType } from '@shared/types';
+const emit = defineEmits<{
+    (e: 'click', payload: AvatarClickPayload): void;
+}>();
 
 const userStore = useUserStore();
 const groupStore = useGroupStore();
+const avatarRef = ref<HTMLElement | null>(null);
+
+const isClickable = computed(() => !props.disableClick && props.clickMode !== 'none');
 
 const fallbackUrl = computed(() => (props.type === 'user' ? defaultImg : defaultGroupImg));
 
@@ -55,38 +75,62 @@ const avatarSrc = computed(() => {
     if (props.overrideSrc) return props.overrideSrc;
     if (!remoteAvatarUrl.value) return fallbackUrl.value;
     return toResourceUrl(remoteAvatarUrl.value, {
-        cacheType: CacheOptionType.AVATAR
+        cacheType: CacheOptionType.AVATAR,
     });
 });
 
 const handleError = (e: Event) => {
     const target = e.target as HTMLImageElement;
     target.src = fallbackUrl.value;
-}
+};
 
-const handleClick = () => {
-    if (props.disableClick) return;
-    if (!rawAvatarUrl.value) return;
-    openPhotoViewer([rawAvatarUrl.value], 0);
-}
+const handleClick = (event: MouseEvent) => {
+    if (!isClickable.value) return;
+    const rect = avatarRef.value?.getBoundingClientRect() ?? new DOMRect();
+    const payload: AvatarClickPayload = {
+        event,
+        uid: props.uid,
+        type: props.type,
+        rect,
+        rawUrl: rawAvatarUrl.value,
+    };
 
-onMounted(async () => {
+    if (props.clickMode === 'custom') {
+        event.stopPropagation();
+        emit('click', payload);
+        return;
+    }
+
+    if (rawAvatarUrl.value) {
+        openPhotoViewer([rawAvatarUrl.value], 0);
+    }
+    emit('click', payload);
+};
+
+const ensureResourceLoaded = async () => {
+    if (!props.uid) return;
     if (props.type === 'user') {
         if (!userStore.getUser(props.uid)) {
-            const users = await userService.fetchByIds([props.uid])
+            const users = await userService.fetchByIds([props.uid]);
             if (users.length > 0) {
-                userStore.setUser(users[0])
+                userStore.setUser(users[0]);
             }
         }
-    } else {
-        if (!groupStore.getGroup(props.uid)) {
-            const groups = await groupService.fetchByIds([props.uid])
-            if (groups.length > 0) {
-                groupStore.setGroup(groups[0])
-            }
+    } else if (!groupStore.getGroup(props.uid)) {
+        const groups = await groupService.fetchByIds([props.uid]);
+        if (groups.length > 0) {
+            groupStore.setGroup(groups[0]);
         }
     }
-})
+};
+
+watch(
+    () => [props.uid, props.type] as const,
+    () => {
+        void ensureResourceLoaded();
+    },
+    { immediate: true },
+);
 </script>
 
 <style lang="scss" scoped>

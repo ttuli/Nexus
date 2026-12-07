@@ -1,22 +1,33 @@
 <template>
-  <div class="chat-input-wrapper">
-    <div class="chat-input-actions">
+  <div
+    class="chat-input-wrapper"
+    :class="{
+      'size-sm': size === 'sm',
+      'is-readonly': readonly,
+      'is-disabled': disabled,
+    }"
+  >
+    <div v-if="$slots['left-area'] || size !== 'sm'" class="chat-input-actions">
       <slot name="left-area"></slot>
     </div>
 
     <input
+      :id="id"
       ref="inputRef"
       class="chat-input-field"
       :type="actualType"
       :value="modelValue"
       :placeholder="placeholder"
+      :maxlength="maxlength"
+      :readonly="readonly"
+      :disabled="disabled"
       @input="handleInput"
       @keydown.enter="handleEnter"
       @focus="emit('focus')"
       @blur="emit('blur')"
     />
 
-    <div class="chat-input-actions">
+    <div v-if="$slots['right-area'] || size !== 'sm'" class="chat-input-actions">
       <slot name="right-area"></slot>
     </div>
   </div>
@@ -31,13 +42,21 @@ interface Props {
   placeholder?: string;
   type?: 'text' | 'password';
   visible?: boolean;
+  id?: string;
+  maxlength?: number;
+  readonly?: boolean;
+  disabled?: boolean;
+  size?: 'default' | 'sm';
 }
 
 const props = withDefaults(defineProps<Props>(), {
   placeholder: '请输入消息...',
   type: 'text',
   visible: true,
-  modelValue: ''
+  modelValue: '',
+  readonly: false,
+  disabled: false,
+  size: 'default',
 });
 
 // 定义 Emits
@@ -52,12 +71,14 @@ const inputRef = ref<HTMLInputElement | null>(null);
 
 // 处理输入
 const handleInput = (event: Event) => {
+  if (props.readonly || props.disabled) return;
   const target = event.target as HTMLInputElement;
   emit('update:modelValue', target.value);
 };
 
 // 处理回车发送
 const handleEnter = () => {
+  if (props.readonly || props.disabled) return;
   if (props.modelValue.trim()) {
     emit('submit', props.modelValue);
   }
@@ -101,7 +122,7 @@ defineExpose({
   background-color: var(--surface-default, #ffffff);
   border: 1px solid $color-border-divider;
 
-  &:focus-within {
+  &:focus-within:not(.is-readonly):not(.is-disabled) {
     border-color: $color-primary;
     background-color: var(--surface-default, #ffffff);
   }
@@ -128,6 +149,64 @@ defineExpose({
     height: 100%;
     display: flex;
     align-items: center;
+  }
+
+  &.size-sm {
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-md, 8px);
+    border: 1px solid $color-border;
+    background-color: var(--surface-default, #ffffff);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+
+    &:focus-within:not(.is-readonly):not(.is-disabled) {
+      border-color: $color-primary;
+      box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
+    }
+
+    .chat-input-actions:empty {
+      display: none;
+    }
+
+    .chat-input-field {
+      font-size: 13.5px;
+      padding: 0;
+    }
+
+    [data-theme='dark'] & {
+      background-color: $bg-card;
+      border-color: $color-border;
+
+      &:focus-within:not(.is-readonly):not(.is-disabled) {
+        background-color: $bg-card;
+        border-color: $color-primary;
+      }
+    }
+  }
+
+  &.is-readonly {
+    background-color: $bg-body;
+    border-color: $color-border;
+
+    .chat-input-field {
+      color: $color-text-secondary;
+      cursor: default;
+    }
+
+    [data-theme='dark'] & {
+      background-color: var(--surface-subtle, #0f172a);
+    }
+  }
+
+  &.is-disabled {
+    background-color: var(--bg-disabled);
+    opacity: 0.7;
+    cursor: not-allowed;
+
+    .chat-input-field {
+      color: $color-text-disabled;
+      cursor: not-allowed;
+    }
   }
 }
 </style>

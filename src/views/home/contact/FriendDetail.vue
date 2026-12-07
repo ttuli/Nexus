@@ -9,6 +9,15 @@
             <div class="content-scroll scroll-bar-thin">
                 <!-- Header Info Card -->
                 <div class="info-card">
+                    <div
+                        class="cover-banner"
+                        :class="{ clickable: hasCustomCover }"
+                        @click="previewCover"
+                    >
+                        <img :src="coverSrc" alt="用户背景图" class="cover-image" @error="handleCoverError" />
+                        <div class="cover-scrim"></div>
+                    </div>
+
                     <div class="header-row">
                         <div class="avatar-wrapper">
                             <Avatar :uid="userInfo.user_id" width="80px" height="80px" />
@@ -147,12 +156,14 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { CallCalling, Copy, Female, Male, MessageDots, Star, UserAdd } from 'reicon-vue';
 import { ImTypes } from '@shared/types';
+import { CACHE_CONFIG } from '@shared/config/storage';
 import { useUserStore } from '@/src/store/user';
 import { useFriendActions } from '@/src/composables/useFriendActions';
+import { useUserCover } from '@/src/composables/useUserCover';
 import { useChatNavigation } from '@/src/composables/useChatNavigation';
 import { generateSessionId } from '@/src/utils/sessionUtils';
 import { copyToClipboard } from '@/src/utils/clipboard';
-import { openAudioCallWindow } from '@/src/utils/window';
+import { openAudioCallWindow, openPhotoViewer } from '@/src/utils/window';
 import CusInputDialog from '@/src/components/CusInputDialog';
 import ApplyRelationModal from '@/src/components/ApplyRelationModal.vue';
 
@@ -161,13 +172,19 @@ defineOptions({ name: 'FriendDetail' });
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
-const { applyFriend, updateFriendRemark, toggleFriendStarred, toggleFriendBlocked, deleteFriend, loadUserInfo } = useFriendActions();
+const { applyFriend, updateFriendRemark, toggleFriendStarred, toggleFriendBlocked, deleteFriend, loadUserInfo, refreshUserInfoIfStale } = useFriendActions();
 const { navigateToChat } = useChatNavigation();
 
 const userId = computed(() => Number(route.query.uid));
 const userInfo = computed(() => userStore.getUser(userId.value));
 const friendInfo = computed(() => userStore.getFriend(userId.value));
 const isApplying = computed(() => !friendInfo.value && userStore.isFriendRequest(userId.value));
+const { coverSrc, remoteCoverUrl, hasCustomCover, handleCoverError } = useUserCover(() => userInfo.value?.background);
+
+const previewCover = () => {
+    if (!hasCustomCover.value || !remoteCoverUrl.value) return;
+    void openPhotoViewer([remoteCoverUrl.value], 0);
+};
 
 // 主展示名：备注 > 昵称 > 默认文案（与左侧好友列表、聊天标题一致）
 const displayName = computed(() => {
@@ -254,9 +271,11 @@ const startVoiceCall = () => {
 };
 
 watch(userId, (newId) => {
-    if (newId) {
-        loadUserInfo(newId, true);
+    if (!newId || newId <= 0) return;
+    if (!userStore.getUser(newId)) {
+        void loadUserInfo(newId);
     }
+    void refreshUserInfoIfStale(newId, CACHE_CONFIG.userRefreshCooldownMs.activeView);
 }, { immediate: true });
 </script>
 
@@ -310,16 +329,64 @@ watch(userId, (newId) => {
             .info-card {
                 background: $bg-card;
                 border: 1px solid $color-border;
-                border-radius: 12px;
-                padding: 22px 24px;
+                border-radius: 14px;
+                overflow: hidden;
                 box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+
+                .cover-banner {
+                    width: 100%;
+                    aspect-ratio: 8 / 3;
+                    max-height: 185px;
+                    position: relative;
+                    overflow: hidden;
+                    background: #1e293b;
+
+                    .cover-image {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+                        display: block;
+                        transition: transform 0.35s ease;
+                    }
+
+                    .cover-scrim {
+                        position: absolute;
+                        inset: 0;
+                        background: linear-gradient(
+                            180deg,
+                            rgba(15, 23, 42, 0.06) 0%,
+                            rgba(15, 23, 42, 0.02) 45%,
+                            rgba(15, 23, 42, 0.28) 100%
+                        );
+                        pointer-events: none;
+                    }
+
+                    &.clickable {
+                        cursor: pointer;
+
+                        &:hover .cover-image {
+                            transform: scale(1.03);
+                        }
+                    }
+                }
 
                 .header-row {
                     display: flex;
-                    gap: 20px;
-                    align-items: center;
+                    gap: 18px;
+                    align-items: flex-start;
+                    padding: 0 24px 20px;
 
                     .avatar-wrapper {
+                        width: 86px;
+                        height: 86px;
+                        padding: 3px;
+                        margin-top: -43px;
+                        border-radius: 50%;
+                        background: $bg-card;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+                        position: relative;
+                        z-index: 2;
+                        box-sizing: border-box;
                         flex-shrink: 0;
                         display: flex;
                         align-items: center;
@@ -329,6 +396,7 @@ watch(userId, (newId) => {
                     .text-info {
                         flex: 1;
                         min-width: 0;
+                        padding-top: 10px;
                         display: flex;
                         flex-direction: column;
                         gap: 6px;

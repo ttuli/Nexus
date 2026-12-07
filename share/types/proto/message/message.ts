@@ -112,6 +112,8 @@ export enum MessageExtraKey {
   MESSAGE_EXTRA_KEY_CALL_MEDIA_TYPE = 40,
   MESSAGE_EXTRA_KEY_CALL_END_REASON = 41,
   MESSAGE_EXTRA_KEY_CALL_ID = 42,
+  /** MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD - 合并转发快照载荷（JSON） */
+  MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD = 50,
   UNRECOGNIZED = -1,
 }
 
@@ -156,6 +158,9 @@ export function messageExtraKeyFromJSON(object: any): MessageExtraKey {
     case 42:
     case "MESSAGE_EXTRA_KEY_CALL_ID":
       return MessageExtraKey.MESSAGE_EXTRA_KEY_CALL_ID;
+    case 50:
+    case "MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD":
+      return MessageExtraKey.MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -191,6 +196,8 @@ export function messageExtraKeyToJSON(object: MessageExtraKey): string {
       return "MESSAGE_EXTRA_KEY_CALL_END_REASON";
     case MessageExtraKey.MESSAGE_EXTRA_KEY_CALL_ID:
       return "MESSAGE_EXTRA_KEY_CALL_ID";
+    case MessageExtraKey.MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD:
+      return "MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD";
     case MessageExtraKey.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";
@@ -766,6 +773,32 @@ export interface NotifyMessage {
     | undefined;
   /** 系统通知 */
   system?: SystemNotification | undefined;
+}
+
+/** 合并转发单条记录快照（禁止嵌套：被选中的聊天记录折叠为文本 "[聊天记录]"） */
+export interface ForwardItem {
+  sender_id: number;
+  sender_name: string;
+  sender_avatar: string;
+  send_time: number;
+  msg_type: number;
+  content: string;
+  media_url: string;
+  meta: { [key: string]: string };
+}
+
+export interface ForwardItem_MetaEntry {
+  key: string;
+  value: string;
+}
+
+/** 合并转发消息（WSMessage.Type = CHAT_FORWARD / GROUP_FORWARD） */
+export interface ForwardMessage {
+  base: BaseMessage | undefined;
+  title: string;
+  preview_lines: string[];
+  total_count: number;
+  items: ForwardItem[];
 }
 
 function createBaseBaseMessage(): BaseMessage {
@@ -3872,6 +3905,446 @@ export const NotifyMessage: MessageFns<NotifyMessage> = {
     message.system = (object.system !== undefined && object.system !== null)
       ? SystemNotification.fromPartial(object.system)
       : undefined;
+    return message;
+  },
+};
+
+function createBaseForwardItem(): ForwardItem {
+  return {
+    sender_id: 0,
+    sender_name: "",
+    sender_avatar: "",
+    send_time: 0,
+    msg_type: 0,
+    content: "",
+    media_url: "",
+    meta: {},
+  };
+}
+
+export const ForwardItem: MessageFns<ForwardItem> = {
+  encode(message: ForwardItem, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.sender_id !== 0) {
+      writer.uint32(8).uint64(message.sender_id);
+    }
+    if (message.sender_name !== "") {
+      writer.uint32(18).string(message.sender_name);
+    }
+    if (message.sender_avatar !== "") {
+      writer.uint32(26).string(message.sender_avatar);
+    }
+    if (message.send_time !== 0) {
+      writer.uint32(32).int64(message.send_time);
+    }
+    if (message.msg_type !== 0) {
+      writer.uint32(40).int32(message.msg_type);
+    }
+    if (message.content !== "") {
+      writer.uint32(50).string(message.content);
+    }
+    if (message.media_url !== "") {
+      writer.uint32(58).string(message.media_url);
+    }
+    globalThis.Object.entries(message.meta).forEach(([key, value]: [string, string]) => {
+      ForwardItem_MetaEntry.encode({ key: key as any, value }, writer.uint32(66).fork()).join();
+    });
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ForwardItem {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseForwardItem();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 8) {
+            break;
+          }
+
+          message.sender_id = longToNumber(reader.uint64());
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.sender_name = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.sender_avatar = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 32) {
+            break;
+          }
+
+          message.send_time = longToNumber(reader.int64());
+          continue;
+        }
+        case 5: {
+          if (tag !== 40) {
+            break;
+          }
+
+          message.msg_type = reader.int32();
+          continue;
+        }
+        case 6: {
+          if (tag !== 50) {
+            break;
+          }
+
+          message.content = reader.string();
+          continue;
+        }
+        case 7: {
+          if (tag !== 58) {
+            break;
+          }
+
+          message.media_url = reader.string();
+          continue;
+        }
+        case 8: {
+          if (tag !== 66) {
+            break;
+          }
+
+          const entry8 = ForwardItem_MetaEntry.decode(reader, reader.uint32());
+          if (entry8.value !== undefined) {
+            message.meta[entry8.key] = entry8.value;
+          }
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ForwardItem {
+    return {
+      sender_id: isSet(object.senderId)
+        ? globalThis.Number(object.senderId)
+        : isSet(object.sender_id)
+        ? globalThis.Number(object.sender_id)
+        : 0,
+      sender_name: isSet(object.senderName)
+        ? globalThis.String(object.senderName)
+        : isSet(object.sender_name)
+        ? globalThis.String(object.sender_name)
+        : "",
+      sender_avatar: isSet(object.senderAvatar)
+        ? globalThis.String(object.senderAvatar)
+        : isSet(object.sender_avatar)
+        ? globalThis.String(object.sender_avatar)
+        : "",
+      send_time: isSet(object.sendTime)
+        ? globalThis.Number(object.sendTime)
+        : isSet(object.send_time)
+        ? globalThis.Number(object.send_time)
+        : 0,
+      msg_type: isSet(object.msgType)
+        ? globalThis.Number(object.msgType)
+        : isSet(object.msg_type)
+        ? globalThis.Number(object.msg_type)
+        : 0,
+      content: isSet(object.content) ? globalThis.String(object.content) : "",
+      media_url: isSet(object.mediaUrl)
+        ? globalThis.String(object.mediaUrl)
+        : isSet(object.media_url)
+        ? globalThis.String(object.media_url)
+        : "",
+      meta: isObject(object.meta)
+        ? (globalThis.Object.entries(object.meta) as [string, any][]).reduce(
+          (acc: { [key: string]: string }, [key, value]: [string, any]) => {
+            acc[key] = globalThis.String(value);
+            return acc;
+          },
+          {},
+        )
+        : {},
+    };
+  },
+
+  toJSON(message: ForwardItem): unknown {
+    const obj: any = {};
+    if (message.sender_id !== 0) {
+      obj.senderId = Math.round(message.sender_id);
+    }
+    if (message.sender_name !== "") {
+      obj.senderName = message.sender_name;
+    }
+    if (message.sender_avatar !== "") {
+      obj.senderAvatar = message.sender_avatar;
+    }
+    if (message.send_time !== 0) {
+      obj.sendTime = Math.round(message.send_time);
+    }
+    if (message.msg_type !== 0) {
+      obj.msgType = Math.round(message.msg_type);
+    }
+    if (message.content !== "") {
+      obj.content = message.content;
+    }
+    if (message.media_url !== "") {
+      obj.mediaUrl = message.media_url;
+    }
+    if (message.meta) {
+      const entries = globalThis.Object.entries(message.meta) as [string, string][];
+      if (entries.length > 0) {
+        obj.meta = {};
+        entries.forEach(([k, v]) => {
+          obj.meta[k] = v;
+        });
+      }
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ForwardItem>, I>>(base?: I): ForwardItem {
+    return ForwardItem.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ForwardItem>, I>>(object: I): ForwardItem {
+    const message = createBaseForwardItem();
+    message.sender_id = object.sender_id ?? 0;
+    message.sender_name = object.sender_name ?? "";
+    message.sender_avatar = object.sender_avatar ?? "";
+    message.send_time = object.send_time ?? 0;
+    message.msg_type = object.msg_type ?? 0;
+    message.content = object.content ?? "";
+    message.media_url = object.media_url ?? "";
+    message.meta = (globalThis.Object.entries(object.meta ?? {}) as [string, string][]).reduce(
+      (acc: { [key: string]: string }, [key, value]: [string, string]) => {
+        if (value !== undefined) {
+          acc[key] = globalThis.String(value);
+        }
+        return acc;
+      },
+      {},
+    );
+    return message;
+  },
+};
+
+function createBaseForwardItem_MetaEntry(): ForwardItem_MetaEntry {
+  return { key: "", value: "" };
+}
+
+export const ForwardItem_MetaEntry: MessageFns<ForwardItem_MetaEntry> = {
+  encode(message: ForwardItem_MetaEntry, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.key !== "") {
+      writer.uint32(10).string(message.key);
+    }
+    if (message.value !== "") {
+      writer.uint32(18).string(message.value);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ForwardItem_MetaEntry {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseForwardItem_MetaEntry();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.key = reader.string();
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.value = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ForwardItem_MetaEntry {
+    return {
+      key: isSet(object.key) ? globalThis.String(object.key) : "",
+      value: isSet(object.value) ? globalThis.String(object.value) : "",
+    };
+  },
+
+  toJSON(message: ForwardItem_MetaEntry): unknown {
+    const obj: any = {};
+    if (message.key !== "") {
+      obj.key = message.key;
+    }
+    if (message.value !== "") {
+      obj.value = message.value;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ForwardItem_MetaEntry>, I>>(base?: I): ForwardItem_MetaEntry {
+    return ForwardItem_MetaEntry.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ForwardItem_MetaEntry>, I>>(object: I): ForwardItem_MetaEntry {
+    const message = createBaseForwardItem_MetaEntry();
+    message.key = object.key ?? "";
+    message.value = object.value ?? "";
+    return message;
+  },
+};
+
+function createBaseForwardMessage(): ForwardMessage {
+  return { base: undefined, title: "", preview_lines: [], total_count: 0, items: [] };
+}
+
+export const ForwardMessage: MessageFns<ForwardMessage> = {
+  encode(message: ForwardMessage, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.base !== undefined) {
+      BaseMessage.encode(message.base, writer.uint32(10).fork()).join();
+    }
+    if (message.title !== "") {
+      writer.uint32(18).string(message.title);
+    }
+    for (const v of message.preview_lines) {
+      writer.uint32(26).string(v!);
+    }
+    if (message.total_count !== 0) {
+      writer.uint32(32).int32(message.total_count);
+    }
+    for (const v of message.items) {
+      ForwardItem.encode(v!, writer.uint32(42).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ForwardMessage {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseForwardMessage();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.base = BaseMessage.decode(reader, reader.uint32());
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.title = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.preview_lines.push(reader.string());
+          continue;
+        }
+        case 4: {
+          if (tag !== 32) {
+            break;
+          }
+
+          message.total_count = reader.int32();
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.items.push(ForwardItem.decode(reader, reader.uint32()));
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ForwardMessage {
+    return {
+      base: isSet(object.base) ? BaseMessage.fromJSON(object.base) : undefined,
+      title: isSet(object.title) ? globalThis.String(object.title) : "",
+      preview_lines: globalThis.Array.isArray(object?.previewLines)
+        ? object.previewLines.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.preview_lines)
+        ? object.preview_lines.map((e: any) => globalThis.String(e))
+        : [],
+      total_count: isSet(object.totalCount)
+        ? globalThis.Number(object.totalCount)
+        : isSet(object.total_count)
+        ? globalThis.Number(object.total_count)
+        : 0,
+      items: globalThis.Array.isArray(object?.items) ? object.items.map((e: any) => ForwardItem.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: ForwardMessage): unknown {
+    const obj: any = {};
+    if (message.base !== undefined) {
+      obj.base = BaseMessage.toJSON(message.base);
+    }
+    if (message.title !== "") {
+      obj.title = message.title;
+    }
+    if (message.preview_lines?.length) {
+      obj.previewLines = message.preview_lines;
+    }
+    if (message.total_count !== 0) {
+      obj.totalCount = Math.round(message.total_count);
+    }
+    if (message.items?.length) {
+      obj.items = message.items.map((e) => ForwardItem.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ForwardMessage>, I>>(base?: I): ForwardMessage {
+    return ForwardMessage.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ForwardMessage>, I>>(object: I): ForwardMessage {
+    const message = createBaseForwardMessage();
+    message.base = (object.base !== undefined && object.base !== null)
+      ? BaseMessage.fromPartial(object.base)
+      : undefined;
+    message.title = object.title ?? "";
+    message.preview_lines = object.preview_lines?.map((e) => e) || [];
+    message.total_count = object.total_count ?? 0;
+    message.items = object.items?.map((e) => ForwardItem.fromPartial(e)) || [];
     return message;
   },
 };

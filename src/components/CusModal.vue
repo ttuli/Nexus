@@ -2,9 +2,18 @@
     <Teleport to="body">
         <ModalBackground :visible="visible" :z-index="zIndex" :close-on-backdrop="closeOnBackdrop" @close="handleClose">
             <div class="cus-modal-card" :style="{ width: width }">
-                <div class="modal-header">
+                <button
+                    v-if="showClose && closeVariant === 'window'"
+                    type="button"
+                    class="window-close-btn"
+                    aria-label="关闭"
+                    @click="handleClose"
+                >
+                    <X class="app-icon app-icon--xs" />
+                </button>
+                <div class="modal-header" :class="{ 'has-window-close': showClose && closeVariant === 'window' }">
                     <h3>{{ title }}</h3>
-                    <CusTooltip v-if="showClose" content="关闭" placement="bottom">
+                    <CusTooltip v-if="showClose && closeVariant !== 'window'" content="关闭" placement="bottom">
                         <button class="close-btn" @click="handleClose">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -26,12 +35,16 @@
 </template>
 
 <script setup lang="ts">
+import { X } from 'reicon-vue';
+
 interface Props {
     visible: boolean;
     title?: string;
     width?: string;
     zIndex?: number;
     showClose?: boolean;
+    /** 关闭按钮风格：default 为标题栏圆角图标；window 为贴右上角窗口同款关闭按钮 */
+    closeVariant?: 'default' | 'window';
     /** 是否允许点击遮罩空白处关闭（复用场景保持默认 true，防误触弹窗传 false） */
     closeOnBackdrop?: boolean;
 }
@@ -41,6 +54,7 @@ withDefaults(defineProps<Props>(), {
     width: '400px',
     zIndex: 1000,
     showClose: true,
+    closeVariant: 'window',
     closeOnBackdrop: true
 });
 
@@ -54,7 +68,10 @@ const handleClose = () => {
 </script>
 
 <style lang="scss" scoped>
+@use "@/src/style/_mixins.scss" as *;
+
 .cus-modal-card {
+    position: relative;
     background: var(--surface-default, #ffffff);
     border: 1px solid var(--border-color, #e5e7eb);
     border-radius: 14px;
@@ -74,6 +91,10 @@ const handleClose = () => {
     }
 }
 
+.window-close-btn {
+    @include window-close-button;
+}
+
 .modal-header {
     padding: 16px 20px 14px;
     border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.14));
@@ -81,6 +102,10 @@ const handleClose = () => {
     justify-content: space-between;
     align-items: center;
     box-sizing: border-box;
+
+    &.has-window-close {
+        padding-right: 48px;
+    }
 
     h3 {
         margin: 0;
@@ -118,6 +143,7 @@ const handleClose = () => {
 .modal-body {
     padding: 18px 20px;
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;

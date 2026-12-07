@@ -1,4 +1,4 @@
-import type { UpdatePromptAction, UpdatePromptInfo, UpdateState } from '@shared/types'
+import type { UpdatePromptAction, UpdatePromptInfo, UpdateState, UpdateWhatsNewInfo } from '@shared/types'
 
 export type UpdatePreviewPreset =
     | 'forced-checking'
@@ -135,11 +135,13 @@ export type SetUpdatePreviewFn = (
 ) => UpdateState | null | undefined
 
 export type PreviewUpdatePromptFn = (overrides?: Partial<UpdatePromptInfo>) => Promise<UpdatePromptAction>
+export type PreviewWhatsNewFn = (overrides?: Partial<UpdateWhatsNewInfo>) => Promise<void>
 
 declare global {
     interface Window {
         __setUpdatePreview?: SetUpdatePreviewFn
         __previewUpdatePrompt?: PreviewUpdatePromptFn
+        __previewWhatsNew?: PreviewWhatsNewFn
     }
 }
 
@@ -227,5 +229,29 @@ export function registerUpdatePromptPreview(
 
     return () => {
         delete window.__previewUpdatePrompt
+    }
+}
+
+/**
+ * 仅在开发环境为主窗口挂载控制台预览函数，直接弹出「更新完成」说明弹窗而不写入持久化版本记录。
+ */
+export function registerWhatsNewPreview(
+    openDialog: (info: UpdateWhatsNewInfo) => Promise<void>,
+): () => void {
+    window.__previewWhatsNew = async (overrides) => {
+        const info: UpdateWhatsNewInfo = {
+            version: '1.3.2',
+            previousVersion: '1.3.1',
+            releaseNotes: SAMPLE_RELEASE_NOTES,
+            ...overrides,
+        }
+        await openDialog(info)
+        console.info('[WhatsNew Preview] 已关闭更新说明预览')
+    }
+
+    console.info('[WhatsNew Preview] 开发预览已启用，执行 __previewWhatsNew() 可预览更新完成弹窗。')
+
+    return () => {
+        delete window.__previewWhatsNew
     }
 }

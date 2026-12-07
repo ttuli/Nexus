@@ -37,6 +37,18 @@ function rowToMessage(row: MessageRow): IChatMessage {
     const msg = JSON.parse(row.data) as IChatMessage;
     // 兼容旧数据：历史行 data 内 seq 为 number，统一规整为 string
     msg.seq = toSeq(msg.seq);
+    // 兼容旧版实时收到但已落库的消息残留 SENDING / SENT / UNSPECIFIED 状态
+    if (
+        msg.msgId
+        && seqPositive(msg.seq)
+        && (
+            msg.status === MessageStatus.MESSAGE_STATUS_UNSPECIFIED
+            || msg.status === MessageStatus.MESSAGE_STATUS_SENDING
+            || msg.status === MessageStatus.MESSAGE_STATUS_SENT
+        )
+    ) {
+        msg.status = MessageStatus.MESSAGE_STATUS_DELIVERED;
+    }
     return msg;
 }
 

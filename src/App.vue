@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import CusDialog, { DialogResult } from './components/CusDialog'
+import ContextMenu from './components/ContextMenu/ContextMenu.vue'
 import { useUserStore } from './store/user'
 import { ipcService, windowService, tokenService, listenerService, LogoutType } from '@/src/services'
 import { cancelOfflineSync } from '@/src/composables/offlineSync'
@@ -82,6 +83,7 @@ try {
     <div class="container" v-if="isAppMounted">
         <router-view></router-view>
     </div>
+    <ContextMenu v-if="isAppMounted" />
 </template>
 
 <style lang="scss">

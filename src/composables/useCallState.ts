@@ -17,12 +17,11 @@
  * 4. **「接听」≠「接通」**：接听后要等 ICE 连通才有声音，期间是 connecting，
  *    不能提前显示「通话中」——否则连不上时界面照样计时，用户只会觉得「对方没声音」。
  */
-import { ref, onUnmounted } from 'vue';
+import { ref, shallowRef, watch, onUnmounted } from 'vue';
 import { ImTypes, IpcChannels } from '@shared/types';
 import { CALL_CONFIG } from '@shared/config/constants';
 import { callService, ipcService, userService } from '@/src/services';
 import { useUserStore } from '@/src/store/user';
-import { publicUrl } from '@/src/utils/resourceUrl';
 
 export interface CallOptions {
     /** 来电时由服务端下发；呼出时为空，等 CALL_INVITE 回执带回 */
@@ -51,15 +50,17 @@ export function useCallState(opts: CallOptions) {
 
     const isMuted = ref(false);
     const noMic = ref(false);
+    const isSpeakerMuted = ref(false);
     /** 对端麦克风开关（由 CALL_MEDIA_UPDATE 驱动，不从 WebRTC 事件推断） */
     const peerMicOn = ref(true);
     /** 通话中网络短暂中断（ICE disconnected），会自行恢复，真断了会转为失败 */
     const networkWeak = ref(false);
 
-    const remoteStream = ref<MediaStream | null>(null);
+    const localStream = shallowRef<MediaStream | null>(null);
+    const localStreamVersion = ref(0);
+    const remoteStream = shallowRef<MediaStream | null>(null);
     const errorText = ref('');
 
-    let localStream: MediaStream | null = null;
     let pc: RTCPeerConnection | null = null;
     /** 进行中的建连，见 setupPeer */
     let peerSetup: Promise<RTCPeerConnection> | null = null;
@@ -80,28 +81,22 @@ export function useCallState(opts: CallOptions) {
         users.forEach((u) => userStore.setUser(u));
     }
 
-    // ── 铃声 ────────────────────────────────────────────────────────────────
-    //
-    // 主叫放回铃音、被叫放来电铃声，共用同一段音频靠音量区分。
-    // 挂在控制器而非视图里：铃声的起止完全由通话状态机决定（接通 / 任一终态都要停），
-    // 放视图里就得再写一套 watch 去跟状态，容易漏掉某条终止路径导致铃声停不下来。
-    let ringAudio: HTMLAudioElement | null = null;
-
-    function startRinging() {
-        if (ringAudio || disposed || phase.value === 'ended') return;
-        const { path, incomingVolume, outgoingVolume } = CALL_CONFIG.ringtone;
-        ringAudio = new Audio(publicUrl(path));
-        ringAudio.loop = true;
-        ringAudio.volume = opts.isIncoming ? incomingVolume : outgoingVolume;
-        // 自动播放被拦截不影响通话本身，不要抛给上层
-        ringAudio.play().catch((e) => console.warn('[Call] ring audio blocked:', e));
+    async function loadSelfInfo(uid: number) {
+        if (!uid) return;
+        const userStore = useUserStore();
+        if (userStore.getUser(uid)) return;
+        const users = await userService.fetchByIds([uid]);
+        users.forEach((u) => userStore.setUser(u));
     }
 
-    function stopRinging() {
-        if (!ringAudio) return;
-        ringAudio.pause();
-        ringAudio = null;
-    }
+    const userStore = useUserStore();
+    watch(
+        () => userStore.userID,
+        (uid) => {
+            if (uid > 0) void loadSelfInfo(uid);
+        },
+        { immediate: true },
+    );
 
     // ── 通话时长 ────────────────────────────────────────────────────────────
     const formattedDuration = ref('00:00');
@@ -152,7 +147,7 @@ export function useCallState(opts: CallOptions) {
     // ── 媒体 ────────────────────────────────────────────────────────────────
 
     async function ensureLocalStream(): Promise<MediaStream | null> {
-        if (localStream) return localStream;
+        if (localStream.value) return localStream.value;
         if (noMic.value) return null;
         let stream: MediaStream;
         try {
@@ -179,7 +174,8 @@ export function useCallState(opts: CallOptions) {
             stream.getTracks().forEach((t) => t.stop());
             throw new Error('call already ended');
         }
-        localStream = stream;
+        localStream.value = stream;
+        localStreamVersion.value++;
         return stream;
     }
 
@@ -323,7 +319,7 @@ export function useCallState(opts: CallOptions) {
 
     /** 系统默认输入设备变了就换轨。用 replaceTrack，不重建 PeerConnection——后者会重新走 ICE、通话出现可见中断 */
     async function syncDefaultMic() {
-        if (!pc || !localStream) return;
+        if (!pc || !localStream.value) return;
 
         const next = await readDefaultMic();
         if (!next || next === defaultMicSignature) return;
@@ -342,10 +338,11 @@ export function useCallState(opts: CallOptions) {
             const old = sender.track;
             await sender.replaceTrack(track);
             if (old) {
-                localStream.removeTrack(old);
+                localStream.value.removeTrack(old);
                 old.stop();
             }
-            localStream.addTrack(track);
+            localStream.value.addTrack(track);
+            localStreamVersion.value++;
         } catch (e) {
             console.warn('[Call] follow default mic failed:', e);
         }
@@ -391,8 +388,6 @@ export function useCallState(opts: CallOptions) {
 
     async function onAccepted() {
         if (opts.isIncoming || phase.value !== 'calling') return;
-        // 对方一接听就停回铃音，不等下面的媒体准备与 offer 交换
-        stopRinging();
         enterConnecting();
 
         try {
@@ -448,8 +443,13 @@ export function useCallState(opts: CallOptions) {
         endReason.value = reason;
         phase.value = 'ended';
         cleanup();
-        // 若存在补充错误提示（如自己拉黑对方），多留几秒让用户看清提示再关窗
-        const delay = errorText.value ? CALL_CONFIG.errorCloseDelayMs : CALL_CONFIG.endedCloseDelayMs;
+        // 若存在补充错误提示（如自己拉黑对方），多留几秒让用户看清提示再关窗；
+        // 对方拒绝/忙线/无应答等非正常结束也适当延长，确保收起态展开后的底部气泡提示清晰可见
+        const delay = errorText.value
+            ? CALL_CONFIG.errorCloseDelayMs
+            : (reason !== ImTypes.CallEndReason.CALL_END_REASON_COMPLETED
+                ? CALL_CONFIG.rejectedCloseDelayMs
+                : CALL_CONFIG.endedCloseDelayMs);
         setTimeout(() => window.close(), delay);
     }
 
@@ -528,7 +528,6 @@ export function useCallState(opts: CallOptions) {
                 throw new Error('invite signal not sent');
             }
             if (disposed || phase.value === 'ended') return;
-            startRinging();
         } catch (e) {
             console.error('[Call] start call failed:', e);
             // 麦克风失败时 errorText 已由 ensureLocalStream 写好；失败也要收尾，否则麦克风一直占着
@@ -538,7 +537,6 @@ export function useCallState(opts: CallOptions) {
 
     async function acceptCall() {
         if (phase.value !== 'ringing' || !callId.value) return;
-        stopRinging();
         // 立刻离开 ringing：接听按钮随之隐藏，连点也不会再进来
         enterConnecting();
 
@@ -580,23 +578,26 @@ export function useCallState(opts: CallOptions) {
     function toggleMute() {
         if (noMic.value) return;
         isMuted.value = !isMuted.value;
-        localStream?.getAudioTracks().forEach((t) => (t.enabled = !isMuted.value));
+        localStream.value?.getAudioTracks().forEach((t) => (t.enabled = !isMuted.value));
         // camera_on 恒为 false：本端不再采集视频
         if (callId.value) {
             void callService.sendMediaUpdate(callId.value, false, !isMuted.value);
         }
     }
 
+    function toggleSpeakerMute() {
+        isSpeakerMuted.value = !isSpeakerMuted.value;
+    }
+
     // ── 清理 ────────────────────────────────────────────────────────────────
 
     function cleanup() {
         disposed = true;
-        stopRinging();
         stopDurationTimer();
         clearConnectTimer();
         stopFollowingDefaultMic();
-        localStream?.getTracks().forEach((t) => t.stop());
-        localStream = null;
+        localStream.value?.getTracks().forEach((t) => t.stop());
+        localStream.value = null;
         remoteStream.value = null;
         pc?.close();
         pc = null;
@@ -638,16 +639,17 @@ export function useCallState(opts: CallOptions) {
     });
 
     void loadPeerInfo();
-    // 来电：窗口一打开就响铃（呼出侧的回铃音在 invite 发送成功后才起，见 startCall）
-    if (opts.isIncoming) startRinging();
 
     return {
         phase,
         endReason,
         isMuted,
         noMic,
+        isSpeakerMuted,
         peerMicOn,
         networkWeak,
+        localStream,
+        localStreamVersion,
         remoteStream,
         errorText,
         formattedDuration,
@@ -655,5 +657,6 @@ export function useCallState(opts: CallOptions) {
         acceptCall,
         hangup,
         toggleMute,
+        toggleSpeakerMute,
     };
 }

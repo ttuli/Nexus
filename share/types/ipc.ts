@@ -119,6 +119,18 @@ export const IpcChannels = {
     /** 托盘菜单请求收起（点击空白处、Esc） */
     TRAY_MENU_CLOSE: 'tray:menu-close',
 
+    // 通话悬浮窗相关
+    /** 展开前确保窗口完整落在当前显示器工作区内（仅平移不改尺寸） */
+    CALL_WINDOW_ENSURE_VISIBLE: 'call:window-ensure-visible',
+    /** 切换透明区域鼠标穿透（收起态卡片外穿透到下层窗口，保留 forward 监听回弹） */
+    CALL_WINDOW_SET_IGNORE_MOUSE: 'call:window-set-ignore-mouse',
+    /** 开始拖拽通话悬浮窗 */
+    CALL_WINDOW_DRAG_START: 'call:window-drag-start',
+    /** 拖拽移动通话悬浮窗 */
+    CALL_WINDOW_DRAG_MOVE: 'call:window-drag-move',
+    /** 结束拖拽通话悬浮窗 */
+    CALL_WINDOW_DRAG_END: 'call:window-drag-end',
+
     // 应用相关
     APP_QUIT: 'app-quit',
     LOGOUT: 'logout',
@@ -200,6 +212,10 @@ export const IpcChannels = {
     UPDATE_START: 'update:start',
     /** 当前应用版本号（设置页「关于」展示） */
     UPDATE_GET_VERSION: 'update:get-version',
+    /** 主窗口挂载时拉取待展示的本次更新说明 */
+    UPDATE_GET_WHATS_NEW: 'update:get-whats-new',
+    /** 用户关闭/确认更新说明弹窗后通知主进程落盘版本号 */
+    UPDATE_ACK_WHATS_NEW: 'update:ack-whats-new',
 } as const
 
 export type IpcChannel = typeof IpcChannels[keyof typeof IpcChannels]

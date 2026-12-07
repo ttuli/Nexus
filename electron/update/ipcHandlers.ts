@@ -37,4 +37,8 @@ export function setupUpdateIpcHandlers(manager: UpdateManager): void {
     ipcMain.on(IpcChannels.UPDATE_START, () => manager.startUpdate());
 
     ipcMain.handle(IpcChannels.UPDATE_GET_VERSION, () => ({ success: true, data: getAppVersion() }));
+
+    ipcMain.handle(IpcChannels.UPDATE_GET_WHATS_NEW, () => ({ success: true, data: manager.getWhatsNew() }));
+
+    ipcMain.on(IpcChannels.UPDATE_ACK_WHATS_NEW, () => manager.ackWhatsNew());
 }

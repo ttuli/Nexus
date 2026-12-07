@@ -208,6 +208,8 @@ export interface UserInfo {
   create_time: number;
   /** 更新时间 */
   update_time: number;
+  /** 背景图 */
+  background: string;
 }
 
 /** 用户在线状态 */
@@ -253,6 +255,7 @@ function createBaseUserInfo(): UserInfo {
     personal_signature: "",
     create_time: 0,
     update_time: 0,
+    background: "",
   };
 }
 
@@ -287,6 +290,9 @@ export const UserInfo: MessageFns<UserInfo> = {
     }
     if (message.update_time !== 0) {
       writer.uint32(80).int64(message.update_time);
+    }
+    if (message.background !== "") {
+      writer.uint32(90).string(message.background);
     }
     return writer;
   },
@@ -378,6 +384,14 @@ export const UserInfo: MessageFns<UserInfo> = {
           message.update_time = longToNumber(reader.int64());
           continue;
         }
+        case 11: {
+          if (tag !== 90) {
+            break;
+          }
+
+          message.background = reader.string();
+          continue;
+        }
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -423,6 +437,7 @@ export const UserInfo: MessageFns<UserInfo> = {
         : isSet(object.update_time)
         ? globalThis.Number(object.update_time)
         : 0,
+      background: isSet(object.background) ? globalThis.String(object.background) : "",
     };
   },
 
@@ -458,6 +473,9 @@ export const UserInfo: MessageFns<UserInfo> = {
     if (message.update_time !== 0) {
       obj.updateTime = Math.round(message.update_time);
     }
+    if (message.background !== "") {
+      obj.background = message.background;
+    }
     return obj;
   },
 
@@ -476,6 +494,7 @@ export const UserInfo: MessageFns<UserInfo> = {
     message.personal_signature = object.personal_signature ?? "";
     message.create_time = object.create_time ?? 0;
     message.update_time = object.update_time ?? 0;
+    message.background = object.background ?? "";
     return message;
   },
 };

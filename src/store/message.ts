@@ -5,6 +5,12 @@ import { ImTypes } from '@shared/types';
 import { SESSION_CONFIG } from '@shared/config/message';
 import { seqPositive, toSeq, seqCompare, seqGt } from '@shared/utils/seq';
 
+/**
+ * 追踪在途发送消息的 clientId → sessionKey 映射（非响应式）。
+ * 用于向未打开/未缓存会话转发消息时，ACK / PersistAck 仍能准确定位 SQLite 行与推进会话游标。
+ */
+const pendingOutboundSessionKeys = new Map<string, string>();
+
 /** 列表里最新的已确认 seq（未确认的乐观消息 seq 为 0，跳过） */
 export function newestConfirmedSeq(list: IChatMessage[]): string | undefined {
     for (let i = list.length - 1; i >= 0; i--) {
@@ -116,6 +122,30 @@ export const useMessageStore = defineStore('message', {
          */
         clearMessageCache() {
             this.sessionMessageCache.clear();
+            pendingOutboundSessionKeys.clear();
+        },
+
+        registerPendingOutbound(clientId: string, sessionKey: string) {
+            if (!clientId || !sessionKey) return;
+            pendingOutboundSessionKeys.delete(clientId);
+            pendingOutboundSessionKeys.set(clientId, sessionKey);
+            while (pendingOutboundSessionKeys.size > SESSION_CONFIG.maxPendingOutboundKeys) {
+                const oldest = pendingOutboundSessionKeys.keys().next().value;
+                if (oldest === undefined) break;
+                pendingOutboundSessionKeys.delete(oldest);
+            }
+        },
+
+        getPendingSessionKey(clientId: string): string | undefined {
+            if (!clientId) return undefined;
+            return pendingOutboundSessionKeys.get(clientId);
+        },
+
+        takePendingSessionKey(clientId: string): string | undefined {
+            if (!clientId) return undefined;
+            const key = pendingOutboundSessionKeys.get(clientId);
+            pendingOutboundSessionKeys.delete(clientId);
+            return key;
         },
 
         /**

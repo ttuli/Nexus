@@ -6,7 +6,8 @@
 import {
     ImTypes, IChatMessage,
     ILocalTextMessage, ILocalImageMessage,
-    ILocalVideoMessage, ILocalAudioMessage, ILocalFileMessage,
+    ILocalVideoMessage, ILocalAudioMessage, ILocalFileMessage, ILocalForwardMessage,
+    ForwardSnapshotItem,
 } from '@shared/types';
 import { getWsMessageVersion } from '@shared/config/websocket';
 import { ulid } from 'ulid';
@@ -61,6 +62,13 @@ export interface VideoContent {
     fileName?: string;
 }
 
+export interface ForwardContent {
+    title: string;
+    previewLines: string[];
+    totalCount: number;
+    items: ForwardSnapshotItem[];
+}
+
 // ─── Return type ─────────────────────────────────────────────────────────────
 
 export interface WsMessageResult<T extends IChatMessage = IChatMessage> {
@@ -87,6 +95,7 @@ function buildBase(
         ImTypes.MessageType.GROUP_VIDEO,
         ImTypes.MessageType.GROUP_FILE,
         ImTypes.MessageType.GROUP_AUDIO,
+        ImTypes.MessageType.GROUP_FORWARD,
         ImTypes.MessageType.GROUP_OP_NOTIFICATION
     ].includes(type);
 
@@ -310,6 +319,60 @@ export function buildFileWsPayload(
 }
 
 /**
+ * 仅构建音频占位本地消息（不含 WS payload）
+ */
+export function buildAudioLocalMsg(
+    content: AudioContent,
+    sessionId: string,
+    sessionKey: string,
+    sessionType: ImTypes.SessionType,
+    meId: number
+): { clientId: string; localMsg: ILocalAudioMessage } {
+    const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
+    const type = isGroup ? ImTypes.MessageType.GROUP_AUDIO : ImTypes.MessageType.CHAT_AUDIO;
+    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId);
+
+    const localMsg: ILocalAudioMessage = {
+        ...commonFields,
+        type,
+        url: content.url,
+        localPath: content.localPath,
+        uploadProgress: content.uploadProgress,
+        duration: content.duration || 0,
+        size: content.size || 0,
+        format: content.format || '',
+    };
+    return { clientId, localMsg };
+}
+
+/**
+ * 根据已有的音频本地消息和最终 OSS URL 构建 WS 发送载荷
+ */
+export function buildAudioWsPayload(
+    localMsg: ILocalAudioMessage,
+    ossUrl: string,
+    sessionId: string,
+    sessionKey: string,
+    sessionType: ImTypes.SessionType,
+    meId: number
+): ImTypes.WSMessage {
+    const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
+    const type = isGroup ? ImTypes.MessageType.GROUP_AUDIO : ImTypes.MessageType.CHAT_AUDIO;
+    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId);
+
+    wsMsg.payload = ImTypes.AudioMessage.encode({
+        base: baseMsg,
+        url: ossUrl,
+        duration: localMsg.duration || 0,
+        size: localMsg.size || 0,
+        format: localMsg.format || '',
+        is_read: false,
+    }).finish();
+
+    return wsMsg;
+}
+
+/**
  * 构建音频消息的 WS 包和占位本地消息
  * content.url 为空时表示占位消息（上传前），有值时表示结果消息（上传后）
  */
@@ -413,6 +476,65 @@ export function buildVideoWsPayload(
 }
 
 /**
+ * 构建合并转发聊天记录的本地占位消息
+ */
+export function buildForwardLocalMsg(
+    content: ForwardContent,
+    sessionId: string,
+    sessionKey: string,
+    sessionType: ImTypes.SessionType,
+    meId: number
+): { clientId: string; localMsg: ILocalForwardMessage } {
+    const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
+    const type = isGroup ? ImTypes.MessageType.GROUP_FORWARD : ImTypes.MessageType.CHAT_FORWARD;
+    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId);
+
+    const localMsg: ILocalForwardMessage = {
+        ...commonFields,
+        type,
+        title: content.title,
+        previewLines: content.previewLines,
+        totalCount: content.totalCount,
+        items: content.items,
+    };
+    return { clientId, localMsg };
+}
+
+/**
+ * 根据已有的合并转发本地消息构建 WS 发送载荷
+ */
+export function buildForwardWsPayload(
+    localMsg: ILocalForwardMessage,
+    sessionId: string,
+    sessionKey: string,
+    sessionType: ImTypes.SessionType,
+    meId: number
+): ImTypes.WSMessage {
+    const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
+    const type = isGroup ? ImTypes.MessageType.GROUP_FORWARD : ImTypes.MessageType.CHAT_FORWARD;
+    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId, localMsg.ext);
+
+    wsMsg.payload = ImTypes.ForwardMessage.encode({
+        base: baseMsg,
+        title: localMsg.title,
+        preview_lines: localMsg.previewLines,
+        total_count: localMsg.totalCount,
+        items: localMsg.items.map(item => ({
+            sender_id: item.senderId,
+            sender_name: item.senderName,
+            sender_avatar: item.senderAvatar || '',
+            send_time: item.sendTime,
+            msg_type: item.msgType,
+            content: item.content,
+            media_url: item.mediaUrl || '',
+            meta: item.meta || {},
+        })),
+    }).finish();
+
+    return wsMsg;
+}
+
+/**
  * 根据任意已有的本地消息对象构建对应的 WS 发送载荷（供发送/重发统一调用）
  */
 export function buildWsPayloadFromLocalMsg(
@@ -435,6 +557,12 @@ export function buildWsPayloadFromLocalMsg(
         case ImTypes.MessageType.CHAT_VIDEO:
         case ImTypes.MessageType.GROUP_VIDEO:
             return buildVideoWsPayload(localMsg, localMsg.url, sessionId, sessionKey, sessionType, meId);
+        case ImTypes.MessageType.CHAT_AUDIO:
+        case ImTypes.MessageType.GROUP_AUDIO:
+            return buildAudioWsPayload(localMsg, localMsg.url, sessionId, sessionKey, sessionType, meId);
+        case ImTypes.MessageType.CHAT_FORWARD:
+        case ImTypes.MessageType.GROUP_FORWARD:
+            return buildForwardWsPayload(localMsg, sessionId, sessionKey, sessionType, meId);
         default:
             return null;
     }

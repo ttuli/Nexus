@@ -154,6 +154,7 @@ const handleSubmit = () => {
       color: var(--text-primary, #1d2129);
       background-color: var(--bg-body, #f8fafc);
       resize: none;
+      overflow-y: auto;
       outline: none;
       transition: all $transition-base;
       font-family: inherit;

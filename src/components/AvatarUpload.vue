@@ -48,6 +48,7 @@ import { fileService } from '@/src/services/fileService'
 import { formatFileSize as formatSize } from '@/src/utils/fileFormat'
 import { ElMessage } from 'element-plus'
 import { ApiTypes } from '@shared/types'
+import { APP_CONSTANTS } from '@/share/config/constants'
 
 interface Props {
   uid: number
@@ -342,7 +343,7 @@ const confirmUpload = async () => {
     ctx.drawImage(previewImage.value, 0, 0)
 
     // Convert to blob
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', APP_CONSTANTS.imageCompressQuality / 100))
     if (!blob) throw new Error('Failed to create blob')
 
     const croppedFile = new File([blob], selectedFile.value.name, { type: 'image/jpeg' })

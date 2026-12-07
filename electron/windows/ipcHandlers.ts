@@ -1,7 +1,12 @@
 import { ipcMain, BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
-import { IpcChannels, TrayMenuAction, TrayMenuSize } from '@shared/types';
+import {
+    IpcChannels,
+    TrayMenuAction,
+    TrayMenuSize,
+} from '@shared/types';
 import { WindowKey } from '@shared/config/windowKeys';
 import { CreateWindowRequest } from './windowAttribute';
+import { callWindowController } from './callWindowController';
 // 只取类型：windowManager 反过来要导入本文件，值导入会成环
 import type WindowManager from './windowManager';
 
@@ -125,5 +130,37 @@ export function setupWindowIpcHandlers(manager: WindowManager): void {
     // 托盘菜单：收起
     ipcMain.on(IpcChannels.TRAY_MENU_CLOSE, () => {
         manager.hideTrayMenu();
+    });
+
+    // 通话悬浮窗：展开前确保位于屏幕工作区内（仅平移不改尺寸）
+    ipcMain.handle(IpcChannels.CALL_WINDOW_ENSURE_VISIBLE, (event) => {
+        const sender = getSenderWindow(manager, event);
+        if (!sender) return false;
+        callWindowController.ensureExpandedVisible(sender);
+        return true;
+    });
+
+    // 通话悬浮窗：切换透明区域鼠标穿透
+    ipcMain.on(IpcChannels.CALL_WINDOW_SET_IGNORE_MOUSE, (event: IpcMainEvent, ignore: boolean) => {
+        const sender = getSenderWindow(manager, event);
+        if (!sender) return;
+        callWindowController.setIgnoreMouse(sender, Boolean(ignore));
+    });
+
+    // 通话悬浮窗：手动拖拽
+    ipcMain.on(IpcChannels.CALL_WINDOW_DRAG_START, (event: IpcMainEvent) => {
+        const sender = getSenderWindow(manager, event);
+        if (!sender) return;
+        callWindowController.startDrag(sender);
+    });
+
+    ipcMain.on(IpcChannels.CALL_WINDOW_DRAG_MOVE, (event: IpcMainEvent) => {
+        const sender = getSenderWindow(manager, event);
+        if (!sender) return;
+        callWindowController.moveDrag(sender);
+    });
+
+    ipcMain.on(IpcChannels.CALL_WINDOW_DRAG_END, (event: IpcMainEvent) => {
+        callWindowController.endDrag(event.sender.id);
     });
 }

@@ -1,14 +1,27 @@
 <template>
     <Teleport to="body">
-        <div v-if="visible" ref="menuRef" class="context-menu"
+        <div
+            v-if="visible"
+            :key="openSeq"
+            ref="menuRef"
+            class="context-menu"
             :style="{ top: posY + 'px', left: posX + 'px', visibility: ready ? 'visible' : 'hidden' }"
-            @click.stop @mouseover.stop @mousemove.stop>
+            @click.stop
+            @mouseover.stop
+            @mousemove.stop
+        >
             <template v-for="(option, index) in options" :key="option.key || index">
                 <div v-if="option.dividerBefore && index > 0" class="menu-divider" />
-                <div class="menu-item" :class="{ 'is-danger': option.danger }"
-                    @click.capture.stop="handleSelect(option)">
-                    <component v-if="typeof option.icon === 'object' || typeof option.icon === 'function'"
-                        :is="option.icon" class="menu-icon app-icon app-icon--sm" />
+                <div
+                    class="menu-item"
+                    :class="{ 'is-danger': option.danger, 'is-disabled': option.disabled }"
+                    @click.capture.stop="selectContextMenuOption(option)"
+                >
+                    <component
+                        v-if="typeof option.icon === 'object' || typeof option.icon === 'function'"
+                        :is="option.icon"
+                        class="menu-icon app-icon app-icon--sm"
+                    />
                     <span v-else-if="option.icon" class="menu-icon" v-html="option.icon" />
                     <span class="menu-label">{{ option.label }}</span>
                 </div>
@@ -18,44 +31,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onUnmounted, type Component, type PropType } from 'vue';
+import { ref, watch, nextTick, onUnmounted } from 'vue';
+import { contextMenu, contextMenuState, selectContextMenuOption } from './index';
 
-export interface MenuOption {
-    label: string;
-    key: string;
-    icon?: string | Component;
-    /** 危险操作项（如删除）：高亮告警色 */
-    danger?: boolean;
-    /** 在此项上方插入一条分割线 */
-    dividerBefore?: boolean;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    payload?: any;
-}
-
-const props = defineProps({
-    visible: {
-        type: Boolean,
-        default: false
-    },
-    x: {
-        type: Number,
-        default: 0
-    },
-    y: {
-        type: Number,
-        default: 0
-    },
-    options: {
-        type: Array as PropType<MenuOption[]>,
-        default: () => []
-    },
-    align: {
-        type: String as PropType<'left' | 'right'>,
-        default: 'left'
-    }
-});
-
-const emit = defineEmits(['select', 'close', 'update:visible']);
+const { visible, x, y, align, options, triggerEl, openSeq } = contextMenuState;
 
 // 视口边距：菜单整体与窗口边缘保持的最小间距
 const VIEWPORT_MARGIN = 8;
@@ -65,22 +44,27 @@ const posX = ref(0);
 const posY = ref(0);
 // 测量并收敛坐标前先隐藏，避免在溢出位置先渲染再跳回造成闪烁
 const ready = ref(false);
+let listenersAttached = false;
 
 const handleOutsideAction = (event: Event) => {
-    if (!props.visible) return;
+    if (!visible.value) return;
     const target = event.target as Node | null;
-    if (menuRef.value && target && !menuRef.value.contains(target)) {
-        close();
-    }
+    if (!target) return;
+    if (menuRef.value && menuRef.value.contains(target)) return;
+    // 点击触发按钮本身时交由按钮 click 事件做 toggle，避免 pointerdown 先关掉后 click 又重新打开
+    if (triggerEl.value && triggerEl.value.contains(target)) return;
+    contextMenu.close();
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
-    if (props.visible && event.key === 'Escape') {
-        close();
+    if (visible.value && event.key === 'Escape') {
+        contextMenu.close();
     }
 };
 
 const addOutsideListeners = () => {
+    if (listenersAttached) return;
+    listenersAttached = true;
     window.addEventListener('pointerdown', handleOutsideAction, true);
     window.addEventListener('mousedown', handleOutsideAction, true);
     window.addEventListener('click', handleOutsideAction, true);
@@ -89,6 +73,8 @@ const addOutsideListeners = () => {
 };
 
 const removeOutsideListeners = () => {
+    if (!listenersAttached) return;
+    listenersAttached = false;
     window.removeEventListener('pointerdown', handleOutsideAction, true);
     window.removeEventListener('mousedown', handleOutsideAction, true);
     window.removeEventListener('click', handleOutsideAction, true);
@@ -101,24 +87,25 @@ const removeOutsideListeners = () => {
  * 贴右/下边缘时整体朝内平移，保证菜单不超出边界（仍尽量贴近点击点）。
  */
 async function adjustPosition() {
+    const seq = openSeq.value;
     ready.value = false;
-    posX.value = props.x;
-    posY.value = props.y;
+    posX.value = x.value;
+    posY.value = y.value;
 
     await nextTick();
     const el = menuRef.value;
-    if (!el) return;
+    if (!visible.value || openSeq.value !== seq || !el) return;
 
     const { offsetWidth: w, offsetHeight: h } = el;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
     // align='right' 时以点击点为右边缘，菜单占据 [x - w, x]
-    let left = props.align === 'right' ? props.x - w : props.x;
+    let left = align.value === 'right' ? x.value - w : x.value;
     if (left + w > vw - VIEWPORT_MARGIN) left = vw - w - VIEWPORT_MARGIN;
     if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN;
 
-    let top = props.y;
+    let top = y.value;
     if (top + h > vh - VIEWPORT_MARGIN) top = vh - h - VIEWPORT_MARGIN;
     if (top < VIEWPORT_MARGIN) top = VIEWPORT_MARGIN;
 
@@ -127,51 +114,28 @@ async function adjustPosition() {
     ready.value = true;
 }
 
-// 监听 visible 改变
 watch(
-    () => props.visible,
-    (visible) => {
-        if (visible) {
-            adjustPosition();
-            nextTick(() => {
-                addOutsideListeners();
+    [visible, openSeq],
+    ([isVisible]) => {
+        if (isVisible) {
+            void adjustPosition();
+            void nextTick(() => {
+                if (visible.value) {
+                    addOutsideListeners();
+                }
             });
         } else {
             ready.value = false;
             removeOutsideListeners();
         }
     },
-    { immediate: true }
-);
-
-// 监听坐标改变
-watch(
-    () => [props.x, props.y],
-    () => {
-        if (props.visible) {
-            adjustPosition();
-        }
-    }
+    { immediate: true },
 );
 
 onUnmounted(() => {
     removeOutsideListeners();
+    contextMenu.close();
 });
-
-const handleSelect = (option: MenuOption) => {
-    emit('select', option);
-    close();
-};
-
-const close = () => {
-    // 外部监听不在这里摘：交给 visible 的 watch 在真正变为 false 时摘。
-    // 菜单开着时右键另一项，会在同一 tick 里先关后开，visible 前后都是 true、watch 不触发，
-    // 在这里摘掉的话就没人再挂回去，之后点外部关不掉菜单
-    emit('close');
-    emit('update:visible', false);
-};
-
-
 </script>
 
 <style scoped lang="scss">
@@ -221,7 +185,7 @@ const close = () => {
     display: flex;
     align-items: center;
 
-    &:hover {
+    &:hover:not(.is-disabled) {
         background-color: var(--bg-hover, #f1f5f9);
         color: var(--color-primary, #1890ff);
 
@@ -230,8 +194,13 @@ const close = () => {
         }
     }
 
-    &:active {
+    &:active:not(.is-disabled) {
         background-color: var(--bg-active, rgba(0, 0, 0, 0.08));
+    }
+
+    &.is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
     }
 
     &.is-danger {
@@ -241,7 +210,7 @@ const close = () => {
             color: var(--color-error, #ff4d4f);
         }
 
-        &:hover {
+        &:hover:not(.is-disabled) {
             background-color: rgba(255, 77, 79, 0.12);
             color: var(--color-error, #ff4d4f);
 
