@@ -15,17 +15,17 @@
 
     <!-- 头像预览弹窗 -->
     <CusModal :visible="previewVisible" title="修改头像" width="360px" :z-index="1100" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
-      <div class="avatar-crop-container" @mousedown="startDrag" @touchstart.prevent="startDrag"
-        @wheel.prevent="handleWheel">
+      <div class="avatar-crop-container" :class="{ 'is-animated': isAnimated }" @mousedown="startDrag"
+        @touchstart.prevent="startDrag" @wheel.prevent="handleWheel">
         <div class="crop-mask"></div>
-        <img ref="previewImage" :src="previewUrl" alt="头像预览" class="crop-image" :style="imageStyle"
-          @load="onImageLoad" />
+        <img ref="previewImage" :src="previewUrl" alt="头像预览" class="crop-image" :class="{ 'is-animated': isAnimated }"
+          :style="isAnimated ? undefined : imageStyle" @load="onImageLoad" />
       </div>
       <div v-if="processing" class="processing-bar">
         <div class="bar"></div>
       </div>
       <div class="preview-info">
-        <p class="preview-label">拖拽调整位置，滚轮缩放</p>
+        <p class="preview-label">{{ isAnimated ? '动图将保留动画直接上传（按居中区域展示）' : '拖拽调整位置，滚轮缩放' }}</p>
         <p class="file-info">{{ selectedFile?.name }}</p>
         <p class="file-size" v-if="selectedFile">{{ formatSize(selectedFile.size) }}</p>
       </div>
@@ -48,12 +48,14 @@ import { fileService } from '@/src/services/fileService'
 import { formatFileSize as formatSize } from '@/src/utils/fileFormat'
 import { ElMessage } from 'element-plus'
 import { ApiTypes } from '@shared/types'
-import { APP_CONSTANTS } from '@/share/config/constants'
+import { APP_CONSTANTS, AVATAR_CONFIG } from '@shared/config/constants'
+import { hasCanvasTransparency, isAnimatedImageFile } from '@/src/utils/imageFormat'
 
 interface Props {
   uid: number
   title?: string
-  maxSize?: number // MB
+  maxSize?: number // MB（静态图上限）
+  maxAnimatedSize?: number // MB（动态图直传上限）
   type?: 'user' | 'group'
   /** 是否允许点击遮罩空白处关闭头像裁剪弹窗（默认 true 保持原有复用行为） */
   closeOnBackdrop?: boolean
@@ -70,7 +72,8 @@ interface Emits {
 
 const props = withDefaults(defineProps<Props>(), {
   title: '点击修改头像',
-  maxSize: 5, // Default to 5MB, more reasonable
+  maxSize: AVATAR_CONFIG.maxStaticSizeMB,
+  maxAnimatedSize: AVATAR_CONFIG.maxAnimatedSizeMB,
   closeOnBackdrop: true,
   deferUpload: false,
   previewSrc: ''
@@ -83,8 +86,11 @@ const avatarInput = ref<HTMLInputElement>()
 const previewVisible = ref(false)
 const uploading = ref(false)
 const selectedFile = ref<File | null>(null)
+const isAnimated = ref(false)
 const previewUrl = ref('')
 const processing = ref(false)
+let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null
+let selectRequestId = 0
 
 // Crop state
 const previewImage = ref<HTMLImageElement>()
@@ -116,11 +122,16 @@ const onContainerClick = () => {
 }
 
 // 处理文件选择
-const handleAvatarChange = (event: Event) => {
+const handleAvatarChange = async (event: Event) => {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
 
   if (!file) return
+
+  if (closeCleanupTimer) {
+    clearTimeout(closeCleanupTimer)
+    closeCleanupTimer = null
+  }
 
   // 验证文件类型
   if (!file.type.startsWith('image/')) {
@@ -129,12 +140,25 @@ const handleAvatarChange = (event: Event) => {
     return
   }
 
-  // 验证文件大小
-  const maxSizeBytes = props.maxSize * 1024 * 1024
-  if (file.size > maxSizeBytes) {
-    ElMessage.error(`图片大小不能超过 ${props.maxSize}MB`)
-    resetInput()
-    return
+  const reqId = ++selectRequestId
+  const animated = await isAnimatedImageFile(file)
+  if (reqId !== selectRequestId) return
+
+  // 验证文件大小（动图原图直传，采用独立的体积上限）
+  if (animated) {
+    const maxAnimatedBytes = props.maxAnimatedSize * 1024 * 1024
+    if (file.size > maxAnimatedBytes) {
+      ElMessage.error(`动态头像大小不能超过 ${props.maxAnimatedSize}MB`)
+      resetInput()
+      return
+    }
+  } else {
+    const maxSizeBytes = props.maxSize * 1024 * 1024
+    if (file.size > maxSizeBytes) {
+      ElMessage.error(`图片大小不能超过 ${props.maxSize}MB`)
+      resetInput()
+      return
+    }
   }
 
   // 清理旧的 URL
@@ -142,6 +166,7 @@ const handleAvatarChange = (event: Event) => {
     URL.revokeObjectURL(previewUrl.value)
   }
 
+  isAnimated.value = animated
   selectedFile.value = file
   previewUrl.value = URL.createObjectURL(file)
   previewVisible.value = true
@@ -206,7 +231,7 @@ const updatePosition = (x: number, y: number) => {
 }
 
 const onImageLoad = () => {
-  if (!previewImage.value) return
+  if (isAnimated.value || !previewImage.value) return
 
   const imgWidth = previewImage.value.naturalWidth
   const imgHeight = previewImage.value.naturalHeight
@@ -228,6 +253,7 @@ const onImageLoad = () => {
 
 // Drag logic
 const startDrag = (e: MouseEvent | TouchEvent) => {
+  if (isAnimated.value) return
   isDragging.value = true
   const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX
   const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY
@@ -267,6 +293,7 @@ const stopDrag = () => {
 
 // Zoom logic
 const handleWheel = (e: WheelEvent) => {
+  if (isAnimated.value) return
   const ZOOM_SPEED = 0.05 // Slower zoom for precision
   // Independent of direction, we want to scale up or down based on deltaY
   const delta = e.deltaY > 0 ? (1 - ZOOM_SPEED) : (1 + ZOOM_SPEED)
@@ -289,14 +316,19 @@ const handleOverlayClick = () => {
 // 关闭预览
 const closePreview = () => {
   previewVisible.value = false
-  setTimeout(() => {
+  if (closeCleanupTimer) {
+    clearTimeout(closeCleanupTimer)
+  }
+  closeCleanupTimer = setTimeout(() => {
     // Wait for transition
     selectedFile.value = null
+    isAnimated.value = false
     if (previewUrl.value) {
       URL.revokeObjectURL(previewUrl.value)
       previewUrl.value = ''
     }
     resetInput()
+    closeCleanupTimer = null
   }, 300)
 }
 
@@ -308,48 +340,43 @@ const confirmUpload = async () => {
   processing.value = true
 
   try {
-    // Generate cropped image using Canvas
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Failed to get canvas context')
+    let uploadFile: File
+    let deferredPreviewBlob: Blob
 
-    // Output size (200x200 standard for avatar)
-    const OUTPUT_SIZE = 200
-    canvas.width = OUTPUT_SIZE
-    canvas.height = OUTPUT_SIZE
+    if (isAnimated.value) {
+      // 动态图（GIF / 动态 WebP / APNG）跳过裁剪，原文件直传以完整保留动画与透明通道
+      uploadFile = selectedFile.value
+      deferredPreviewBlob = selectedFile.value
+    } else {
+      // 静态图按配置尺寸裁剪；透明图导出 PNG 保留透明通道，不透明图导出 JPEG 压缩体积
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('Failed to get canvas context')
 
-    // We are simply mapping the "Visible Container Area" to the "Canvas Area".
-    // 1. Visible Container is (0, 0) w:280, h:280. 
-    // 2. Image is drawn at (position.x, position.y) relative to container, scaled by `scale`.
-    // 3. We want to draw this into canvas (200x200).
-    // So ratio = 200 / 280 = 0.714.
-    const drawRatio = OUTPUT_SIZE / CONTAINER_SIZE
+      const outputSize = AVATAR_CONFIG.outputSizePx
+      canvas.width = outputSize
+      canvas.height = outputSize
 
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE)
+      const drawRatio = outputSize / CONTAINER_SIZE
+      ctx.scale(drawRatio, drawRatio)
+      ctx.translate(position.value.x, position.value.y)
+      ctx.scale(scale.value, scale.value)
+      ctx.drawImage(previewImage.value, 0, 0)
 
-    // Draw logic:
-    // ctx.drawImage(image, sx, sy, sWidth, sHeight, dx, dy, dWidth, dHeight)
-    // Or just transform context.
+      const hasTransparency = hasCanvasTransparency(ctx, outputSize, outputSize)
+      const outputMime = hasTransparency ? 'image/png' : 'image/jpeg'
+      const outputQuality = hasTransparency ? undefined : APP_CONSTANTS.imageCompressQuality / 100
 
-    // Let's use transform on the output canvas to match container's coordinate system scaled down.
-    // Origin of container (0,0) maps to Origin of canvas (0,0).
-    ctx.scale(drawRatio, drawRatio) // Now 1 unit = 1 container pixel
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, outputMime, outputQuality))
+      if (!blob) throw new Error('Failed to create blob')
 
-    // Now draw image at exactly same props as in DOM
-    ctx.translate(position.value.x, position.value.y)
-    ctx.scale(scale.value, scale.value)
+      uploadFile = new File([blob], selectedFile.value.name, { type: outputMime })
+      deferredPreviewBlob = blob
+    }
 
-    ctx.drawImage(previewImage.value, 0, 0)
-
-    // Convert to blob
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', APP_CONSTANTS.imageCompressQuality / 100))
-    if (!blob) throw new Error('Failed to create blob')
-
-    const croppedFile = new File([blob], selectedFile.value.name, { type: 'image/jpeg' })
     if (props.deferUpload) {
-      const croppedPreviewUrl = URL.createObjectURL(blob)
-      emit('select', { file: croppedFile, previewUrl: croppedPreviewUrl })
+      const deferredPreviewUrl = URL.createObjectURL(deferredPreviewBlob)
+      emit('select', { file: uploadFile, previewUrl: deferredPreviewUrl })
       closePreview()
       return
     }
@@ -357,13 +384,13 @@ const confirmUpload = async () => {
     const fileType = props.type === 'group'
       ? ApiTypes.file.FileType.FileTypeGroupAvatar
       : ApiTypes.file.FileType.FileTypeAvatar
-    const { promise } = fileService.uploadFile(croppedFile, fileType)
-    const url = await promise;
+    const { promise } = fileService.uploadFile(uploadFile, fileType)
+    const url = await promise
 
     emit('success', url)
     closePreview()
   } catch (error) {
-    ElMessage.error(props.deferUpload ? '头像裁剪失败，请重试' : '头像上传失败，请重试')
+    ElMessage.error(props.deferUpload ? '头像处理失败，请重试' : '头像上传失败，请重试')
   } finally {
     uploading.value = false
     processing.value = false
@@ -372,6 +399,11 @@ const confirmUpload = async () => {
 
 // Cleanup
 onUnmounted(() => {
+  stopDrag()
+  if (closeCleanupTimer) {
+    clearTimeout(closeCleanupTimer)
+    closeCleanupTimer = null
+  }
   if (previewUrl.value) {
     URL.revokeObjectURL(previewUrl.value)
   }
@@ -443,7 +475,14 @@ onUnmounted(() => {
   height: 280px;
   position: relative;
   overflow: hidden;
-  background: #000;
+  background-color: #1f2328;
+  background-image:
+    linear-gradient(45deg, #2b3036 25%, transparent 25%),
+    linear-gradient(-45deg, #2b3036 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2b3036 75%),
+    linear-gradient(-45deg, transparent 75%, #2b3036 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
   cursor: grab;
   border-radius: 8px;
   user-select: none;
@@ -451,6 +490,14 @@ onUnmounted(() => {
 
   &:active {
     cursor: grabbing;
+  }
+
+  &.is-animated {
+    cursor: default;
+
+    &:active {
+      cursor: default;
+    }
   }
 
   .crop-mask {
@@ -471,6 +518,13 @@ onUnmounted(() => {
     max-width: none;
     max-height: none;
     pointer-events: none;
+
+    &.is-animated {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 }
 

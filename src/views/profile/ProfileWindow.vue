@@ -3,7 +3,7 @@
         <!-- 顶部固定区域：封面图紧贴窗口顶部 + 右上角窗口控制按钮 + 头像区（不参与滚动） -->
         <div class="profile-hero">
             <div class="cover-banner">
-                <img :src="coverSrc" alt="个人资料封面" class="cover-image" @error="handleCoverError" />
+                <img :src="coverSrc" alt="个人资料封面" class="cover-image" draggable="false" @error="handleCoverError" />
                 <!-- 仅顶部 34px 保留窗口拖拽，避免覆盖整个封面导致 Electron 下吞掉 :hover -->
                 <div class="window-drag-strip"></div>
                 <CusTooltip content="更换背景图" placement="top">
@@ -362,7 +362,7 @@ onMounted(async () => {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: $bg-card;
+    background: $bg-body;
     user-select: none;
 }
 
@@ -383,6 +383,8 @@ onMounted(async () => {
         height: 100%;
         object-fit: cover;
         display: block;
+        user-select: none;
+        -webkit-user-drag: none;
     }
 
     .window-drag-strip {
@@ -495,7 +497,7 @@ onMounted(async () => {
         box-sizing: border-box;
         margin-top: -42px;
         border-radius: 50%;
-        background: $bg-card;
+        background: $bg-body;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
         flex-shrink: 0;
         position: relative;
@@ -644,7 +646,7 @@ onMounted(async () => {
         gap: 12px;
         padding: 11px 14px;
         border-radius: 10px;
-        background: $bg-body;
+        background: $bg-card;
         border: 1px solid $color-border;
 
         .switch-text {
@@ -736,7 +738,7 @@ onMounted(async () => {
         gap: 10px;
         padding: 14px 24px 16px;
         border-top: 1px solid $color-border-divider;
-        background: $bg-card;
+        background: $bg-body;
         -webkit-app-region: no-drag;
 
         .footer-btn {

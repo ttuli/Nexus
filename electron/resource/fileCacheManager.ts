@@ -100,7 +100,7 @@ class FileCacheManager {
                 // 必须使用 fs.readFileSync！因为在 protocol.handle 内部，Electron 出于安全限制，
                 // 拦截并拒绝了对 file:// 协议的 net.fetch 请求，会直接返回 403 Forbidden！
                 const buffer = fs.readFileSync(localPath);
-                const contentType = FILE_CACHE_CONFIG.cacheTypeMimeMap[opts.cacheType] || 'application/octet-stream';
+                const contentType = this.resolveContentType(buffer, opts.cacheType);
                 return new Response(buffer, {
                     status: 200,
                     headers: { 'Content-Type': contentType }
@@ -112,7 +112,7 @@ class FileCacheManager {
 
             if (fs.existsSync(localPath)) {
                 const buffer = fs.readFileSync(localPath);
-                const contentType = FILE_CACHE_CONFIG.cacheTypeMimeMap[opts.cacheType] || 'application/octet-stream';
+                const contentType = this.resolveContentType(buffer, opts.cacheType);
                 return new Response(buffer, {
                     status: 200,
                     headers: { 'Content-Type': contentType }
@@ -217,14 +217,94 @@ class FileCacheManager {
         }
     }
 
+    /** 按常见图片文件头魔数嗅探真实 MIME（缓存文件以 .bin 落盘，避免动图/PNG 被误标为 image/jpeg） */
+    private detectImageMimeType(buffer: Buffer): string | null {
+        if (buffer.length >= 6) {
+            // GIF87a / GIF89a
+            if (
+                buffer[0] === 0x47 &&
+                buffer[1] === 0x49 &&
+                buffer[2] === 0x46 &&
+                buffer[3] === 0x38 &&
+                (buffer[4] === 0x37 || buffer[4] === 0x39) &&
+                buffer[5] === 0x61
+            ) {
+                return 'image/gif';
+            }
+        }
+        if (buffer.length >= 8) {
+            // PNG / APNG
+            if (
+                buffer[0] === 0x89 &&
+                buffer[1] === 0x50 &&
+                buffer[2] === 0x4e &&
+                buffer[3] === 0x47 &&
+                buffer[4] === 0x0d &&
+                buffer[5] === 0x0a &&
+                buffer[6] === 0x1a &&
+                buffer[7] === 0x0a
+            ) {
+                return 'image/png';
+            }
+        }
+        if (buffer.length >= 12) {
+            // WebP: RIFF....WEBP
+            if (
+                buffer[0] === 0x52 &&
+                buffer[1] === 0x49 &&
+                buffer[2] === 0x46 &&
+                buffer[3] === 0x46 &&
+                buffer[8] === 0x57 &&
+                buffer[9] === 0x45 &&
+                buffer[10] === 0x42 &&
+                buffer[11] === 0x50
+            ) {
+                return 'image/webp';
+            }
+            // AVIF: ....ftypavif / ftypavis
+            if (
+                buffer[4] === 0x66 &&
+                buffer[5] === 0x74 &&
+                buffer[6] === 0x79 &&
+                buffer[7] === 0x70 &&
+                buffer[8] === 0x61 &&
+                buffer[9] === 0x76 &&
+                buffer[10] === 0x69 &&
+                (buffer[11] === 0x66 || buffer[11] === 0x73)
+            ) {
+                return 'image/avif';
+            }
+        }
+        if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+            return 'image/jpeg';
+        }
+        if (buffer.length >= 2 && buffer[0] === 0x42 && buffer[1] === 0x4d) {
+            return 'image/bmp';
+        }
+        return null;
+    }
+
+    private resolveContentType(buffer: Buffer, cacheType?: CacheOptionType, filePath?: string): string {
+        const shouldSniffImage =
+            cacheType === undefined ||
+            cacheType === CacheOptionType.AVATAR ||
+            cacheType === CacheOptionType.IMAGE ||
+            cacheType === CacheOptionType.IMAGE_THUMB;
+        if (shouldSniffImage) {
+            const sniffed = this.detectImageMimeType(buffer);
+            if (sniffed) return sniffed;
+        }
+        return (
+            (cacheType && FILE_CACHE_CONFIG.cacheTypeMimeMap[cacheType]) ||
+            (filePath && FILE_CACHE_CONFIG.extensionMimeMap[path.extname(filePath).toLowerCase()]) ||
+            'application/octet-stream'
+        );
+    }
+
     private getFileResponse(filePath: string, cacheType?: CacheOptionType): Response {
         try {
             const buffer = fs.readFileSync(filePath);
-            // 优先按 cacheType 推断，推断不出则按文件扩展名兜底
-            const contentType =
-                (cacheType && FILE_CACHE_CONFIG.cacheTypeMimeMap[cacheType])
-                || FILE_CACHE_CONFIG.extensionMimeMap[path.extname(filePath).toLowerCase()]
-                || 'application/octet-stream';
+            const contentType = this.resolveContentType(buffer, cacheType, filePath);
 
             return new Response(buffer, {
                 status: 200,

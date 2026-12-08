@@ -108,3 +108,13 @@ export const APP_CONSTANTS = {
     /** 下载取消错误信息 */
     ERR_DOWNLOAD_CANCELLED: 'Download cancelled by user',
 };
+
+/** 头像裁剪与上传配置 */
+export const AVATAR_CONFIG = {
+    /** 静态头像裁剪导出尺寸（宽=高，像素） */
+    outputSizePx: 200,
+    /** 静态头像允许选择的原图体积上限（MB） */
+    maxStaticSizeMB: 5,
+    /** 动态头像（GIF / 动态 WebP / APNG）原图直传的体积上限（MB），避免过大动图影响列表渲染与带宽 */
+    maxAnimatedSizeMB: 2,
+} as const;

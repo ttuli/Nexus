@@ -14,7 +14,7 @@
                         :class="{ clickable: hasCustomCover }"
                         @click="previewCover"
                     >
-                        <img :src="coverSrc" alt="用户背景图" class="cover-image" @error="handleCoverError" />
+                        <img :src="coverSrc" alt="用户背景图" class="cover-image" draggable="false" @error="handleCoverError" />
                         <div class="cover-scrim"></div>
                     </div>
 
@@ -346,6 +346,8 @@ watch(userId, (newId) => {
                         height: 100%;
                         object-fit: cover;
                         display: block;
+                        user-select: none;
+                        -webkit-user-drag: none;
                         transition: transform 0.35s ease;
                     }
 

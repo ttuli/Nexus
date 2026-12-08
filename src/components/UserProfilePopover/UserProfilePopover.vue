@@ -18,7 +18,7 @@
             >
                 <!-- 顶部封面背景 + 头像 + 基本信息 -->
                 <div class="popover-header">
-                    <img :src="coverSrc" alt="" class="header-cover" @error="handleCoverError" />
+                    <img :src="coverSrc" alt="" class="header-cover" draggable="false" @error="handleCoverError" />
                     <div class="header-scrim"></div>
                     <div class="header-content">
                         <Avatar
@@ -415,6 +415,8 @@ onBeforeUnmount(() => {
         height: 100%;
         object-fit: cover;
         pointer-events: none;
+        user-select: none;
+        -webkit-user-drag: none;
     }
 
     .header-scrim {

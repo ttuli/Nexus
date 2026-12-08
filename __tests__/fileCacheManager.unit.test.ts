@@ -150,4 +150,26 @@ describe('fileCacheManager', () => {
     expect(result!.status).toBe(200);
     expect(await result!.text()).toBe('local file body');
   });
+
+  it('should sniff image/gif, image/png and image/webp Content-Type for cached avatars', async () => {
+    const cases = [
+      { key: 'gif-avatar', bytes: Buffer.from('47494638396101000100', 'hex'), expected: 'image/gif' },
+      { key: 'png-avatar', bytes: Buffer.from('89504e470d0a1a0a0000', 'hex'), expected: 'image/png' },
+      { key: 'webp-avatar', bytes: Buffer.from('52494646100000005745425056503858', 'hex'), expected: 'image/webp' },
+    ];
+
+    for (const c of cases) {
+      const url = `https://oss.example.com/avatar/${c.key}`;
+      const localPath = fileCacheManager.getLocalPath(c.key, true);
+      await fs.writeFile(localPath, c.bytes);
+
+      const res = await fileCacheManager.handleLocalCacheRequest(url, {
+        cacheType: CacheOptionType.AVATAR,
+      });
+
+      expect(res).not.toBeNull();
+      expect(res!.status).toBe(200);
+      expect(res!.headers.get('Content-Type')).toBe(c.expected);
+    }
+  });
 });
