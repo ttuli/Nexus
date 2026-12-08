@@ -45,7 +45,7 @@ const handleBackdropClick = () => {
 <style lang="scss" scoped>
 .modal-background-overlay {
     position: fixed;
-    top: 0;
+    top: 0px;
     left: 0;
     right: 0;
     bottom: 0;

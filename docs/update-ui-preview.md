@@ -45,14 +45,14 @@ __setUpdatePreview('reset')
 
 | 预设名 | 模式（`mode`） | 阶段（`phase`） | 展示效果 |
 | --- | --- | --- | --- |
-| `forced-checking` | `forced` | `checking` | 强制更新检查中、amber 状态徽章与横幅、骨架屏 |
-| `forced-connecting` | `forced` | `downloading` | 强制更新连接阶段、总大小未知的不确定滚动进度条 |
-| `forced-downloading` | `forced` | `downloading` | 强制更新下载中（68%）、速率胶囊、更新日志 |
-| `optional-downloading` | `optional` | `downloading` | 可选更新下载中（42%）、带「取消下载」按钮 |
-| `downloaded` | `optional` | `downloaded` | 下载完成、绿色就绪光晕、「立即重启安装 / 稍后安装」 |
-| `installing` | `forced` | `installing` | 即将静默安装并重启提示 |
-| `error-check` | `forced` | `error` | 无目标版本检查失败引导卡片、「重试更新 / 前往官网下载 / 退出应用」 |
-| `error-download` | `optional` | `error` | 有目标版本时下载失败、保留更新日志、底部错误条 |
+| `forced-checking` | `forced` | `checking` | 全窗简约主题背景、居中 Logo 与应用名、底部「正在检查更新...」；点击关闭按钮弹窗提示「更新尚未完成，确定退出吗？」 |
+| `forced-connecting` | `forced` | `downloading` | 进度条直接置于背景上、上方左侧「下载中...」与右侧 `0%`、下方为不确定滚动进度条；点击关闭按钮弹窗确认退出 |
+| `forced-downloading` | `forced` | `downloading` | 进度条直接置于背景上、上方左侧「下载中...」与右侧 `68%`、无强制更新标识与底部说明；点击关闭按钮弹窗确认退出 |
+| `optional-downloading` | `optional` | `downloading` | 可选更新下载中、进度条上方左侧「下载中...」与右侧 `42%`、带「取消下载」按钮；点击关闭按钮弹窗确认退出 |
+| `downloaded` | `optional` | `downloaded` | 进度条保持 `100%`（「正在安装...」），无重启或稍后安装按钮；点击关闭按钮弹窗确认退出 |
+| `installing` | `forced` | `installing` | 进度条保持 `100%`（「正在安装...」），自动触发安装；点击关闭按钮弹窗确认退出 |
+| `error-check` | `forced` | `error` | 检查失败紧凑错误条、「重试更新 / 前往官网下载 / 退出应用」 |
+| `error-download` | `optional` | `error` | 下载失败紧凑错误条、「重试更新 / 前往官网下载 / 关闭」 |
 | `install-failed` | `forced` | `install-failed` | 自动安装多次失败兜底、「打开安装包位置 / 重新安装 / 前往官网下载 / 退出应用」 |
 | `reset` | — | — | 清空模拟状态并重新拉取主进程真实 `UpdateState` |
 

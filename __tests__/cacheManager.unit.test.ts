@@ -1,35 +1,6 @@
-import { cacheManager } from '../electron/resource/cacheManager';
-import { ResourceType, IpcChannels } from '@shared/types';
-import { windowManager } from '../electron/windows/windowManager';
-
-// 1. Mock electron-store (避免真实的磁盘读写)
-jest.mock('electron-store', () => {
-  return jest.fn().mockImplementation(() => {
-    return {
-      get: jest.fn(),
-      set: jest.fn(),
-      delete: jest.fn(),
-      clear: jest.fn(),
-      store: {}, // 模拟内部存储对象
-    };
-  });
-});
-
-// 2. Mock windowManager (避免触发真实的 Electron IPC 广播)
 jest.mock('../electron/windows/windowManager', () => ({
   windowManager: {
     broadcastMessage: jest.fn(),
-  },
-}));
-
-// 3. Mock config (固定超时时间等配置，保证测试结果稳定且可预期)
-jest.mock('@shared/config/constants', () => ({
-  LOCAL_CACHE_SCHEME: 'localcache',
-  APP_CONSTANTS: {
-    ApplicationName: 'Nexus',
-    maxImageWidth: 280,
-    maxImageHeight: 380,
-    imageCompressQuality: 85,
   },
 }));
 
@@ -40,46 +11,125 @@ jest.mock('@shared/config/storage', () => {
     CACHE_CONFIG: {
       ...actual.CACHE_CONFIG,
       maxItems: 100,
-      expirationMs: 1000 * 60, // 固定 1 分钟
+      expirationMs: 60000,
     },
   };
 });
 
+jest.mock('../electron/db', () => ({
+  userStore: {
+    get: jest.fn(async () => null),
+    getMany: jest.fn(async (ids: number[]) => ({ found: [], missing: ids })),
+    set: jest.fn(async () => {}),
+    setMany: jest.fn(async () => {}),
+    delete: jest.fn(async () => {}),
+    deleteExpired: jest.fn(async () => {}),
+  },
+  groupStore: {
+    get: jest.fn(async () => null),
+    getMany: jest.fn(async (ids: number[]) => ({ found: [], missing: ids })),
+    set: jest.fn(async () => {}),
+    setMany: jest.fn(async () => {}),
+    delete: jest.fn(async () => {}),
+    deleteExpired: jest.fn(async () => {}),
+  },
+  groupMemberStore: {
+    getByGroup: jest.fn(async () => []),
+    upsertMany: jest.fn(async () => {}),
+    deleteByGroup: jest.fn(async () => {}),
+    deleteMany: jest.fn(async () => {}),
+    replaceGroup: jest.fn(async () => {}),
+    deleteExpired: jest.fn(async () => {}),
+  },
+  kvCache: {
+    get: jest.fn(async () => null),
+    getMany: jest.fn(async (ids: number[]) => ({ found: [], missing: ids })),
+    set: jest.fn(async () => {}),
+    setMany: jest.fn(async () => {}),
+    delete: jest.fn(async () => {}),
+    clear: jest.fn(async () => {}),
+    getAllIds: jest.fn(async () => []),
+    deleteExpired: jest.fn(async () => {}),
+  },
+  openSharedDb: jest.fn(async () => {}),
+  openDb: jest.fn(async () => {}),
+}));
+
+import { cacheManager } from '../electron/resource/cacheManager';
+import { ResourceType, IpcChannels } from '@shared/types';
+import { windowManager } from '../electron/windows/windowManager';
+import { userStore, openSharedDb } from '../electron/db';
+
 describe('CacheManager', () => {
+  beforeAll(async () => {
+    await cacheManager.init();
+  });
+
   beforeEach(() => {
-    // 每次测试前清理所有 mock 函数的调用记录
-    jest.clearAllMocks();
-    
-    // 每次测试前清空一下缓存管理器里的内容，保证每个测试用例独立
     cacheManager.clearMemory();
-    
-    // 这里因为 CacheManager 是个单例，如果有私有变量需要重置，
-    // 可以通过强制设值或者通过重新 init()
-    cacheManager.init();
   });
 
-  it('应该能够成功设置和获取内存缓存', () => {
-    const mockUser = { id: 1, name: 'Test User' };
-    
-    // 设置缓存
-    cacheManager.setItem(ResourceType.USER, mockUser);
-    
-    // 获取缓存
-    const user = cacheManager.getItem(ResourceType.USER, 1);
-    
-    // 断言结果
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('init 应该打开共享数据库', () => {
+    expect(openSharedDb).toHaveBeenCalledTimes(1);
+  });
+
+  it('setItem 和 getItem 应该命中内存缓存并写入 SQLite', async () => {
+    const mockUser = { user_id: 1, name: 'Test User' };
+
+    await cacheManager.setItem(ResourceType.USER, mockUser);
+    const user = await cacheManager.getItem(ResourceType.USER, 1);
+
     expect(user).toEqual(mockUser);
+    expect(userStore.set).toHaveBeenCalledWith(mockUser, expect.any(Number));
+    expect(userStore.get).not.toHaveBeenCalled();
   });
 
-  it('调用 setItemsAndBroadcast 时应该触发窗口的 IPC 广播', () => {
-    const mockUsers = [{ id: 2, name: 'Bob' }];
-    
-    cacheManager.setItemsAndBroadcast(ResourceType.USER, mockUsers);
-    
-    // 断言 windowManager.broadcastMessage 被正确调用
+  it('内存未命中时应该回退读取 SQLite 并回填内存', async () => {
+    const mockUser = { user_id: 10, name: 'Disk User' };
+    (userStore.get as jest.Mock).mockResolvedValueOnce(mockUser);
+
+    const first = await cacheManager.getItem(ResourceType.USER, 10);
+    const second = await cacheManager.getItem(ResourceType.USER, 10);
+
+    expect(first).toEqual(mockUser);
+    expect(second).toEqual(mockUser);
+    expect(userStore.get).toHaveBeenCalledTimes(1);
+    expect(userStore.get).toHaveBeenCalledWith(10);
+  });
+
+  it('getItems 应该返回内存命中项和缺失的 ID', async () => {
+    const user2 = { user_id: 2, name: 'Alice' };
+    await cacheManager.setItem(ResourceType.USER, user2);
+
+    const result = await cacheManager.getItems(ResourceType.USER, [2, 3]);
+
+    expect(result).toEqual({
+      items: [user2],
+      missingIds: [3],
+    });
+    expect(userStore.getMany).toHaveBeenCalledWith([3]);
+  });
+
+  it('setItemsAndBroadcast 应该写入 SQLite 并触发窗口 IPC 广播', async () => {
+    const mockUsers = [{ user_id: 2, name: 'Bob' }];
+
+    await cacheManager.setItemsAndBroadcast(ResourceType.USER, mockUsers);
+
+    expect(userStore.setMany).toHaveBeenCalledWith(mockUsers, expect.any(Number));
     expect(windowManager.broadcastMessage).toHaveBeenCalledWith(
-        IpcChannels.RESOURCE_UPDATE, 
-        { type: ResourceType.USER, items: mockUsers }
+      IpcChannels.RESOURCE_UPDATE,
+      { type: ResourceType.USER, items: mockUsers }
     );
+  });
+
+  it('setItemsAndBroadcast 传入空数组时不应该写入或广播', async () => {
+    await cacheManager.setItemsAndBroadcast(ResourceType.USER, []);
+
+    expect(userStore.setMany).not.toHaveBeenCalled();
+    expect(windowManager.broadcastMessage).not.toHaveBeenCalled();
   });
 });

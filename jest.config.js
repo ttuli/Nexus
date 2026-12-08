@@ -1,8 +1,9 @@
 export default {
 
-  // 使用 ts-jest 预设，让 Jest 能直接运行 TypeScript
-  // ts-jest 会在运行前将 .ts 文件编译为 JS
-  preset: 'ts-jest',
+  // 使用 ts-jest 将 TypeScript 编译为 JS，并开启 esModuleInterop 消除警告
+  transform: {
+    '^.+\\.ts$': ['ts-jest', { tsconfig: { esModuleInterop: true } }],
+  },
 
   // 测试运行环境
   // 'node'    → Node.js 环境（后端/Electron主进程用这个）

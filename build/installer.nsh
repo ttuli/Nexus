@@ -25,3 +25,26 @@
     ${endIf}
   !endif
 !macroend
+
+; 非静默更新的完成页处理（由 assistedInstaller.nsh 在 !ifndef BUILD_UNINSTALLER 内通过 !ifmacrodef customFinishPage 插入）：
+; 非静默模式下，模板不会处理 --force-run（见 installSection.nsh），必须在这里自己启动应用并跳过完成页；
+; 更新场景（带 --updated，即 ${isUpdated} 为真）时直接以 --updated 启动新版应用并 Abort 跳过完成页；
+; 手动安装时保持原完成页，带「运行 Nexus」勾选框。
+; 不直接调用模板的 !insertmacro StartApp，因为其中包含 Var /GLOBAL startAppArgs，重复插入会导致变量重复声明报错。
+!macro customFinishPage
+  Function nexusFinishPre
+    ${if} ${isUpdated}
+      ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
+      Abort
+    ${endif}
+  FunctionEnd
+
+  Function nexusStartApp
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
+  FunctionEnd
+
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE nexusFinishPre
+  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN_FUNCTION nexusStartApp
+  !insertmacro MUI_PAGE_FINISH
+!macroend

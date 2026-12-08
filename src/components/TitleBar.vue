@@ -46,6 +46,7 @@ const props = withDefaults(
         theme?: 'dark' | 'light' | 'auto'
         /** 仅主窗口标题栏需要显示全局 WebSocket 连接状态提示 */
         showConnectionStatus?: boolean
+        beforeClose?: () => boolean | Promise<boolean>
     }>(),
     {
         height: '35px',
@@ -53,7 +54,8 @@ const props = withDefaults(
         needMax: false,
         title: '',
         theme: 'auto',
-        showConnectionStatus: false
+        showConnectionStatus: false,
+        beforeClose: undefined
     }
 )
 const isMax = ref(false)
@@ -72,7 +74,11 @@ const onMin = () => {
 const onMax = () => {
     windowService.maximize()
 }
-const handleClose = () => {
+const handleClose = async () => {
+    if (props.beforeClose) {
+        const allowClose = await props.beforeClose()
+        if (!allowClose) return
+    }
     windowService.close()
 }
 

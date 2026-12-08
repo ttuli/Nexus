@@ -4,13 +4,13 @@
  * 三种更新方式。前两种由发版时写进 latest.yml 的 vendor.updateMode 决定（npm run build -- --update-mode=…，
  * 见 scripts/build.mjs），第三种由服务端决定：
  * 1. 弹窗更新（prompt，默认）：启动探测通过后在后台查询更新源，有新版本先记下，登录成功进入主窗口后才弹提示框
- *    （登录窗只处理强制更新）。用户选「立即更新」才打开更新窗口下载，下载完由用户决定何时重启安装。
+ *    （登录窗只处理强制更新）。用户选「立即更新」才打开更新窗口下载，下载完后自动退出并安装。
  * 2. 无感更新（silent）：查到新版本就在后台静默下载，不弹任何提示；下次正常退出时静默安装，再启动即是新版本。
  *    退出时还没下完的，界面照常收掉，进程留在后台下完再退出并安装。
  *    退出时没装上的（异常退出、关机、被安全软件拦截），下次启动查询后复用已下载的安装包，等下一次退出再装；
  *    同一版本连续多次没装上就不再静默重试，改为弹窗，由更新窗口引导用户手动安装。
  * 3. 强制更新：请求层收到 Auth 服务的 426 → 断开 WS、等各窗口落盘后全部关闭 → 打开更新窗口
- *    → 自动检查、下载 → 退出并静默安装，装完自动重启。
+ *    → 自动检查、下载 → 退出并安装，装完自动重启。
  * 此外设置页可以手动「检查更新」，发现新版本后由用户点「立即更新」打开更新窗口，之后与弹窗更新相同。
  *
  * 「要不要强制」由服务端判定（Auth 版本中间件），安装包走 electron-updater + 更新源（latest.yml）。
@@ -110,6 +110,7 @@ export class UpdateManager {
     /** 检查进行中，挡住重复的「重试」 */
     private checking = false;
     private installing = false;
+    private installTimer: ReturnType<typeof setTimeout> | null = null;
     /** 退出被推迟，进程留在后台等下载完成 */
     private quitDeferred = false;
     /** 更新完成后首次启动待展示的当前版本说明 */
@@ -316,6 +317,7 @@ export class UpdateManager {
         this.prompt = null;
         this.silentVersion = '';
         this.minVersion = info.minVersion;
+        this.clearInstallTimer();
         this.cancelDownload();
         this.setState({ mode: 'forced', phase: 'checking', serverMessage: info.message });
 
@@ -450,13 +452,22 @@ export class UpdateManager {
             return;
         }
 
-        if (state.mode === 'optional') {
-            this.patch({ phase: 'downloaded', hasInstaller });
-            return;
-        }
-
-        this.patch({ phase: 'installing', hasInstaller });
-        setTimeout(() => this.install(), UPDATE_CONFIG.installDelayMs);
+        const total = state.progress?.total || 1;
+        this.patch({
+            phase: 'installing',
+            hasInstaller,
+            progress: {
+                percent: 100,
+                transferred: total,
+                total,
+                bytesPerSecond: 0,
+            },
+        });
+        this.clearInstallTimer();
+        this.installTimer = setTimeout(() => {
+            this.installTimer = null;
+            this.install();
+        }, UPDATE_CONFIG.installDelayMs);
     }
 
     /**
@@ -472,9 +483,12 @@ export class UpdateManager {
         this.installing = true;
         this.recordInstallAttempt(target, false);
         this.patch({ phase: 'installing', error: undefined });
-        // isSilent：NSIS 配的是 oneClick: false，不静默的话每次更新都要再走一遍安装向导
-        // isForceRunAfter：装完自动重新打开
-        this.shutdown(() => autoUpdater.quitAndInstall(true, true));
+        // isSilent=false：显示 NSIS 自带的安装进度窗口；electron-updater 总会带 --updated，
+        // 许可/安装目录/安装模式页由模板自动跳过，只剩进度页。
+        // 完成页与装完重启由 build/installer.nsh 的 customFinishPage 处理（非静默时模板不响应 --force-run，
+        // 见 templates/nsis/installSection.nsh）。
+        // 退出时的后台静默安装（autoInstallOnAppQuit）不走这里，仍是静默的。
+        this.shutdown(() => autoUpdater.quitAndInstall(false, true));
     }
 
     /**
@@ -532,6 +546,7 @@ export class UpdateManager {
 
     private handleWindowClosed(): void {
         if (this.installing) return;
+        this.clearInstallTimer();
 
         if (this.state?.mode === 'forced') {
             this.cancelDownload();
@@ -570,6 +585,13 @@ export class UpdateManager {
     /** 取消进行中的下载。任务本身等结束后由 ensureDownload 里的收尾清掉 */
     private cancelDownload(): void {
         this.downloadToken?.cancel();
+    }
+
+    private clearInstallTimer(): void {
+        if (this.installTimer) {
+            clearTimeout(this.installTimer);
+            this.installTimer = null;
+        }
     }
 
     private rememberAvailable(info: UpdateInfo): UpdatePromptInfo {

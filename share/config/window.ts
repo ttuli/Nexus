@@ -226,8 +226,10 @@ export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
         frame: false,
         resizable: false,
         maximizable: false,
-        width: 440,
-        height: 560,
+        width: 520,
+        height: 300,
+        minWidth: 520,
+        minHeight: 300,
     },
     [WindowKey.History]: {
         key: WindowKey.History,
