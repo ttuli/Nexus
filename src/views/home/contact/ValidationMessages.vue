@@ -24,12 +24,21 @@
                     <div v-for="req in friendRequests" :key="req.id" class="req-item"
                         :class="{ unread: isUnread(req, 'friend') }">
                         <div class="avatar-box">
-                            <Avatar :uid="getRelatedUserInfo(req)?.user_id || 0"></Avatar>
+                            <Avatar :uid="getRelatedUserId(req)"></Avatar>
                         </div>
                         <div class="info">
                             <div class="top">
-                                <span class="name">{{ getRelatedUserInfo(req)?.user_name || (req.from_user_id ===
-                                    userStore.userID ? req.to_user_id : req.from_user_id) }}</span>
+                                <div class="name-row">
+                                    <span class="name">{{ getRelatedUserInfo(req)?.user_name || getRelatedUserId(req) }}</span>
+                                    <Male
+                                        v-if="getRelatedUserInfo(req)?.gender === ImTypes.Gender.GENDER_MALE"
+                                        class="gender-icon male app-icon app-icon--xs"
+                                    />
+                                    <Female
+                                        v-else-if="getRelatedUserInfo(req)?.gender === ImTypes.Gender.GENDER_FEMALE"
+                                        class="gender-icon female app-icon app-icon--xs"
+                                    />
+                                </div>
                             </div>
                             <div class="msg">留言: {{ req.apply_msg }}</div>
                         </div>
@@ -57,7 +66,7 @@
                     <div v-for="invite in groupInvites" :key="'invite-' + invite.id" class="req-item"
                     :class="{ unread: isUnread(invite, 'invite') }">
                         <div class="avatar-box">
-                            <Avatar :uid="getGroupInfo(invite.group_id)?.id || 0" type="group"></Avatar>
+                            <Avatar :uid="invite.group_id" type="group"></Avatar>
                         </div>
                         <div class="info">
                             <div class="top">
@@ -84,7 +93,7 @@
                     <div v-for="req in groupRequests" :key="req.id" class="req-item"
                         :class="{ unread: isUnread(req, 'group') }">
                         <div class="avatar-box">
-                            <Avatar :uid="getGroupInfo(req.group_id)?.id || 0" type="group"></Avatar>
+                            <Avatar :uid="req.group_id" type="group"></Avatar>
                         </div>
                         <div class="info">
                             <div class="top">
@@ -119,6 +128,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { Female, Male } from 'reicon-vue';
 
 import { useUserStore } from '@/src/store/user';
 import { useGroupStore } from '@/src/store/group';
@@ -133,7 +143,7 @@ import { currentValidationTab } from '@/src/composables/useValidationTab';
 
 const type = ref<'friend' | 'group'>('friend');
 const userStore = useUserStore();
-const { handleFriendApply } = useFriendActions();
+const { handleFriendApply, loadUserInfos } = useFriendActions();
 const { loadPendingInvites, handleInvite, handleGroupApply } = useGroupActions();
 const groupStore = useGroupStore();
 
@@ -248,10 +258,13 @@ const getGroupStatusText = (status: ImTypes.GroupApplyStatus | ImTypes.InviteSta
     }
 };
 
-const getRelatedUserInfo = (req: ImTypes.FriendRequest) => {
+const getRelatedUserId = (req: ImTypes.FriendRequest) => {
     const isSelf = req.from_user_id === userStore.userID;
-    const targetId = isSelf ? req.to_user_id : req.from_user_id;
-    return userStore.getUser(targetId);
+    return isSelf ? req.to_user_id : req.from_user_id;
+};
+
+const getRelatedUserInfo = (req: ImTypes.FriendRequest) => {
+    return userStore.getUser(getRelatedUserId(req));
 };
 
 const getUserInfo = (userId: number) => {
@@ -261,6 +274,37 @@ const getUserInfo = (userId: number) => {
 const getGroupInfo = (groupId: number) => {
     return groupStore.getGroup(groupId);
 };
+
+// 记录本次挂载已触发拉取过的用户 ID，避免对不存在的 ID 重复请求
+const attemptedUserIds = new Set<number>();
+
+// 好友申请用户与群信息由 init / WS 预取及 Avatar.ensureResourceLoaded 兜底；
+// 群通知中的申请人 / 邀请人未渲染对应用户头像，需在此按需补拉昵称
+const hydrateGroupNoticeUsers = () => {
+    const missingUserIds = new Set<number>();
+
+    for (const req of groupRequests.value) {
+        if (req.sender_id > 0 && !userStore.getUser(req.sender_id) && !attemptedUserIds.has(req.sender_id)) {
+            missingUserIds.add(req.sender_id);
+        }
+    }
+
+    for (const invite of groupInvites.value) {
+        if (invite.inviter_id > 0 && !userStore.getUser(invite.inviter_id) && !attemptedUserIds.has(invite.inviter_id)) {
+            missingUserIds.add(invite.inviter_id);
+        }
+    }
+
+    if (missingUserIds.size > 0) {
+        const ids = Array.from(missingUserIds);
+        ids.forEach((id) => attemptedUserIds.add(id));
+        void loadUserInfos(ids).catch(() => {
+            ids.forEach((id) => attemptedUserIds.delete(id));
+        });
+    }
+};
+
+watch([groupRequests, groupInvites], hydrateGroupNoticeUsers, { immediate: true });
 
 </script>
 
@@ -383,16 +427,36 @@ const getGroupInfo = (groupId: number) => {
 
         .info {
             flex: 1;
+            min-width: 0;
 
             .top {
                 display: flex;
                 justify-content: space-between;
                 flex-direction: column;
 
+                .name-row {
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    min-width: 0;
+                }
+
                 .name {
                     font-weight: 500;
                     font-size: 15px;
                     color: $color-text-secondary;
+                }
+
+                .gender-icon {
+                    flex-shrink: 0;
+
+                    &.male {
+                        color: #3b82f6;
+                    }
+
+                    &.female {
+                        color: #ec4899;
+                    }
                 }
             }
 

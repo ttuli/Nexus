@@ -16,10 +16,13 @@ export async function initRelationStore() {
 
     loadPendingApplies().then(grequests => {
         const reqGroupIds: number[] = [];
+        const reqSenderIds: number[] = [];
         grequests.forEach((request: ImTypes.GroupApply) => {
-            reqGroupIds.push(request.group_id);
+            if (request.group_id) reqGroupIds.push(request.group_id);
+            if (request.sender_id) reqSenderIds.push(request.sender_id);
         });
         if (reqGroupIds.length) loadGroupInfos([...new Set(reqGroupIds)]);
+        if (reqSenderIds.length) loadUserInfos([...new Set(reqSenderIds)]);
     });
 
     // 加载我收到的入群邀请，预取相关群信息与邀请人信息供收件箱展示

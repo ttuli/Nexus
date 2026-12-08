@@ -27,17 +27,31 @@ import { chatService } from '../chatService'
 import { messageService } from '../messageService'
 
 export function initWsNotificationListener(): void {
+    // 监听在 App.vue 的 setup 顶层初始化，需在此同步捕获 router，避免在 IPC 异步回调内调用 useRouter() 返回 undefined
+    const router = useRouter()
+
     ipcService.on(IpcChannels.WS_NOTIFICATION, async (_event, data: { type: ImTypes.MessageType; payload: ImTypes.WSMessage }) => {
         const userStore = useUserStore()
         const sessionStore = useSessionStore()
         const messageStore = useMessageStore()
         const groupStore = useGroupStore()
-        const router = useRouter()
 
         switch (data.type) {
             case ImTypes.MessageType.FRIEND_REQUEST: {
                 const friendRequest = ImTypes.FriendRequest.decode(data.payload.payload)
                 await cacheService.updateItems(UpdateAction.Update, ResourceType.FRIEND_REQUEST, [friendRequest])
+                // 预取申请对端用户信息，确保验证消息列表立即展示昵称与头像（缓存优先，未命中由主进程回源）
+                const targetUserId = friendRequest.from_user_id === userStore.getUserID()
+                    ? friendRequest.to_user_id
+                    : friendRequest.from_user_id
+                if (targetUserId > 0 && !userStore.getUser(targetUserId)) {
+                    try {
+                        const users = await userService.fetchByIds([targetUserId])
+                        users.forEach(u => userStore.setUser(u))
+                    } catch (e) {
+                        console.error('[WsNotificationListener] fetch user for friend request failed:', e)
+                    }
+                }
                 if (friendRequest.status === ImTypes.ApplyStatus.APPLY_STATUS_AGREED) {
                     await cacheService.updateItems(UpdateAction.Add, ResourceType.FRIEND, [{
                         user_id: userStore.getUserID(),
@@ -51,7 +65,7 @@ export function initWsNotificationListener(): void {
                     }])
                     sessionStore.addOrPinToTop(generateSessionId(friendRequest.from_user_id, friendRequest.to_user_id))
                 }
-                if (router.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Friend) {
+                if (router?.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Friend) {
                     userStore.updateLastReadFriendRequestTime()
                 }
                 break
@@ -73,6 +87,21 @@ export function initWsNotificationListener(): void {
             case ImTypes.MessageType.GROUP_REQUEST: {
                 const groupRequest = ImTypes.GroupApply.decode(data.payload.payload)
                 await cacheService.updateItems(UpdateAction.Update, ResourceType.GROUP_APPLY, [groupRequest])
+                // 预取群与申请人信息供群聊通知列表展示
+                const reqPrefetch: Promise<unknown>[] = []
+                if (groupRequest.group_id > 0 && !groupStore.getGroup(groupRequest.group_id)) {
+                    reqPrefetch.push(groupService.fetchByIds([groupRequest.group_id]).then(groups => {
+                        groups.forEach(g => groupStore.setGroup(g))
+                    }))
+                }
+                if (groupRequest.sender_id > 0 && !userStore.getUser(groupRequest.sender_id)) {
+                    reqPrefetch.push(userService.fetchByIds([groupRequest.sender_id]).then(users => {
+                        users.forEach(u => userStore.setUser(u))
+                    }))
+                }
+                if (reqPrefetch.length > 0) {
+                    await Promise.allSettled(reqPrefetch)
+                }
                 if (groupRequest.status === ImTypes.GroupApplyStatus.GROUP_APPLY_STATUS_ACCEPTED) {
                     const groups = await groupService.fetchByIds([groupRequest.group_id])
                     if (groups.length > 0) {
@@ -81,7 +110,7 @@ export function initWsNotificationListener(): void {
                         await cacheService.updateItems(UpdateAction.Add, ResourceType.GROUP_JOINED, [updated.id])
                     }
                 }
-                if (router.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Group) {
+                if (router?.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Group) {
                     groupStore.updateLastReadGroupRequestTime(userStore.userID)
                 }
                 sessionStore.addOrPinToTop(generateGroupSessionId(groupRequest.group_id))
@@ -95,7 +124,11 @@ export function initWsNotificationListener(): void {
                 groupStore.setGroupInvites([invite])
                 // 预取群与邀请人信息供收件箱展示（缓存优先，未命中由主进程回源）
                 const prefetch: Promise<unknown>[] = []
-                if (invite.group_id) prefetch.push(groupService.fetchByIds([invite.group_id]))
+                if (invite.group_id && !groupStore.getGroup(invite.group_id)) {
+                    prefetch.push(groupService.fetchByIds([invite.group_id]).then(groups => {
+                        groups.forEach(g => groupStore.setGroup(g))
+                    }))
+                }
                 if (invite.inviter_id && !userStore.getUser(invite.inviter_id)) {
                     prefetch.push(userService.fetchByIds([invite.inviter_id]).then(users => {
                         users.forEach(u => userStore.setUser(u))
@@ -103,7 +136,7 @@ export function initWsNotificationListener(): void {
                 }
                 await Promise.allSettled(prefetch)
                 // 正在查看群聊通知标签时即时标记已读，避免红点闪烁
-                if (router.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Group) {
+                if (router?.currentRoute.value.path.includes('contacts') && await windowService.isFocused() && currentValidationTab.value === ValidationType.Group) {
                     groupStore.updateLastReadGroupRequestTime(userStore.userID)
                 }
                 break
