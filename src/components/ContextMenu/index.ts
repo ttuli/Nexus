@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue';
+import { emojiPicker } from '@/src/components/EmojiPicker';
 import type {
     ContextMenuAlign,
     ContextMenuAnchor,
@@ -55,6 +56,8 @@ export const contextMenu = {
             contextMenu.close();
             return;
         }
+
+        emojiPicker.close();
 
         if (contextMenuState.visible.value && contextMenuState.onClose.value) {
             const prevClose = contextMenuState.onClose.value;

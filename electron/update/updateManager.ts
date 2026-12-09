@@ -484,7 +484,8 @@ export class UpdateManager {
         this.recordInstallAttempt(target, false);
         this.patch({ phase: 'installing', error: undefined });
         // isSilent=false：显示 NSIS 自带的安装进度窗口；electron-updater 总会带 --updated，
-        // 许可/安装目录/安装模式页由模板自动跳过，只剩进度页。
+        // 许可与安装目录页由模板的 skipPageIfUpdated 自动跳过，「选择安装选项」页由
+        // build/installer.nsh 的 customInstallMode 沿用旧版模式跳过，最终只剩进度页。
         // 完成页与装完重启由 build/installer.nsh 的 customFinishPage 处理（非静默时模板不响应 --force-run，
         // 见 templates/nsis/installSection.nsh）。
         // 退出时的后台静默安装（autoInstallOnAppQuit）不走这里，仍是静默的。

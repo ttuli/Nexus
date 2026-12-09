@@ -53,6 +53,16 @@
                     <div class="stage-border" aria-hidden="true"></div>
                 </div>
 
+                <div class="crop-toolbar-row">
+                    <ImageCropToolbar
+                        :disabled="uploading || !cropInitialized"
+                        :can-reset="isModified"
+                        @rotate-left="rotateLeft"
+                        @rotate-right="rotateRight"
+                        @reset="resetCrop"
+                    />
+                </div>
+
                 <div v-if="processing" class="processing-bar">
                     <div class="bar"></div>
                 </div>
@@ -89,11 +99,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ApiTypes } from '@shared/types';
 import { APP_CONSTANTS } from '@shared/config/constants';
 import { fileService } from '@/src/services/fileService';
+import { useImageCrop } from '@/src/composables/useImageCrop';
+import ImageCropToolbar from '@/src/components/ImageCropToolbar.vue';
 
 interface Props {
     maxSize?: number; // MB
@@ -121,116 +133,32 @@ const processing = ref(false);
 const selectedFile = ref<File | null>(null);
 const previewUrl = ref('');
 
-const stageSize = ref({ width: 0, height: 0 });
-const imageReady = ref(false);
-const cropInitialized = ref(false);
-const scale = ref(1);
-const position = ref({ x: 0, y: 0 });
+const stageSizeFallback = { width: 400, height: 150 };
+const {
+    stageSize,
+    cropInitialized,
+    isDragging,
+    isModified,
+    imageStyle,
+    onImageLoad,
+    startDrag,
+    stopDrag,
+    handleWheel,
+    rotateLeft,
+    rotateRight,
+    resetCrop,
+    resetForNewImage,
+    drawToCanvas,
+} = useImageCrop({
+    stageRef,
+    imageRef: previewImage,
+    maxScaleMultiplier: MAX_SCALE_MULTIPLIER,
+    zoomSpeed: 0.08,
+    disabled: () => uploading.value,
+    fallbackStageSize: stageSizeFallback,
+});
 
-const isDragging = ref(false);
-const dragStart = ref({ x: 0, y: 0 });
-const initialPosition = ref({ x: 0, y: 0 });
-
-let stageObserver: ResizeObserver | null = null;
 let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
-
-const imageStyle = computed(() => ({
-    transform: `translate(${position.value.x}px, ${position.value.y}px) scale(${scale.value})`,
-}));
-
-const getMinScale = (): number => {
-    const img = previewImage.value;
-    const { width: stageW, height: stageH } = stageSize.value;
-    if (!img || !img.naturalWidth || !img.naturalHeight || !stageW || !stageH) {
-        return 1;
-    }
-    return Math.max(stageW / img.naturalWidth, stageH / img.naturalHeight);
-};
-
-const updatePosition = (x: number, y: number) => {
-    const img = previewImage.value;
-    const { width: stageW, height: stageH } = stageSize.value;
-    if (!img || !img.naturalWidth || !img.naturalHeight || !stageW || !stageH) return;
-
-    const minX = stageW - img.naturalWidth * scale.value;
-    const minY = stageH - img.naturalHeight * scale.value;
-
-    position.value = {
-        x: Math.min(Math.max(x, minX), 0),
-        y: Math.min(Math.max(y, minY), 0),
-    };
-};
-
-const updateScale = (newScale: number, anchorX?: number, anchorY?: number) => {
-    const { width: stageW, height: stageH } = stageSize.value;
-    if (!stageW || !stageH || !imageReady.value) return;
-
-    const minS = getMinScale();
-    const maxS = minS * MAX_SCALE_MULTIPLIER;
-    const oldScale = scale.value || minS;
-    const clampedScale = Math.min(Math.max(newScale, minS), maxS);
-
-    const cx = anchorX ?? stageW / 2;
-    const cy = anchorY ?? stageH / 2;
-    const ratio = clampedScale / oldScale;
-
-    const nextX = cx - (cx - position.value.x) * ratio;
-    const nextY = cy - (cy - position.value.y) * ratio;
-
-    scale.value = clampedScale;
-    updatePosition(nextX, nextY);
-};
-
-const initCropState = () => {
-    const img = previewImage.value;
-    const { width: stageW, height: stageH } = stageSize.value;
-    if (!img || !img.naturalWidth || !img.naturalHeight || !stageW || !stageH) return;
-
-    const minS = getMinScale();
-    scale.value = minS;
-    position.value = {
-        x: (stageW - img.naturalWidth * minS) / 2,
-        y: (stageH - img.naturalHeight * minS) / 2,
-    };
-    cropInitialized.value = true;
-};
-
-const syncStageSize = () => {
-    const el = stageRef.value;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const nextW = rect.width;
-    const nextH = rect.height;
-    if (nextW <= 0 || nextH <= 0) return;
-
-    const prevW = stageSize.value.width;
-    stageSize.value = { width: nextW, height: nextH };
-
-    if (!cropInitialized.value) {
-        if (imageReady.value) {
-            initCropState();
-        }
-        return;
-    }
-
-    if (prevW > 0 && Math.abs(nextW - prevW) > 0.5) {
-        const ratio = nextW / prevW;
-        const minS = getMinScale();
-        const maxS = minS * MAX_SCALE_MULTIPLIER;
-        scale.value = Math.min(Math.max(scale.value * ratio, minS), maxS);
-        updatePosition(position.value.x * ratio, position.value.y * ratio);
-    } else {
-        updatePosition(position.value.x, position.value.y);
-    }
-};
-
-const onImageLoad = () => {
-    imageReady.value = true;
-    syncStageSize();
-    if (!cropInitialized.value) {
-        initCropState();
-    }
-};
 
 const openPicker = () => {
     if (uploading.value) return;
@@ -270,61 +198,11 @@ const handleFileChange = (event: Event) => {
         URL.revokeObjectURL(previewUrl.value);
     }
 
-    imageReady.value = false;
-    cropInitialized.value = false;
-    scale.value = 1;
-    position.value = { x: 0, y: 0 };
+    resetForNewImage();
     selectedFile.value = file;
     previewUrl.value = URL.createObjectURL(file);
     previewVisible.value = true;
     resetInput();
-};
-
-const startDrag = (e: MouseEvent | TouchEvent) => {
-    if (!cropInitialized.value || uploading.value) return;
-    isDragging.value = true;
-    const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX;
-    const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY;
-
-    dragStart.value = { x: clientX, y: clientY };
-    initialPosition.value = { ...position.value };
-
-    window.addEventListener('mousemove', onDrag);
-    window.addEventListener('mouseup', stopDrag);
-    window.addEventListener('touchmove', onDrag, { passive: false });
-    window.addEventListener('touchend', stopDrag);
-};
-
-const onDrag = (e: MouseEvent | TouchEvent) => {
-    if (!isDragging.value) return;
-    e.preventDefault();
-
-    const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX;
-    const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY;
-
-    updatePosition(
-        initialPosition.value.x + (clientX - dragStart.value.x),
-        initialPosition.value.y + (clientY - dragStart.value.y),
-    );
-};
-
-const stopDrag = () => {
-    if (!isDragging.value) return;
-    isDragging.value = false;
-    window.removeEventListener('mousemove', onDrag);
-    window.removeEventListener('mouseup', stopDrag);
-    window.removeEventListener('touchmove', onDrag);
-    window.removeEventListener('touchend', stopDrag);
-};
-
-const handleWheel = (e: WheelEvent) => {
-    if (!cropInitialized.value || uploading.value) return;
-    const rect = stageRef.value?.getBoundingClientRect();
-    const anchorX = rect ? e.clientX - rect.left : undefined;
-    const anchorY = rect ? e.clientY - rect.top : undefined;
-    const ZOOM_SPEED = 0.08;
-    const factor = e.deltaY > 0 ? 1 - ZOOM_SPEED : 1 + ZOOM_SPEED;
-    updateScale(scale.value * factor, anchorX, anchorY);
 };
 
 const handleModalClose = () => {
@@ -342,8 +220,7 @@ const closePreview = () => {
     closeCleanupTimer = setTimeout(() => {
         closeCleanupTimer = null;
         selectedFile.value = null;
-        imageReady.value = false;
-        cropInitialized.value = false;
+        resetForNewImage();
         if (previewUrl.value) {
             URL.revokeObjectURL(previewUrl.value);
             previewUrl.value = '';
@@ -375,10 +252,7 @@ const confirmUpload = async () => {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
 
-        ctx.scale(OUTPUT_WIDTH / stageW, OUTPUT_HEIGHT / stageH);
-        ctx.translate(position.value.x, position.value.y);
-        ctx.scale(scale.value, scale.value);
-        ctx.drawImage(img, 0, 0);
+        drawToCanvas(ctx, OUTPUT_WIDTH, OUTPUT_HEIGHT);
 
         const blob = await new Promise<Blob | null>((resolve) => {
             canvas.toBlob(resolve, 'image/jpeg', APP_CONSTANTS.imageCompressQuality / 100);
@@ -406,29 +280,7 @@ const confirmUpload = async () => {
     }
 };
 
-const attachObserver = (el: HTMLElement | null) => {
-    stageObserver?.disconnect();
-    stageObserver = null;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    stageObserver = new ResizeObserver(() => {
-        syncStageSize();
-    });
-    stageObserver.observe(el);
-    syncStageSize();
-};
-
-watch(stageRef, (el) => {
-    attachObserver(el);
-});
-
-onMounted(() => {
-    attachObserver(stageRef.value);
-});
-
 onBeforeUnmount(() => {
-    stopDrag();
-    stageObserver?.disconnect();
-    stageObserver = null;
     if (closeCleanupTimer !== null) {
         clearTimeout(closeCleanupTimer);
         closeCleanupTimer = null;
@@ -562,6 +414,11 @@ defineExpose({
         pointer-events: none;
         z-index: 4;
     }
+}
+
+.crop-toolbar-row {
+    display: flex;
+    justify-content: center;
 }
 
 .processing-bar {

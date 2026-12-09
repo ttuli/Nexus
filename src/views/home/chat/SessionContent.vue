@@ -117,6 +117,7 @@ import { useChatPage } from '@/src/composables/useChatPage';
 import { useMessageContextMenu } from '@/src/composables/useMessageContextMenu';
 import { useMessageSelection } from '@/src/composables/useMessageSelection';
 import contextMenu from '@/src/components/ContextMenu';
+import emojiPicker from '@/src/components/EmojiPicker';
 import { useChatDropZone } from '@/src/composables/useChatDropZone';
 import { useResizableHeight } from '@/src/composables/useResizableHeight';
 import { jumpToMessage } from '@/src/composables/messageJump';
@@ -496,6 +497,7 @@ const restoreSessionInput = (key: string, clearIfEmpty = false) => {
 
 watch(currentSessionKey, (newKey, oldKey) => {
     contextMenu.close();
+    emojiPicker.close();
     closeUserPopover();
     closeApplyModal();
     exitSelection();
@@ -524,6 +526,7 @@ const handleWindowKeydown = (event: KeyboardEvent) => {
         event.key === 'Escape'
         && isSelecting.value
         && !isUserPopoverOpen()
+        && !emojiPicker.isOpen()
         && !showApplyModal.value
         && !forwardModalVisible.value
         && !viewingForwardMessage.value

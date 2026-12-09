@@ -26,6 +26,21 @@
   !endif
 !macroend
 
+; 自动更新（带 --updated）时沿用已安装版本的安装范围并跳过「选择安装选项」页：
+; assistedInstaller.nsh 中的 PAGE_INSTALL_MODE 没有使用 skipPageIfUpdated，
+; 而 electron-updater 的 quitAndInstall 不会传入 --allusers / --currentuser，
+; 不在此处显式置位会导致更新弹窗停在安装选项页等待手动点击。
+; .onInit 中的 initMultiUser 已根据注册表将 $installMode 设为 "all" 或 "CurrentUser"。
+!macro customInstallMode
+  ${if} ${isUpdated}
+    ${if} $installMode == "all"
+      StrCpy $isForceMachineInstall "1"
+    ${else}
+      StrCpy $isForceCurrentInstall "1"
+    ${endIf}
+  ${endIf}
+!macroend
+
 ; 非静默更新的完成页处理（由 assistedInstaller.nsh 在 !ifndef BUILD_UNINSTALLER 内通过 !ifmacrodef customFinishPage 插入）：
 ; 非静默模式下，模板不会处理 --force-run（见 installSection.nsh），必须在这里自己启动应用并跳过完成页；
 ; 更新场景（带 --updated，即 ${isUpdated} 为真）时直接以 --updated 启动新版应用并 Abort 跳过完成页；

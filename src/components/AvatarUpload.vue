@@ -15,11 +15,16 @@
 
     <!-- 头像预览弹窗 -->
     <CusModal :visible="previewVisible" title="修改头像" width="360px" :z-index="1100" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
-      <div class="avatar-crop-container" :class="{ 'is-animated': isAnimated }" @mousedown="startDrag"
+      <div ref="stageRef" class="avatar-crop-container" :class="{ 'is-animated': isAnimated }" @mousedown="startDrag"
         @touchstart.prevent="startDrag" @wheel.prevent="handleWheel">
         <div class="crop-mask"></div>
-        <img ref="previewImage" :src="previewUrl" alt="头像预览" class="crop-image" :class="{ 'is-animated': isAnimated }"
-          :style="isAnimated ? undefined : imageStyle" @load="onImageLoad" />
+        <img v-if="previewUrl" ref="previewImage" :src="previewUrl" alt="头像预览" class="crop-image"
+          :class="{ 'is-animated': isAnimated }" :style="isAnimated ? undefined : imageStyle" draggable="false"
+          @load="onImageLoad" />
+      </div>
+      <div v-if="!isAnimated" class="crop-toolbar-row">
+        <ImageCropToolbar :disabled="uploading || !cropInitialized" :can-reset="isModified" @rotate-left="rotateLeft"
+          @rotate-right="rotateRight" @reset="resetCrop" />
       </div>
       <div v-if="processing" class="processing-bar">
         <div class="bar"></div>
@@ -33,8 +38,8 @@
         <CusButton class="footer-btn" type="normal" @click="closePreview" :disabled="uploading" :show-icon="false">
           取消
         </CusButton>
-        <CusButton class="footer-btn" type="primary" :disabled="uploading" :loading="uploading" @click="confirmUpload"
-          :show-icon="false">
+        <CusButton class="footer-btn" type="primary" :disabled="uploading || (!isAnimated && !cropInitialized)"
+          :loading="uploading" @click="confirmUpload" :show-icon="false">
           {{ uploading ? (deferUpload ? '处理中...' : '上传中...') : (deferUpload ? '确认' : '确认更换') }}
         </CusButton>
       </template>
@@ -43,13 +48,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onUnmounted, computed } from 'vue'
+import { ref, onUnmounted } from 'vue'
 import { fileService } from '@/src/services/fileService'
 import { formatFileSize as formatSize } from '@/src/utils/fileFormat'
 import { ElMessage } from 'element-plus'
 import { ApiTypes } from '@shared/types'
 import { APP_CONSTANTS, AVATAR_CONFIG } from '@shared/config/constants'
 import { hasCanvasTransparency, isAnimatedImageFile } from '@/src/utils/imageFormat'
+import { useImageCrop } from '@/src/composables/useImageCrop'
+import ImageCropToolbar from '@/src/components/ImageCropToolbar.vue'
 
 interface Props {
   uid: number
@@ -93,21 +100,32 @@ let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null
 let selectRequestId = 0
 
 // Crop state
+const stageRef = ref<HTMLElement>()
 const previewImage = ref<HTMLImageElement>()
-const scale = ref(1)
-const position = ref({ x: 0, y: 0 })
-const isDragging = ref(false)
-const dragStart = ref({ x: 0, y: 0 })
-const initialPosition = ref({ x: 0, y: 0 })
-
-// Constants
 const CONTAINER_SIZE = 280
 const MAX_SCALE_MULTIPLIER = 5 // Max zoom relative to minScale
 
-// Style for the image
-const imageStyle = computed(() => ({
-  transform: `translate(${position.value.x}px, ${position.value.y}px) scale(${scale.value})`
-}))
+const {
+  cropInitialized,
+  isModified,
+  imageStyle,
+  onImageLoad,
+  startDrag,
+  stopDrag,
+  handleWheel,
+  rotateLeft,
+  rotateRight,
+  resetCrop,
+  resetForNewImage,
+  drawToCanvas,
+} = useImageCrop({
+  stageRef,
+  imageRef: previewImage,
+  maxScaleMultiplier: MAX_SCALE_MULTIPLIER,
+  zoomSpeed: 0.05,
+  disabled: () => isAnimated.value || uploading.value,
+  fallbackStageSize: { width: CONTAINER_SIZE, height: CONTAINER_SIZE },
+})
 
 // 打开文件选择器
 const openAvatarUpload = () => {
@@ -168,136 +186,9 @@ const handleAvatarChange = async (event: Event) => {
 
   isAnimated.value = animated
   selectedFile.value = file
+  resetForNewImage()
   previewUrl.value = URL.createObjectURL(file)
   previewVisible.value = true
-
-  // Reset crop state
-  scale.value = 1
-  position.value = { x: 0, y: 0 }
-}
-
-// Helper: Get strictly constrained scale and position
-const getMinScale = () => {
-  if (!previewImage.value) return 1
-  const imgWidth = previewImage.value.naturalWidth
-  const imgHeight = previewImage.value.naturalHeight
-  // Image must cover the CONTAINER_SIZE x CONTAINER_SIZE area
-  return Math.max(CONTAINER_SIZE / imgWidth, CONTAINER_SIZE / imgHeight)
-}
-
-const updateScale = (newScale: number) => {
-  const minScale = getMinScale()
-  const maxScale = minScale * MAX_SCALE_MULTIPLIER
-
-  // Clamp scale
-  const clampedScale = Math.min(Math.max(newScale, minScale), maxScale)
-  scale.value = clampedScale
-
-  // Re-verify position constraints with new scale
-  updatePosition(position.value.x, position.value.y)
-}
-
-const updatePosition = (x: number, y: number) => {
-  if (!previewImage.value) return
-
-  const imgWidth = previewImage.value.naturalWidth
-  const imgHeight = previewImage.value.naturalHeight
-  const currentScale = scale.value
-
-  // Constraints:
-  // The image is drawn at (x, y) with size (w*s, h*s).
-  // The viewing window is (0, 0) to (CONTAINER_SIZE, CONTAINER_SIZE).
-
-  // Right edge of image (x + w*s) must be >= Right edge of container (CONTAINER_SIZE)
-  // x >= CONTAINER_SIZE - w*s
-  const minX = CONTAINER_SIZE - imgWidth * currentScale
-
-  // Left edge of image (x) must be <= Left edge of container (0)
-  // x <= 0
-  const maxX = 0
-
-  // Bottom edge of image (y + h*s) >= Bottom edge of container (CONTAINER_SIZE)
-  // y >= CONTAINER_SIZE - h*s
-  const minY = CONTAINER_SIZE - imgHeight * currentScale
-
-  // Top edge of image (y) <= Top edge of container (0)
-  // y <= 0
-  const maxY = 0
-
-  position.value = {
-    x: Math.min(Math.max(x, minX), maxX),
-    y: Math.min(Math.max(y, minY), maxY)
-  }
-}
-
-const onImageLoad = () => {
-  if (isAnimated.value || !previewImage.value) return
-
-  const imgWidth = previewImage.value.naturalWidth
-  const imgHeight = previewImage.value.naturalHeight
-
-  // Calculate min scale to fill container
-  const minScale = Math.max(CONTAINER_SIZE / imgWidth, CONTAINER_SIZE / imgHeight)
-
-  // Set initial scale to minScale (fit perfectly)
-  scale.value = minScale
-
-  // Center image
-  // The content width is imgWidth * scale. The container width is CONTAINER_SIZE.
-  // We want (CONTAINER_SIZE - imgWidth * scale) / 2
-  const initialX = (CONTAINER_SIZE - imgWidth * minScale) / 2
-  const initialY = (CONTAINER_SIZE - imgHeight * minScale) / 2
-
-  position.value = { x: initialX, y: initialY }
-}
-
-// Drag logic
-const startDrag = (e: MouseEvent | TouchEvent) => {
-  if (isAnimated.value) return
-  isDragging.value = true
-  const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX
-  const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY
-
-  dragStart.value = { x: clientX, y: clientY }
-  initialPosition.value = { ...position.value }
-
-  window.addEventListener('mousemove', onDrag)
-  window.addEventListener('mouseup', stopDrag)
-  window.addEventListener('touchmove', onDrag, { passive: false })
-  window.addEventListener('touchend', stopDrag)
-}
-
-const onDrag = (e: MouseEvent | TouchEvent) => {
-  if (!isDragging.value) return
-  e.preventDefault() // Prevent scrolling on touch
-
-  const clientX = e instanceof MouseEvent ? e.clientX : e.touches[0].clientX
-  const clientY = e instanceof MouseEvent ? e.clientY : e.touches[0].clientY
-
-  const deltaX = clientX - dragStart.value.x
-  const deltaY = clientY - dragStart.value.y
-
-  updatePosition(
-    initialPosition.value.x + deltaX,
-    initialPosition.value.y + deltaY
-  )
-}
-
-const stopDrag = () => {
-  isDragging.value = false
-  window.removeEventListener('mousemove', onDrag)
-  window.removeEventListener('mouseup', stopDrag)
-  window.removeEventListener('touchmove', onDrag)
-  window.removeEventListener('touchend', stopDrag)
-}
-
-// Zoom logic
-const handleWheel = (e: WheelEvent) => {
-  if (isAnimated.value) return
-  const ZOOM_SPEED = 0.05 // Slower zoom for precision
-  // Independent of direction, we want to scale up or down based on deltaY
-  const delta = e.deltaY > 0 ? (1 - ZOOM_SPEED) : (1 + ZOOM_SPEED)
-  updateScale(scale.value * delta)
 }
 
 const resetInput = () => {
@@ -315,6 +206,7 @@ const handleOverlayClick = () => {
 
 // 关闭预览
 const closePreview = () => {
+  stopDrag()
   previewVisible.value = false
   if (closeCleanupTimer) {
     clearTimeout(closeCleanupTimer)
@@ -323,6 +215,7 @@ const closePreview = () => {
     // Wait for transition
     selectedFile.value = null
     isAnimated.value = false
+    resetForNewImage()
     if (previewUrl.value) {
       URL.revokeObjectURL(previewUrl.value)
       previewUrl.value = ''
@@ -357,11 +250,7 @@ const confirmUpload = async () => {
       canvas.width = outputSize
       canvas.height = outputSize
 
-      const drawRatio = outputSize / CONTAINER_SIZE
-      ctx.scale(drawRatio, drawRatio)
-      ctx.translate(position.value.x, position.value.y)
-      ctx.scale(scale.value, scale.value)
-      ctx.drawImage(previewImage.value, 0, 0)
+      drawToCanvas(ctx, outputSize, outputSize)
 
       const hasTransparency = hasCanvasTransparency(ctx, outputSize, outputSize)
       const outputMime = hasTransparency ? 'image/png' : 'image/jpeg'
@@ -526,6 +415,12 @@ onUnmounted(() => {
       object-fit: cover;
     }
   }
+}
+
+.crop-toolbar-row {
+  display: flex;
+  justify-content: center;
+  margin-top: $spacing-md;
 }
 
 .processing-bar {

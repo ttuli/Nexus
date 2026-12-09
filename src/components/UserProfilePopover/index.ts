@@ -1,5 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { contextMenu } from '@/src/components/ContextMenu';
+import { emojiPicker } from '@/src/components/EmojiPicker';
 import type {
     UserProfilePopoverMentionPayload,
     UserProfilePopoverOpenOptions,
@@ -69,8 +70,9 @@ export const userProfilePopover = {
             return;
         }
 
-        // 与右键菜单互斥，避免同时浮在页面上
+        // 与右键菜单、表情选择器互斥，避免同时浮在页面上
         contextMenu.close();
+        emojiPicker.close();
 
         if (userProfilePopoverState.visible.value && userProfilePopoverState.onClose.value) {
             const prevClose = userProfilePopoverState.onClose.value;

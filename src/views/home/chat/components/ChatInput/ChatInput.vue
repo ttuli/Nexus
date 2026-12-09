@@ -7,7 +7,7 @@
         <!-- 顶部工具栏 -->
         <div class="toolbar">
             <CusTooltip content="表情" placement="top">
-                <div class="icon-wrapper" ref="emojiBtnRef" @click="toggleEmojiPicker">
+                <div class="icon-wrapper" ref="emojiBtnRef" @click="toggleEmojiPicker()">
                     <Smileys class="app-icon app-icon--md app-icon--btn" />
                 </div>
             </CusTooltip>
@@ -34,9 +34,6 @@
                 @change="handleImageSelect">
             <input type="file" ref="fileInputRef" multiple style="display: none" @change="handleFileSelect">
         </div>
-
-        <EmojiPicker :visible="emojiPickerVisible" :trigger-rect="emojiTriggerRect" @select="onEmojiSelect"
-            @close="emojiPickerVisible = false" />
 
         <!-- 独立封装的富文本输入组件 -->
         <div class="input-wrapper" @keydown.esc="handleEsc">
@@ -75,8 +72,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import EmojiPicker from './components/EmojiPicker.vue';
 import RichEditor from './components/RichEditor.vue';
+import { useEmojiPicker } from '@/src/composables/useEmojiPicker';
 import { ElMessage } from 'element-plus';
 import { Smileys, Image, Document, History } from 'reicon-vue';
 import { ALLOWED_IMAGE_EXTS } from '@/src/utils/fileFormat';
@@ -127,22 +124,25 @@ const handleEsc = () => {
 
 const richEditorRef = ref<InstanceType<typeof RichEditor> | null>(null);
 
-// 表情选择
-const emojiPickerVisible = ref(false);
+// 表情选择（全局单例弹层 + composable，避免首次点击卡顿）
 const emojiBtnRef = ref<HTMLElement | null>(null);
-const emojiTriggerRect = ref<DOMRect | null>(null);
+const { toggleEmojiPicker, closeEmojiPicker } = useEmojiPicker({
+    triggerEl: emojiBtnRef,
+    id: 'chat-input',
+    onSelect: (emoji) => {
+        richEditorRef.value?.insertText(emoji);
+        richEditorRef.value?.focus();
+    },
+});
 
-const toggleEmojiPicker = () => {
-    if (emojiBtnRef.value) {
-        emojiTriggerRect.value = emojiBtnRef.value.getBoundingClientRect();
-    }
-    emojiPickerVisible.value = !emojiPickerVisible.value;
-};
-
-const onEmojiSelect = (emoji: string) => {
-    richEditorRef.value?.insertText(emoji);
-    emojiPickerVisible.value = false;
-};
+watch(
+    () => props.disableReason,
+    (reason) => {
+        if (reason) {
+            closeEmojiPicker();
+        }
+    },
+);
 
 // 文件/图片选择
 const imageInputRef = ref<HTMLInputElement | null>(null);
