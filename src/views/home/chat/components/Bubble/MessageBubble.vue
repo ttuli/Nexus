@@ -41,7 +41,19 @@
                     />
 
                     <!-- Text & Fallback Messages -->
-                    <div class="text" v-else>{{ messageContent }}</div>
+                    <div class="text" v-else>
+                        <template v-if="hasMentionSegments">
+                            <template v-for="(seg, idx) in textSegments" :key="idx">
+                                <span
+                                    v-if="seg.mention"
+                                    class="at-mention"
+                                    :class="{ 'is-me': seg.isMentioningMe }"
+                                >{{ seg.text }}</span>
+                                <template v-else>{{ seg.text }}</template>
+                            </template>
+                        </template>
+                        <template v-else>{{ messageContent }}</template>
+                    </div>
                 </div>
 
                 <!-- Status & Recalling Indicators -->
@@ -97,6 +109,7 @@ import CallMessageBubble from './CallMessageBubble.vue';
 import ForwardMessageBubble from './ForwardMessageBubble.vue';
 import VideoMessageBubble from './VideoMessageBubble.vue';
 import { parseQuoteFromMessage } from '@/src/utils/messageQuote';
+import { splitTextWithMentions } from '@/src/utils/messageMention';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import type { AvatarClickPayload } from '@/src/components/Avatar.vue';
 
@@ -213,6 +226,15 @@ const messageContent = computed(() => {
     }
 });
 
+const textSegments = computed(() => {
+    if (props.message.type !== MessageType.GROUP_TEXT) return [];
+    const textMsg = props.message as ILocalTextMessage;
+    if (!textMsg.atList || textMsg.atList.length === 0) return [];
+    return splitTextWithMentions(textMsg.content, textMsg.atList, userStore.userID);
+});
+
+const hasMentionSegments = computed(() => textSegments.value.some(seg => Boolean(seg.mention)));
+
 const quote = computed(() => parseQuoteFromMessage(props.message));
 
 const isQuotedRecalled = computed(() => {
@@ -303,6 +325,14 @@ const handleQuoteClick = () => {
                 border-top-right-radius: 2px;
                 border-bottom-right-radius: 12px;
                 border-bottom-left-radius: 12px;
+
+                .text .at-mention {
+                    color: #ffffff;
+                    font-weight: $font-weight-semibold;
+                    background: rgba(255, 255, 255, 0.22);
+                    border-radius: 4px;
+                    padding: 0 3px;
+                }
             }
         }
     }
@@ -422,6 +452,21 @@ const handleQuoteClick = () => {
             font-size: 14px;
             color: #1e293b;
             transition: all 0.2s;
+
+            .text {
+                white-space: pre-wrap;
+
+                .at-mention {
+                    color: $color-primary;
+                    font-weight: $font-weight-medium;
+
+                    &.is-me {
+                        background: rgba(24, 144, 255, 0.12);
+                        border-radius: 4px;
+                        padding: 0 3px;
+                    }
+                }
+            }
 
             &.is-image,
             &.is-video,

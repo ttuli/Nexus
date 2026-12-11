@@ -167,7 +167,7 @@ export function useChatPage() {
      * 发送文本消息：本地乐观入列 → WS 发送 → 落库 → 更新会话摘要。
      * store 仅负责 upsert / 状态 mutation，I/O 与编排均在本层。
      */
-    async function sendTextMessage(content?: string, ext?: Record<string, string>) {
+    async function sendTextMessage(content?: string, ext?: Record<string, string>, atList?: ImTypes.AtInfo[]) {
         const text = (content !== undefined ? content : inputText.value).trim();
         if (!text) return;
 
@@ -181,7 +181,7 @@ export function useChatPage() {
             const sessionId = session?.session_id || '';
             const userId = userStore.getUserID();
 
-            const { localMsg } = buildTextWsMessage(text, sessionId, sessionKey, chatType, userId, ext);
+            const { localMsg } = buildTextWsMessage(text, sessionId, sessionKey, chatType, userId, ext, atList);
             const storedMsg = messageStore.upsertMessage(localMsg);
 
             await deliverMessage(storedMsg, sessionId, sessionKey, chatType, userId, undefined, 'sendTextMessage');

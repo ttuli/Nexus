@@ -97,7 +97,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     is_disturb        INTEGER NOT NULL DEFAULT 1,
     create_time       INTEGER NOT NULL DEFAULT 0,
     update_time       INTEGER NOT NULL DEFAULT 0,
-    is_in_list        INTEGER NOT NULL DEFAULT 0
+    is_in_list        INTEGER NOT NULL DEFAULT 0,
+    has_at_me         INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_sessionid 

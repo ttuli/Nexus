@@ -10,6 +10,7 @@ import {
 } from '@shared/types';
 import { seqPositive, toSeq } from '@shared/utils/seq';
 import { generateGroupSessionId } from './sessionUtils';
+import { normalizeAtList } from './messageMention';
 
 /**
  * 将 WebSocket 推送的 WSMessage 转换为本地 IChatMessage 格式
@@ -119,7 +120,7 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
             ...commonFields,
             type: wsMsg.type,
             content: textMsg.content || '',
-            atList: textMsg.at_list || []
+            atList: wsMsg.type === ImTypes.MessageType.GROUP_TEXT ? normalizeAtList(textMsg.at_list) : []
         } as ILocalTextMessage;
     }
 

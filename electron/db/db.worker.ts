@@ -133,6 +133,14 @@ function safeParams(params: unknown[]): unknown[] {
     });
 }
 
+/** 幂等补齐用户库增量列，兼容既有本地数据库文件 */
+function ensureUserSchemaMigrations(db: Database.Database): void {
+    const sessionCols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
+    if (!sessionCols.some(col => col.name === 'has_at_me')) {
+        db.exec('ALTER TABLE sessions ADD COLUMN has_at_me INTEGER NOT NULL DEFAULT 0');
+    }
+}
+
 // ── 消息处理 ─────────────────────────────────────────────────────────────────
 
 parentPort.on('message', (msg: WorkerMessage) => {
@@ -163,6 +171,7 @@ parentPort.on('message', (msg: WorkerMessage) => {
                 const dbPath = path.join(userDbDir, `${userId}.db`);
                 userDb = openEncryptedDb(dbPath, key, `user ${userId} database`);
                 userDb.exec(userSql);
+                ensureUserSchemaMigrations(userDb);
 
                 console.log(`[db.worker] Opened user database for user ${userId}: ${dbPath}`);
                 reply(id, null);

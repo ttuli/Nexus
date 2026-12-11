@@ -2,15 +2,17 @@ import { dbBridge } from './dbWorkerBridge';
 import type { ImTypes } from '@shared/types';
 import { toSeq, seqToBigInt } from '@shared/utils/seq';
 
+type StoredSession = ImTypes.Session & { is_in_list?: number; has_at_me?: number };
+
 class SessionStore {
     /**
      * 获取所有会话列表
      */
-    async getAll(): Promise<(ImTypes.Session & { is_in_list?: number })[]> {
+    async getAll(): Promise<StoredSession[]> {
         // max_seq 为 Lamport 序号（int64），直接读取会丢精度，CAST 为 TEXT 后以 string 返回
         const rows = await dbBridge.query<any>(
             'user',
-            'SELECT session_id, type, session_key, CAST(max_seq AS TEXT) AS max_seq, last_sender, last_content, last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list FROM sessions'
+            'SELECT session_id, type, session_key, CAST(max_seq AS TEXT) AS max_seq, last_sender, last_content, last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list, has_at_me FROM sessions'
         );
         return rows.map(r => ({
             session_id: r.session_id,
@@ -26,16 +28,17 @@ class SessionStore {
             create_time: r.create_time,
             update_time: r.update_time,
             is_in_list: r.is_in_list ?? 0,
+            has_at_me: r.has_at_me ?? 0,
         }));
     }
 
     /**
      * 获取单个会话
      */
-    async get(keyOrId: string): Promise<(ImTypes.Session & { is_in_list?: number }) | null> {
+    async get(keyOrId: string): Promise<StoredSession | null> {
         const row = await dbBridge.get<any>(
             'user',
-            'SELECT session_id, type, session_key, CAST(max_seq AS TEXT) AS max_seq, last_sender, last_content, last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list FROM sessions WHERE session_key = ? OR session_id = ?',
+            'SELECT session_id, type, session_key, CAST(max_seq AS TEXT) AS max_seq, last_sender, last_content, last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list, has_at_me FROM sessions WHERE session_key = ? OR session_id = ?',
             [keyOrId, keyOrId]
         );
         if (!row) return null;
@@ -53,16 +56,17 @@ class SessionStore {
             create_time: row.create_time,
             update_time: row.update_time,
             is_in_list: row.is_in_list ?? 0,
+            has_at_me: row.has_at_me ?? 0,
         };
     }
 
-    async save(session: ImTypes.Session & { is_in_list?: number }): Promise<void> {
+    async save(session: StoredSession): Promise<void> {
         await dbBridge.execute(
             'user',
             `INSERT INTO sessions (
                 session_id, type, session_key, max_seq, last_sender, last_content, 
-                last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list, has_at_me
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(session_key) DO UPDATE SET
                 session_id = CASE WHEN EXCLUDED.session_id != '' THEN EXCLUDED.session_id ELSE sessions.session_id END,
                 type = EXCLUDED.type,
@@ -74,7 +78,8 @@ class SessionStore {
                 is_top = EXCLUDED.is_top,
                 is_disturb = EXCLUDED.is_disturb,
                 update_time = EXCLUDED.update_time,
-                is_in_list = EXCLUDED.is_in_list`,
+                is_in_list = EXCLUDED.is_in_list,
+                has_at_me = EXCLUDED.has_at_me`,
             [
                 session.session_id,
                 session.type,
@@ -88,7 +93,8 @@ class SessionStore {
                 session.is_disturb,
                 session.create_time,
                 session.update_time,
-                session.is_in_list ?? 0
+                session.is_in_list ?? 0,
+                session.has_at_me ? 1 : 0
             ]
         );
     }
@@ -101,13 +107,13 @@ class SessionStore {
      * 摘要覆盖较新值。前提是调用方（renderer 内存层 updateSessionSummary/upsertSession）保证
      * last_message_time 单调不回退——否则同一条最后消息因时间源不一致回退时，这些字段会被门控挡住。
      */
-    async saveMany(sessions: (ImTypes.Session & { is_in_list?: number })[]): Promise<void> {
+    async saveMany(sessions: StoredSession[]): Promise<void> {
         if (!sessions.length) return;
         const ops = sessions.map(s => ({
             sql: `INSERT INTO sessions (
                 session_id, type, session_key, max_seq, last_sender, last_content, 
-                last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                last_message_time, unread_count, is_top, is_disturb, create_time, update_time, is_in_list, has_at_me
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(session_key) DO UPDATE SET
                 session_id = CASE WHEN EXCLUDED.session_id != '' THEN EXCLUDED.session_id ELSE sessions.session_id END,
                 type = EXCLUDED.type,
@@ -119,7 +125,8 @@ class SessionStore {
                 is_top = EXCLUDED.is_top,
                 is_disturb = EXCLUDED.is_disturb,
                 update_time = EXCLUDED.update_time,
-                is_in_list = EXCLUDED.is_in_list`,
+                is_in_list = EXCLUDED.is_in_list,
+                has_at_me = EXCLUDED.has_at_me`,
             params: [
                 s.session_id,
                 s.type,
@@ -133,7 +140,8 @@ class SessionStore {
                 s.is_disturb,
                 s.create_time,
                 s.update_time,
-                s.is_in_list ?? 0
+                s.is_in_list ?? 0,
+                s.has_at_me ? 1 : 0
             ] as unknown[]
         }));
         await dbBridge.transaction('user', ops);

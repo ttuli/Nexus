@@ -6,6 +6,7 @@ import { ForwardSnapshotItem, IChatMessage, ILocalForwardMessage, ILocalSystemMe
 import { toSeq, seqPositive, seqLt, seqGt, seqCompare, seqPlusOne, seqMax } from '@shared/utils/seq';
 
 import { convertNotificationToChatMessage } from '@/src/utils/messageConverter';
+import { normalizeAtList } from '@/src/utils/messageMention';
 import { judgeSessionType, toServerSessionType } from '@/src/utils/sessionUtils';
 import { useSessionStore } from '@/src/store/session';
 import type { HistoryPage } from '@/src/store/message';
@@ -87,12 +88,12 @@ class ChatService {
         };
 
         if (type === MessageType.CHAT_TEXT || type === MessageType.GROUP_TEXT) {
-            const atList = Array.isArray(extra.at_list) ? extra.at_list : [];
+            const atList = type === MessageType.GROUP_TEXT ? normalizeAtList(extra.at_list) : [];
             return {
                 ...common,
                 type,
                 content: message.content || '',
-                atList: atList as any[],
+                atList,
             };
         }
 

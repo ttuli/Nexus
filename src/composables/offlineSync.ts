@@ -19,6 +19,7 @@ import { sessionService } from '@/src/services/sessionService';
 import { messageService } from '@/src/services/messageService';
 import { windowService } from '@/src/services/windowService';
 import { getLastContent, isSystemNotificationMessage } from '@/src/utils/messageConverter';
+import { isMessageMentioningUser } from '@/src/utils/messageMention';
 import { reportSessionRead } from './sessionActions';
 
 // 离线同步在途标记：防止挂载同步与重连同步并发重入
@@ -92,6 +93,10 @@ async function doSync(signal: AbortSignal): Promise<void> {
                     } else {
                         // 补拉的消息只写了库未进内存，该会话的消息缓存已过期
                         messageStore.invalidateMessageCache(ss.session_key);
+                        // 离线期间群聊有 @自己 / @所有人 消息，在列表预览前标出 [有人@]
+                        if (missing.some(m => isMessageMentioningUser(m, meId))) {
+                            sessionStore.markSessionAtMe(ss.session_key);
+                        }
                     }
                     // 与在线推送（wsMessageListener）保持一致：排除本人、通话记录、系统通知和已撤回消息
                     const hasIncomingChatMsg = missing.some(m =>

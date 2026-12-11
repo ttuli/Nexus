@@ -14,6 +14,7 @@ import { ipcService } from '../ipcService';
 import { IpcChannels, ImTypes, IChatMessage, ILocalSystemMessage } from '@shared/types';
 import { ElMessage } from 'element-plus';
 import { convertWSMessageToIChatMessage, getLastContent } from '@/src/utils/messageConverter';
+import { isMessageMentioningUser } from '@/src/utils/messageMention';
 import { useMessageStore } from '@/src/store/message';
 import { useUserStore } from '@/src/store/user';
 import { messageService } from '@/src/services/messageService';
@@ -132,6 +133,9 @@ export function initWsMessageListener(): void {
                 reportSessionRead(chatMsg.sessionKey as string);
             } else {
                 sessionStore.incrementUnread(chatMsg.sessionKey as string);
+                if (isMessageMentioningUser(chatMsg, userStore.userID)) {
+                    sessionStore.markSessionAtMe(chatMsg.sessionKey as string);
+                }
             }
         }
         useMessageStore().upsertMessage(chatMsg);

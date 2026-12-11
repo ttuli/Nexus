@@ -79,3 +79,15 @@ export const EMOJI_UI_CONFIG = {
     /** 表情选择器内单个格子的宽高（px） */
     pickerCellSizePx: 32,
 } as const;
+
+/** 群聊 @ 提及配置 */
+export const MENTION_CONFIG = {
+    /** @所有人 的约定 user_id（proto3 uint64 默认值 0，与真实用户 ID 隔离） */
+    atAllUserId: 0,
+    /** @所有人 的展示文案 */
+    atAllLabel: '所有人',
+    /** 收到 @自己 或 @所有人 消息时，会话列表预览最前方显示的标识 */
+    previewPrefix: '[有人@]',
+    /** @ 后连续输入用于筛选候选人的最大字符数，超出则自动收起弹框 */
+    maxQueryLength: 30,
+} as const;

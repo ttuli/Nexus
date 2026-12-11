@@ -6,7 +6,7 @@
         @dragleave="handleDragLeave"
         @drop="handleDrop"
         @click="handleClick"
-        @dblclick="handleDblClick"
+        @dblclick="handleImageDblClick"
     >
         <!-- 拖拽提示遮罩（外部容器接管整区拖拽时由外部统一绘制） -->
         <div class="drag-mask" v-if="isDragging && !externalDrop">
@@ -21,57 +21,69 @@
             spellcheck="false"
             :data-placeholder="placeholder"
             @keydown="handleKeyDown"
+            @input="handleInput"
             @paste="handlePaste"
-            @keyup="saveSelection"
-            @mouseup="saveSelection"
+            @keyup="handleKeyUp"
+            @mouseup="handleMouseUp"
             @focus="saveSelection"
             @compositionstart="isComposing = true"
-            @compositionend="isComposing = false"
+            @compositionend="handleCompositionEnd"
         ></div>
+
+        <!-- 群聊 @ 成员选择弹框 -->
+        <MentionPicker
+            :visible="showMentionPicker"
+            :anchor-rect="mentionAnchorRect"
+            :candidates="filteredMentionCandidates"
+            :active-index="mentionActiveIndex"
+            @select="selectMentionCandidate"
+            @hover="mentionActiveIndex = $event"
+            @close="closeMentionPicker"
+        />
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onBeforeUnmount, nextTick } from 'vue';
-import { ALLOWED_IMAGE_EXTS, formatFileSize as formatSize } from '@/src/utils/fileFormat';
-import { CacheOptionType } from '@shared/types';
-import { toResourceUrl } from '@/src/utils/resourceUrl';
-import { openPhotoViewer } from '@/src/utils/window';
-import { settingService } from '@/src/services/settingService';
+import { ref, nextTick } from 'vue';
+import { ImTypes } from '@shared/types';
 import type { SessionDraft } from '@/src/store/session';
+import {
+    buildMentionPayloadFromParts,
+    type MentionCandidate,
+    type MentionEditorPart,
+    type TextWithMentionsPayload,
+} from '@/src/utils/messageMention';
+import MentionPicker from './MentionPicker.vue';
+import { useEditorMention } from '../composables/useEditorMention';
+import { useEditorAttachments } from '../composables/useEditorAttachments';
 
 type MessageSegment =
-    | { type: 'text'; content: string }
+    | { type: 'text'; content: string; atList: ImTypes.AtInfo[] }
     | { type: 'image'; file: File; url: string; fileId: string }
     | { type: 'file'; file: File; fileId: string };
 
 const props = withDefaults(defineProps<{
     placeholder?: string;
     externalDrop?: boolean;
+    mentionEnabled?: boolean;
+    mentionCandidates?: MentionCandidate[];
 }>(), {
     placeholder: '发送消息...',
     externalDrop: false,
+    mentionEnabled: false,
+    mentionCandidates: () => [],
 });
 
 const emit = defineEmits<{
-    (e: 'sendText', text: string): void;
+    (e: 'sendText', payload: TextWithMentionsPayload): void;
     (e: 'sendImage', file: File): void;
     (e: 'sendFile', file: File): void;
+    (e: 'mentionTrigger'): void;
 }>();
 
 const editorRef = ref<HTMLDivElement | null>(null);
-const isDragging = ref(false);
 const isComposing = ref(false);
-const imageFileMap = new Map<string, { file: File; url: string; previewPath?: string }>();
-const fileMap = new Map<string, { file: File }>();
 let lastRange: Range | null = null;
-let openingPreview = false;
-
-const escapeHtml = (str: string): string => {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-};
 
 // 1. 光标选区管理
 const saveSelection = () => {
@@ -96,7 +108,15 @@ const getEffectiveRange = (): Range => {
     return range;
 };
 
-// 2. 内容插入方法
+const focus = () => {
+    nextTick(() => {
+        if (editorRef.value) {
+            editorRef.value.focus();
+            saveSelection();
+        }
+    });
+};
+
 const insertText = (text: string) => {
     if (!editorRef.value) return;
     const sel = window.getSelection();
@@ -115,199 +135,97 @@ const insertText = (text: string) => {
     saveSelection();
 };
 
-const insertImage = (file: File) => {
-    if (!editorRef.value) return;
-    const sel = window.getSelection();
-    if (!sel) return;
+// 2. 群聊 @ 交互与图片/文件附件管理
+const {
+    mentionOpen,
+    mentionAnchorRect,
+    mentionActiveIndex,
+    filteredMentionCandidates,
+    showMentionPicker,
+    closeMentionPicker,
+    insertMention,
+    selectMentionCandidate,
+    updateMentionTrigger,
+    handleMentionClick,
+    handleMentionKeyDown,
+} = useEditorMention({
+    editorRef,
+    isComposing,
+    enabled: () => props.mentionEnabled,
+    candidates: () => props.mentionCandidates,
+    getEffectiveRange,
+    saveSelection,
+    onTrigger: () => emit('mentionTrigger'),
+});
 
-    const url = URL.createObjectURL(file);
-    const fileId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    imageFileMap.set(fileId, { file, url });
+const {
+    isDragging,
+    getImageInfo,
+    getFileInfo,
+    insertImage,
+    insertFile,
+    insertFiles,
+    handleFileRemoveClick,
+    handleImageDblClick,
+    handlePaste,
+    handleDragOver,
+    handleDragLeave,
+    handleDrop,
+    takeAttachmentsForDraft,
+    restoreAttachmentsFromDraft,
+    clearAttachments,
+} = useEditorAttachments({
+    editorRef,
+    externalDrop: () => props.externalDrop,
+    getEffectiveRange,
+    saveSelection,
+    focus,
+});
 
-    const img = document.createElement('img');
-    img.src = url;
-    img.className = 'rich-editor-image';
-    img.contentEditable = 'false';
-    img.dataset.fileId = fileId;
-    img.alt = file.name || '图片';
-    img.title = '双击查看大图';
-
-    const range = getEffectiveRange();
-    range.deleteContents();
-    range.insertNode(img);
-
-    range.setStartAfter(img);
-    range.setEndAfter(img);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    saveSelection();
-};
-
-const insertFile = (file: File) => {
-    if (!editorRef.value) return;
-    const sel = window.getSelection();
-    if (!sel) return;
-
-    const fileId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    fileMap.set(fileId, { file });
-
-    const fileCard = document.createElement('span');
-    fileCard.className = 'rich-editor-file';
-    fileCard.contentEditable = 'false';
-    fileCard.dataset.fileId = fileId;
-    fileCard.title = `${file.name} (${formatSize(file.size)})`;
-
-    fileCard.innerHTML = `
-        <span class="file-icon">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
-            </svg>
-        </span>
-        <span class="file-info">
-            <span class="file-name">${escapeHtml(file.name)}</span>
-            <span class="file-size">${formatSize(file.size)}</span>
-        </span>
-        <span class="file-remove" title="删除">&times;</span>
-    `;
-
-    const range = getEffectiveRange();
-    range.deleteContents();
-    range.insertNode(fileCard);
-
-    range.setStartAfter(fileCard);
-    range.setEndAfter(fileCard);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    saveSelection();
-};
-
-// 3. 事件处理（粘贴、拖拽、回车、点击）
+// 3. 输入事件编排
 const handleClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target && target.closest('.file-remove')) {
-        e.stopPropagation();
-        e.preventDefault();
-        const fileCard = target.closest('.rich-editor-file') as HTMLElement;
-        if (fileCard) {
-            const fileId = fileCard.dataset.fileId;
-            if (fileId) {
-                fileMap.delete(fileId);
-            }
-            fileCard.remove();
-        }
-        return;
-    }
+    const target = e.target as HTMLElement | null;
+    if (handleFileRemoveClick(e, target)) return;
+    if (handleMentionClick(target)) return;
     focus();
 };
 
-const handleDblClick = async (e: MouseEvent) => {
-    const imgEl = (e.target as HTMLElement | null)?.closest('.rich-editor-image') as HTMLImageElement | null;
-    if (!imgEl?.dataset.fileId) return;
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (openingPreview) return;
-    const imgInfo = imageFileMap.get(imgEl.dataset.fileId);
-    if (!imgInfo) return;
-
-    openingPreview = true;
-    try {
-        // PhotoViewer 是独立窗口，生产环境下 file:// 的 blob: URL 无法跨窗口访问，
-        // 统一转为 localcache:// 路径；剪贴板粘贴的截图无磁盘路径时先落盘到私有缓存并复用。
-        let localPath = imgInfo.previewPath || window.webUtils.getPathForFile(imgInfo.file);
-        if (!localPath) {
-            const buffer = new Uint8Array(await imgInfo.file.arrayBuffer());
-            localPath = await settingService.saveImageBuffer(buffer, imgInfo.file.name);
-        }
-        imgInfo.previewPath = localPath;
-
-        const resourceUrl = toResourceUrl(localPath, { cacheType: CacheOptionType.IMAGE });
-        const initialSize = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0
-            ? { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
-            : undefined;
-        await openPhotoViewer([resourceUrl], 0, initialSize);
-    } catch (err) {
-        console.error('[RichEditor] Failed to open photo viewer:', err);
-    } finally {
-        openingPreview = false;
-    }
-};
-
-const handlePaste = (e: ClipboardEvent) => {
-    const items = e.clipboardData?.items;
-    if (!items || items.length === 0) return;
-
-    let hasFiles = false;
-    for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-            const file = item.getAsFile();
-            if (file) {
-                const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-                if (file.type.startsWith('image/') || ALLOWED_IMAGE_EXTS.includes(ext)) {
-                    insertImage(file);
-                } else {
-                    insertFile(file);
-                }
-                hasFiles = true;
-            }
-        }
-    }
-
-    if (hasFiles) {
-        e.preventDefault();
+const handleInput = (e: Event) => {
+    saveSelection();
+    const inputType = (e as InputEvent).inputType || '';
+    if (inputType === 'insertFromPaste') {
+        if (mentionOpen.value) closeMentionPicker();
         return;
     }
-
-    e.preventDefault();
-    const text = e.clipboardData?.getData('text/plain') || '';
-    if (text) document.execCommand('insertText', false, text);
+    updateMentionTrigger();
 };
 
-const insertFiles = (files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (list.length === 0) return;
+const handleCompositionEnd = () => {
+    isComposing.value = false;
+    saveSelection();
+    updateMentionTrigger();
+};
 
-    for (const file of list) {
-        const dotIdx = file.name.lastIndexOf('.');
-        const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
-        if (file.type.startsWith('image/') || ALLOWED_IMAGE_EXTS.includes(ext)) {
-            insertImage(file);
-        } else {
-            insertFile(file);
-        }
+const handleKeyUp = (e: KeyboardEvent) => {
+    saveSelection();
+    if (
+        mentionOpen.value
+        && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')
+    ) {
+        updateMentionTrigger();
     }
-    focus();
 };
 
-const handleDragOver = (e: DragEvent) => {
-    if (props.externalDrop) return;
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = true;
-};
-
-const handleDragLeave = (e: DragEvent) => {
-    if (props.externalDrop) return;
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = false;
-};
-
-const handleDrop = (e: DragEvent) => {
-    if (props.externalDrop) return;
-    e.preventDefault();
-    e.stopPropagation();
-    isDragging.value = false;
-
-    const files = e.dataTransfer?.files;
-    if (!files || files.length === 0) return;
-    insertFiles(files);
+const handleMouseUp = () => {
+    saveSelection();
+    if (mentionOpen.value) {
+        updateMentionTrigger();
+    }
 };
 
 const handleKeyDown = (e: KeyboardEvent) => {
     if (isComposing.value || e.isComposing) return;
+    if (handleMentionKeyDown(e)) return;
 
     if (e.key === 'Enter') {
         if (e.ctrlKey) {
@@ -320,66 +238,109 @@ const handleKeyDown = (e: KeyboardEvent) => {
     }
 };
 
-// 4. 解析与提交
+// 4. DOM 解析、提交与草稿导入导出
 const parseContent = (): MessageSegment[] => {
     if (!editorRef.value) return [];
-    const segments: MessageSegment[] = [];
-    const childNodes = Array.from(editorRef.value.childNodes);
 
-    for (const node of childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            const text = node.textContent;
-            if (text) segments.push({ type: 'text', content: text });
-        } else if (node.nodeType === Node.ELEMENT_NODE) {
+    type RawItem =
+        | MentionEditorPart
+        | { type: 'image'; file: File; url: string; fileId: string }
+        | { type: 'file'; file: File; fileId: string };
+
+    const rawItems: RawItem[] = [];
+
+    const walk = (nodes: NodeListOf<ChildNode> | ChildNode[]) => {
+        for (const node of Array.from(nodes)) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                const text = node.textContent;
+                if (text) rawItems.push({ type: 'text', text });
+                continue;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
             const el = node as HTMLElement;
             if (el.tagName === 'IMG' && el.dataset.fileId) {
-                const imgInfo = imageFileMap.get(el.dataset.fileId);
+                const imgInfo = getImageInfo(el.dataset.fileId);
                 if (imgInfo) {
-                    segments.push({
+                    rawItems.push({
                         type: 'image',
                         file: imgInfo.file,
                         url: imgInfo.url,
-                        fileId: el.dataset.fileId
+                        fileId: el.dataset.fileId,
                     });
                 }
-            } else if (el.dataset.fileId && fileMap.has(el.dataset.fileId)) {
-                const fileInfo = fileMap.get(el.dataset.fileId);
+            } else if (el.dataset.fileId && getFileInfo(el.dataset.fileId)) {
+                const fileInfo = getFileInfo(el.dataset.fileId);
                 if (fileInfo) {
-                    segments.push({
+                    rawItems.push({
                         type: 'file',
                         file: fileInfo.file,
-                        fileId: el.dataset.fileId
+                        fileId: el.dataset.fileId,
                     });
                 }
+            } else if (el.classList.contains('rich-editor-mention')) {
+                const userId = Number(el.dataset.mentionUid) || 0;
+                const userName = el.dataset.mentionName || (el.textContent || '').replace(/^@/, '');
+                if (userName) {
+                    rawItems.push({ type: 'mention', userId, userName });
+                }
             } else if (el.tagName === 'BR') {
-                segments.push({ type: 'text', content: '\n' });
+                rawItems.push({ type: 'text', text: '\n' });
+            } else if (el.tagName === 'DIV' || el.tagName === 'P') {
+                const prev = rawItems[rawItems.length - 1];
+                if (prev && !(prev.type === 'text' && prev.text.endsWith('\n'))) {
+                    rawItems.push({ type: 'text', text: '\n' });
+                }
+                walk(el.childNodes);
+            } else if (el.childNodes.length > 0) {
+                walk(el.childNodes);
             } else if (el.innerText) {
-                segments.push({ type: 'text', content: el.innerText });
+                rawItems.push({ type: 'text', text: el.innerText });
             }
         }
-    }
+    };
 
-    const merged: MessageSegment[] = [];
-    for (const seg of segments) {
-        const prev = merged[merged.length - 1];
-        if (seg.type === 'text' && prev && prev.type === 'text') {
-            prev.content += seg.content;
+    walk(editorRef.value.childNodes);
+
+    const segments: MessageSegment[] = [];
+    let pendingParts: MentionEditorPart[] = [];
+
+    const flushPendingParts = () => {
+        if (pendingParts.length === 0) return;
+        const payload = buildMentionPayloadFromParts(pendingParts);
+        pendingParts = [];
+        if (payload.content) {
+            segments.push({
+                type: 'text',
+                content: payload.content,
+                atList: props.mentionEnabled ? payload.atList : [],
+            });
+        }
+    };
+
+    for (const item of rawItems) {
+        if (item.type === 'text' || item.type === 'mention') {
+            pendingParts.push(item);
         } else {
-            merged.push({ ...seg });
+            flushPendingParts();
+            segments.push(item);
         }
     }
+    flushPendingParts();
 
-    return merged;
+    return segments;
 };
 
 const submit = () => {
+    closeMentionPicker();
     const segments = parseContent();
     if (segments.length === 0) return;
 
     for (const seg of segments) {
         if (seg.type === 'text') {
-            const trimmed = seg.content.trim();
-            if (trimmed) emit('sendText', trimmed);
+            if (seg.content) {
+                emit('sendText', { content: seg.content, atList: seg.atList });
+            }
         } else if (seg.type === 'image') {
             emit('sendImage', seg.file);
         } else if (seg.type === 'file') {
@@ -390,20 +351,10 @@ const submit = () => {
 };
 
 const clear = () => {
+    closeMentionPicker();
     if (editorRef.value) editorRef.value.innerHTML = '';
-    imageFileMap.forEach(({ url }) => URL.revokeObjectURL(url));
-    imageFileMap.clear();
-    fileMap.clear();
+    clearAttachments();
     lastRange = null;
-};
-
-const focus = () => {
-    nextTick(() => {
-        if (editorRef.value) {
-            editorRef.value.focus();
-            saveSelection();
-        }
-    });
 };
 
 /**
@@ -432,27 +383,11 @@ const exportDraft = (): SessionDraft | null => {
     }
 
     const previewText = previewParts.join(' ').trim();
-    const images: SessionDraft['images'] = [];
-    for (const [fileId, info] of imageFileMap.entries()) {
-        if (activeImageIds.has(fileId)) {
-            images.push({ fileId, file: info.file, url: info.url, previewPath: info.previewPath });
-        } else {
-            // 已被用户用 Backspace 从编辑器删掉的残留图片立即释放 URL
-            URL.revokeObjectURL(info.url);
-        }
-    }
-
-    const files: SessionDraft['files'] = [];
-    for (const [fileId, info] of fileMap.entries()) {
-        if (activeFileIds.has(fileId)) {
-            files.push({ fileId, file: info.file });
-        }
-    }
-
+    const { images, files } = takeAttachmentsForDraft(activeImageIds, activeFileIds);
     const html = previewText || images.length > 0 || files.length > 0 ? el.innerHTML : '';
+
+    closeMentionPicker();
     el.innerHTML = '';
-    imageFileMap.clear();
-    fileMap.clear();
     lastRange = null;
 
     if (!previewText && images.length === 0 && files.length === 0) {
@@ -469,31 +404,22 @@ const restoreDraft = (draft: SessionDraft | null) => {
     if (!draft || !editorRef.value) return;
 
     editorRef.value.innerHTML = draft.html;
-    for (const img of draft.images) {
-        imageFileMap.set(img.fileId, { file: img.file, url: img.url, previewPath: img.previewPath });
-    }
-    for (const file of draft.files) {
-        fileMap.set(file.fileId, { file: file.file });
-    }
+    restoreAttachmentsFromDraft(draft);
     lastRange = null;
 };
 
-onBeforeUnmount(() => {
-    imageFileMap.forEach(({ url }) => URL.revokeObjectURL(url));
-    imageFileMap.clear();
-    fileMap.clear();
-});
-
 defineExpose({
     insertText,
+    insertMention,
     insertImage,
     insertFile,
     insertFiles,
     exportDraft,
     restoreDraft,
+    closeMentionPicker,
     clear,
     focus,
-    submit
+    submit,
 });
 </script>
 
@@ -547,6 +473,26 @@ defineExpose({
             content: attr(data-placeholder);
             color: $color-text-placeholder;
             pointer-events: none;
+        }
+
+        :deep(.rich-editor-mention) {
+            display: inline-flex;
+            align-items: center;
+            padding: 0 5px;
+            margin: 0 3px 0 1px;
+            border-radius: 4px;
+            background: rgba(24, 144, 255, 0.12);
+            color: $color-primary;
+            font-weight: $font-weight-medium;
+            line-height: 1.45;
+            vertical-align: baseline;
+            user-select: none;
+            cursor: default;
+
+            [data-theme='dark'] & {
+                background: rgba(60, 154, 232, 0.24);
+                color: $color-primary-light;
+            }
         }
 
         :deep(.rich-editor-image) {

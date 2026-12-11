@@ -81,6 +81,7 @@ export async function clearSessionMessages(
         // 3. 重置会话在列表中的最后一条消息显示
         session.last_content = '';
         session.unread_count = 0;
+        session.has_at_me = 0;
         session.last_sender = 0;
         session.last_message_time = 0;
     }

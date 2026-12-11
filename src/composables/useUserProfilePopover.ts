@@ -53,7 +53,8 @@ export function useUserProfilePopover(options: UseUserProfilePopoverOptions = {}
             uid,
             anchorRect: rect,
             groupId: currentGroupId,
-            showMention: Boolean(options.onMention),
+            // 仅群聊场景显示「@TA」入口，私聊不启用 @ 功能
+            showMention: Boolean(options.onMention && currentGroupId),
             disableMention: Boolean(disableReason),
             onMessage: (targetUid) => {
                 const myId = userStore.getUserID();

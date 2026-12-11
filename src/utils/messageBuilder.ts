@@ -188,13 +188,18 @@ export function buildTextWsMessage(
     sessionKey: string,
     sessionType: ImTypes.SessionType,
     meId: number,
-    ext?: Record<string, string>
+    ext?: Record<string, string>,
+    atList?: ImTypes.AtInfo[]
 ): WsMessageResult<ILocalTextMessage> {
     const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
     const type = isGroup ? ImTypes.MessageType.GROUP_TEXT : ImTypes.MessageType.CHAT_TEXT;
     const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId, undefined, ext);
 
-    const localMsg: ILocalTextMessage = { ...commonFields, type, content, atList: [] };
+    // 仅群聊支持 @ 提及，私聊始终保持空列表
+    const normalizedAtList = isGroup && Array.isArray(atList) && atList.length > 0
+        ? atList.map(at => ({ ...at }))
+        : [];
+    const localMsg: ILocalTextMessage = { ...commonFields, type, content, atList: normalizedAtList };
     const msg = buildTextWsPayload(localMsg, sessionId, sessionKey, sessionType, meId);
     return { msg, clientId, localMsg };
 }

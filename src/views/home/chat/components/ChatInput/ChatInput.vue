@@ -40,9 +40,12 @@
             <RichEditor 
                 ref="richEditorRef" 
                 :external-drop="externalDrop"
+                :mention-enabled="mentionEnabled && !disableReason"
+                :mention-candidates="mentionCandidates"
                 @sendText="emit('send', $event)"
                 @sendImage="emit('sendImage', $event)"
-                @sendFile="emit('sendFile', $event)" 
+                @sendFile="emit('sendFile', $event)"
+                @mentionTrigger="emit('mentionTrigger')"
             />
         </div>
 
@@ -80,23 +83,29 @@ import { ALLOWED_IMAGE_EXTS } from '@/src/utils/fileFormat';
 import type { QuotePayload } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
+import type { MentionCandidate, TextWithMentionsPayload } from '@/src/utils/messageMention';
 
 const props = withDefaults(defineProps<{
     disableReason?: string;
     quote?: QuotePayload | null;
     externalDrop?: boolean;
+    mentionEnabled?: boolean;
+    mentionCandidates?: MentionCandidate[];
 }>(), {
     disableReason: '',
     quote: null,
     externalDrop: false,
+    mentionEnabled: false,
+    mentionCandidates: () => [],
 });
 
 const emit = defineEmits<{
-    (e: 'send', content: string): void;
+    (e: 'send', payload: TextWithMentionsPayload): void;
     (e: 'sendImage', file: File): void;
     (e: 'sendFile', file: File): void;
     (e: 'openHistory'): void;
     (e: 'clearQuote'): void;
+    (e: 'mentionTrigger'): void;
 }>();
 
 const quoteThumbUrl = computed(() => {
@@ -140,6 +149,7 @@ watch(
     (reason) => {
         if (reason) {
             closeEmojiPicker();
+            richEditorRef.value?.closeMentionPicker();
         }
     },
 );
@@ -194,12 +204,14 @@ const handleFileSelect = (event: Event) => {
 
 defineExpose({
     insertText: (text: string) => richEditorRef.value?.insertText(text),
+    insertMention: (userId: number, userName: string) => richEditorRef.value?.insertMention(userId, userName),
     insertImage: (file: File) => richEditorRef.value?.insertImage(file),
     insertFile: (file: File) => richEditorRef.value?.insertFile(file),
     insertFiles: (files: FileList | File[]) => richEditorRef.value?.insertFiles(files),
     exportDraft: () => richEditorRef.value?.exportDraft() ?? null,
     restoreDraft: (draft: Parameters<NonNullable<typeof richEditorRef.value>['restoreDraft']>[0]) =>
         richEditorRef.value?.restoreDraft(draft),
+    closeMentionPicker: () => richEditorRef.value?.closeMentionPicker(),
     clear: () => richEditorRef.value?.clear(),
     focus: () => richEditorRef.value?.focus()
 });

@@ -48,11 +48,14 @@
                     :disable-reason="chatDisableReason"
                     :quote="quotingMessage"
                     :external-drop="true"
+                    :mention-enabled="isGroupSession"
+                    :mention-candidates="mentionCandidates"
                     @send="handleSendMessage"
                     @sendImage="handleSendImage"
                     @sendFile="handleSendFile"
                     @openHistory="openHistory"
                     @clearQuote="quotingMessage = null"
+                    @mentionTrigger="ensureGroupMembersLoaded"
                 />
                 <Transition name="multi-select-overlay">
                     <MultiSelectBar
@@ -103,8 +106,7 @@ defineOptions({ name: 'SessionContent' });
 
 import { storeToRefs } from 'pinia';
 import { ElMessage } from 'element-plus';
-import { IChatMessage, ILocalForwardMessage, type QuotePayload } from '@shared/types/chatMessage';
-import { MESSAGE_FORWARD_CONFIG } from '@shared/config/message';
+import { IChatMessage, type QuotePayload } from '@shared/types/chatMessage';
 import { ImTypes } from '@shared/types';
 import { CACHE_CONFIG } from '@shared/config/storage';
 import { WindowKey } from '@shared/config/windowKeys';
@@ -116,6 +118,8 @@ import { windowService } from '@/src/services';
 import { useChatPage } from '@/src/composables/useChatPage';
 import { useMessageContextMenu } from '@/src/composables/useMessageContextMenu';
 import { useMessageSelection } from '@/src/composables/useMessageSelection';
+import { useForwardFlow } from '@/src/composables/useForwardFlow';
+import { useGroupMentionCandidates } from '@/src/composables/useGroupMentionCandidates';
 import contextMenu from '@/src/components/ContextMenu';
 import emojiPicker from '@/src/components/EmojiPicker';
 import { useChatDropZone } from '@/src/composables/useChatDropZone';
@@ -125,13 +129,8 @@ import CusDialog from '@/src/components/CusDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { serializeQuoteExt } from '@/src/utils/messageQuote';
-import {
-    buildMergeForwardTitle,
-    canForwardMessage,
-    type ForwardSenderInfo,
-    type ForwardTarget,
-} from '@/src/utils/messageForward';
-import { createGroupNameResolver, getSessionTitle } from '@/src/utils/displayName';
+import { getSessionTitle } from '@/src/utils/displayName';
+import type { TextWithMentionsPayload } from '@/src/utils/messageMention';
 import { openAudioCallWindow } from '@/src/utils/window';
 import { useUserProfilePopover } from '@/src/composables/useUserProfilePopover';
 import { useFriendActions } from '@/src/composables/useFriendActions';
@@ -185,7 +184,12 @@ const currentGroupId = computed(() =>
         : undefined,
 );
 
+const isGroupSession = computed(() =>
+    currentSession.value?.type === ImTypes.SessionType.SESSION_TYPE_GROUP
+);
+
 const { refreshUserInfoIfStale } = useFriendActions();
+const { mentionCandidates, ensureGroupMembersLoaded } = useGroupMentionCandidates(currentGroupId);
 
 watch(
     [() => currentSession.value?.type, currentTargetId] as const,
@@ -246,16 +250,32 @@ watch(canOpenSidebar, (allowed) => {
     }
 });
 
-// Context Menu, Input Quote & Forward Modal
+// Context Menu, Input Quote & Forward Flow
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
 const quotingMessage = ref<QuotePayload | null>(null);
-const forwardModalVisible = ref(false);
-const forwarding = ref(false);
-const confirmingForward = ref(false);
-const pendingForwardMessages = ref<IChatMessage[]>([]);
-const forwardMode = ref<'single' | 'merge'>('single');
-const pendingForwardTitle = ref('');
-const viewingForwardMessage = ref<ILocalForwardMessage | null>(null);
+
+const {
+    forwardModalVisible,
+    forwarding,
+    pendingForwardMessages,
+    forwardMode,
+    viewingForwardMessage,
+    openForwardModal,
+    closeForwardModal,
+    resetForwardState,
+    handleMultiForward,
+    handleMultiMergeForward,
+    handleConfirmForward,
+} = useForwardFlow({
+    currentSession,
+    currentTargetId,
+    forwardableMessages,
+    unforwardableCount,
+    isSelecting,
+    exitSelection,
+    forwardMessages,
+    mergeForwardMessages,
+});
 
 const {
     showApplyModal,
@@ -268,11 +288,11 @@ const {
 } = useUserProfilePopover({
     groupId: currentGroupId,
     disableMentionReason: chatDisableReason,
-    onMention: ({ name }) => {
-        const mentionText = `@${name} `;
+    onMention: ({ uid, name }) => {
+        if (!isGroupSession.value) return;
         void nextTick(() => {
             chatInputRef.value?.focus();
-            chatInputRef.value?.insertText(mentionText);
+            chatInputRef.value?.insertMention(uid, name);
         });
     },
     onFocusCurrentChat: () => {
@@ -283,80 +303,6 @@ const {
 const handleAvatarClick = (payload: { uid: number; rect: DOMRect }) => {
     if (isSelecting.value || !payload.uid) return;
     openUserPopover(payload);
-};
-
-const resolveForwardSender = (userId: number): ForwardSenderInfo => {
-    const groupId = currentSession.value?.type === ImTypes.SessionType.SESSION_TYPE_GROUP
-        ? (currentTargetId.value || undefined)
-        : undefined;
-    const resolveName = createGroupNameResolver(groupId);
-    return {
-        name: resolveName(userId) || `用户${userId}`,
-        avatar: userStore.getUser(userId)?.avatar || '',
-    };
-};
-
-const openForwardModal = (msgs: IChatMessage[], mode: 'single' | 'merge' = 'single', title = '') => {
-    const valid = msgs.filter(canForwardMessage);
-    if (valid.length === 0) {
-        ElMessage.warning('所选消息暂不支持转发');
-        return;
-    }
-    if (valid.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
-        ElMessage.warning(`单次最多转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
-        return;
-    }
-    forwardMode.value = mode;
-    pendingForwardTitle.value = title;
-    pendingForwardMessages.value = valid;
-    forwardModalVisible.value = true;
-};
-
-const closeForwardModal = () => {
-    if (forwarding.value || confirmingForward.value) return;
-    forwardModalVisible.value = false;
-    pendingForwardMessages.value = [];
-    pendingForwardTitle.value = '';
-    forwardMode.value = 'single';
-};
-
-const handleMultiForward = () => {
-    if (forwardableMessages.value.length === 0) {
-        ElMessage.warning('所选消息暂不支持转发');
-        return;
-    }
-    if (forwardableMessages.value.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
-        ElMessage.warning(`单次最多转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
-        return;
-    }
-    if (unforwardableCount.value > 0) {
-        ElMessage.info(`已自动跳过 ${unforwardableCount.value} 条不支持转发的消息`);
-    }
-    openForwardModal(forwardableMessages.value, 'single');
-};
-
-const handleMultiMergeForward = () => {
-    if (forwardableMessages.value.length === 0) {
-        ElMessage.warning('所选消息暂不支持转发');
-        return;
-    }
-    if (forwardableMessages.value.length > MESSAGE_FORWARD_CONFIG.maxMessages) {
-        ElMessage.warning(`单次最多合并转发 ${MESSAGE_FORWARD_CONFIG.maxMessages} 条消息`);
-        return;
-    }
-    if (unforwardableCount.value > 0) {
-        ElMessage.info(`已自动跳过 ${unforwardableCount.value} 条不支持转发的消息`);
-    }
-    const meName = userStore.getUser(userStore.userID)?.user_name
-        || userStore.getDisplayName(userStore.userID)
-        || '我';
-    const peerName = getSessionTitle(currentSession.value);
-    const title = buildMergeForwardTitle(
-        currentSession.value?.type ?? ImTypes.SessionType.SESSION_TYPE_PRIVATE,
-        meName,
-        peerName,
-    );
-    openForwardModal(forwardableMessages.value, 'merge', title);
 };
 
 const handleMultiDelete = async () => {
@@ -378,75 +324,6 @@ const handleMultiDelete = async () => {
         ElMessage.success(`已删除 ${removed} 条消息`);
     } else {
         ElMessage.error('删除失败');
-    }
-};
-
-const formatForwardTargetsDesc = (targets: ForwardTarget[]) => {
-    if (targets.length === 1) return `「${targets[0].name}」`;
-    if (targets.length === 2) return `「${targets[0].name}」、「${targets[1].name}」`;
-    return `「${targets[0].name}」、「${targets[1].name}」等 ${targets.length} 个会话`;
-};
-
-const handleConfirmForward = async (payload: { targets: ForwardTarget[]; note: string }) => {
-    if (
-        forwarding.value
-        || confirmingForward.value
-        || pendingForwardMessages.value.length === 0
-        || payload.targets.length === 0
-    ) {
-        return;
-    }
-
-    confirmingForward.value = true;
-    try {
-        const msgCount = pendingForwardMessages.value.length;
-        const targetDesc = formatForwardTargetsDesc(payload.targets);
-        const confirmContent = forwardMode.value === 'merge'
-            ? `确定将选中的 ${msgCount} 条消息合并转发给${targetDesc}吗？`
-            : msgCount === 1
-                ? `确定将该消息转发给${targetDesc}吗？`
-                : `确定将选中的 ${msgCount} 条消息逐条转发给${targetDesc}吗？`;
-
-        const res = await CusDialog.open({
-            title: '确认转发',
-            content: confirmContent,
-            showCancel: true,
-            confirmText: '确认转发',
-            cancelText: '取消',
-        });
-        if (res !== DialogResult.Confirm) return;
-
-        forwarding.value = true;
-        const { sentCount, failedCount } = forwardMode.value === 'merge'
-            ? await mergeForwardMessages(
-                pendingForwardMessages.value,
-                pendingForwardTitle.value,
-                payload.targets,
-                resolveForwardSender,
-                payload.note,
-            )
-            : await forwardMessages(
-                pendingForwardMessages.value,
-                payload.targets,
-                payload.note,
-            );
-        forwardModalVisible.value = false;
-        pendingForwardMessages.value = [];
-        pendingForwardTitle.value = '';
-        forwardMode.value = 'single';
-        if (isSelecting.value) {
-            exitSelection();
-        }
-        if (failedCount === 0 && sentCount > 0) {
-            ElMessage.success(`已转发到 ${payload.targets.length} 个会话`);
-        } else if (sentCount > 0) {
-            ElMessage.warning(`部分转发失败（成功 ${sentCount} 条，失败 ${failedCount} 条）`);
-        } else {
-            ElMessage.error('转发失败');
-        }
-    } finally {
-        confirmingForward.value = false;
-        forwarding.value = false;
     }
 };
 
@@ -498,14 +375,11 @@ const restoreSessionInput = (key: string, clearIfEmpty = false) => {
 watch(currentSessionKey, (newKey, oldKey) => {
     contextMenu.close();
     emojiPicker.close();
+    chatInputRef.value?.closeMentionPicker();
     closeUserPopover();
     closeApplyModal();
     exitSelection();
-    forwardModalVisible.value = false;
-    pendingForwardMessages.value = [];
-    pendingForwardTitle.value = '';
-    forwardMode.value = 'single';
-    viewingForwardMessage.value = null;
+    resetForwardState();
     if (oldKey) {
         const draft = chatInputRef.value?.exportDraft() ?? null;
         sessionStore.setDraft(oldKey, draft);
@@ -554,19 +428,17 @@ onActivated(() => {
 onDeactivated(() => {
     isPageActive.value = false;
     contextMenu.close();
+    chatInputRef.value?.closeMentionPicker();
     closeUserPopover();
     closeApplyModal();
     exitSelection();
-    forwardModalVisible.value = false;
-    pendingForwardMessages.value = [];
-    pendingForwardTitle.value = '';
-    forwardMode.value = 'single';
-    viewingForwardMessage.value = null;
+    resetForwardState();
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleWindowKeydown);
     contextMenu.close();
+    chatInputRef.value?.closeMentionPicker();
     closeUserPopover();
     closeApplyModal();
     exitSelection();
@@ -589,10 +461,10 @@ const {
 });
 
 // Send / Resend / Actions
-const handleSendMessage = async (content: string) => {
+const handleSendMessage = async (payload: TextWithMentionsPayload) => {
     const ext = quotingMessage.value ? serializeQuoteExt(quotingMessage.value) : undefined;
     quotingMessage.value = null;
-    await sendTextMessage(content, ext);
+    await sendTextMessage(payload.content, ext, payload.atList);
 };
 
 const handleJumpQuote = async (quote: QuotePayload) => {

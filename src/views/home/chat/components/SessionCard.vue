@@ -9,6 +9,7 @@
             <div class="left-column">
                 <span class="name">{{ displayName }}</span>
                 <span class="message">
+                    <span v-if="hasAtMe" class="at-tag">{{ MENTION_PREVIEW_PREFIX }}</span>
                     <template v-if="draftPreview">
                         <span class="draft-tag">[草稿]</span> {{ draftPreview }}
                     </template>
@@ -30,15 +31,16 @@
 import { computed } from 'vue';
 import { ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
-import { useSessionStore } from '@/src/store/session';
+import { useSessionStore, type LocalSession } from '@/src/store/session';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { getSessionTitle } from '@/src/utils/displayName';
 import { formatSessionTime as formatTime } from '@/src/utils/messageTime';
+import { MENTION_PREVIEW_PREFIX } from '@/src/utils/messageMention';
 import { BellOff } from 'reicon-vue';
 
 // Props
 interface Props {
-    data: ImTypes.Session;
+    data: LocalSession;
     isActive?: boolean;
 }
 const props = defineProps<Props>();
@@ -50,6 +52,12 @@ const emit = defineEmits<{
 
 const userStore = useUserStore();
 const sessionStore = useSessionStore();
+
+const hasAtMe = computed(() =>
+    props.data.type === ImTypes.SessionType.SESSION_TYPE_GROUP
+    && !props.isActive
+    && Boolean(props.data.has_at_me)
+);
 
 const draftPreview = computed(() =>
     !props.isActive ? (sessionStore.drafts[props.data.session_key || '']?.previewText || '') : ''
@@ -137,6 +145,12 @@ const handleClick = () => {
                 color: $color-text-secondary;
                 @include ellipsis;
                 line-height: 20px;
+
+                .at-tag {
+                    color: var(--color-error, #ff4d4f);
+                    font-weight: 500;
+                    margin-right: 4px;
+                }
 
                 .draft-tag {
                     color: var(--color-error, #ff4d4f);

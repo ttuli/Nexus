@@ -72,7 +72,6 @@
       <BoxReveal :duration="0.5" :delay="0.2" style="margin-bottom: 0.5rem;">
           <div class="user-info" style="margin-bottom: 0;">
               <h3>欢迎回来</h3>
-              <p>点击下方按钮登录</p>
           </div>
       </BoxReveal>
 

@@ -21,7 +21,7 @@
                 <div
                     ref="stageRef"
                     class="cover-crop-stage"
-                    :class="{ 'is-dragging': isDragging }"
+                    :class="{ 'is-dragging': isDragging, 'is-animated': isAnimated }"
                     @mousedown="startDrag"
                     @touchstart.prevent="startDrag"
                     @wheel.prevent="handleWheel"
@@ -32,13 +32,14 @@
                         :src="previewUrl"
                         alt="背景图裁剪预览"
                         class="crop-image"
-                        :style="imageStyle"
+                        :class="{ 'is-animated': isAnimated }"
+                        :style="isAnimated ? undefined : imageStyle"
                         draggable="false"
                         @load="onImageLoad"
                     />
 
                     <!-- 九宫格三分参考线 -->
-                    <div class="crop-grid" :class="{ 'is-active': isDragging }">
+                    <div v-if="!isAnimated" class="crop-grid" :class="{ 'is-active': isDragging }">
                         <span class="grid-line vertical v1"></span>
                         <span class="grid-line vertical v2"></span>
                         <span class="grid-line horizontal h1"></span>
@@ -53,7 +54,7 @@
                     <div class="stage-border" aria-hidden="true"></div>
                 </div>
 
-                <div class="crop-toolbar-row">
+                <div v-if="!isAnimated" class="crop-toolbar-row">
                     <ImageCropToolbar
                         :disabled="uploading || !cropInitialized"
                         :can-reset="isModified"
@@ -69,7 +70,13 @@
 
                 <!-- 操作提示 -->
                 <div class="preview-meta">
-                    <span class="preview-hint">拖拽调整位置，滚轮缩放（虚线为头像区域）</span>
+                    <span class="preview-hint">
+                        {{
+                            isAnimated
+                                ? '动图将保留动画直接上传（按居中区域展示，虚线为头像区域）'
+                                : '拖拽调整位置，滚轮缩放（虚线为头像区域）'
+                        }}
+                    </span>
                 </div>
             </div>
 
@@ -86,7 +93,7 @@
                 <CusButton
                     class="footer-btn"
                     type="primary"
-                    :disabled="uploading || !cropInitialized"
+                    :disabled="uploading || (!isAnimated && !cropInitialized)"
                     :loading="uploading"
                     :show-icon="false"
                     @click="confirmUpload"
@@ -102,25 +109,26 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ApiTypes } from '@shared/types';
-import { APP_CONSTANTS } from '@shared/config/constants';
+import { APP_CONSTANTS, COVER_CONFIG } from '@shared/config/constants';
 import { fileService } from '@/src/services/fileService';
+import { isAnimatedImageFile } from '@/src/utils/imageFormat';
 import { useImageCrop } from '@/src/composables/useImageCrop';
 import ImageCropToolbar from '@/src/components/ImageCropToolbar.vue';
 
 interface Props {
-    maxSize?: number; // MB
+    maxSize?: number; // MB（静态图上限）
+    maxAnimatedSize?: number; // MB（动态图直传上限）
 }
 
 const props = withDefaults(defineProps<Props>(), {
-    maxSize: 10,
+    maxSize: COVER_CONFIG.maxStaticSizeMB,
+    maxAnimatedSize: COVER_CONFIG.maxAnimatedSizeMB,
 });
 
 const emit = defineEmits<{
     (e: 'success', url: string): void;
 }>();
 
-const OUTPUT_WIDTH = 960;
-const OUTPUT_HEIGHT = 360;
 const MAX_SCALE_MULTIPLIER = 4;
 
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -131,6 +139,7 @@ const previewVisible = ref(false);
 const uploading = ref(false);
 const processing = ref(false);
 const selectedFile = ref<File | null>(null);
+const isAnimated = ref(false);
 const previewUrl = ref('');
 
 const stageSizeFallback = { width: 400, height: 150 };
@@ -154,11 +163,12 @@ const {
     imageRef: previewImage,
     maxScaleMultiplier: MAX_SCALE_MULTIPLIER,
     zoomSpeed: 0.08,
-    disabled: () => uploading.value,
+    disabled: () => isAnimated.value || uploading.value,
     fallbackStageSize: stageSizeFallback,
 });
 
 let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let selectRequestId = 0;
 
 const openPicker = () => {
     if (uploading.value) return;
@@ -171,7 +181,7 @@ const resetInput = () => {
     }
 };
 
-const handleFileChange = (event: Event) => {
+const handleFileChange = async (event: Event) => {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
     if (!file) return;
@@ -182,11 +192,24 @@ const handleFileChange = (event: Event) => {
         return;
     }
 
-    const maxBytes = props.maxSize * 1024 * 1024;
-    if (file.size > maxBytes) {
-        ElMessage.error(`图片大小不能超过 ${props.maxSize}MB`);
-        resetInput();
-        return;
+    const reqId = ++selectRequestId;
+    const animated = await isAnimatedImageFile(file);
+    if (reqId !== selectRequestId) return;
+
+    if (animated) {
+        const maxAnimatedBytes = props.maxAnimatedSize * 1024 * 1024;
+        if (file.size > maxAnimatedBytes) {
+            ElMessage.error(`动态背景图大小不能超过 ${props.maxAnimatedSize}MB`);
+            resetInput();
+            return;
+        }
+    } else {
+        const maxBytes = props.maxSize * 1024 * 1024;
+        if (file.size > maxBytes) {
+            ElMessage.error(`图片大小不能超过 ${props.maxSize}MB`);
+            resetInput();
+            return;
+        }
     }
 
     if (closeCleanupTimer !== null) {
@@ -198,6 +221,7 @@ const handleFileChange = (event: Event) => {
         URL.revokeObjectURL(previewUrl.value);
     }
 
+    isAnimated.value = animated;
     resetForNewImage();
     selectedFile.value = file;
     previewUrl.value = URL.createObjectURL(file);
@@ -220,6 +244,7 @@ const closePreview = () => {
     closeCleanupTimer = setTimeout(() => {
         closeCleanupTimer = null;
         selectedFile.value = null;
+        isAnimated.value = false;
         resetForNewImage();
         if (previewUrl.value) {
             URL.revokeObjectURL(previewUrl.value);
@@ -232,8 +257,11 @@ const closePreview = () => {
 const confirmUpload = async () => {
     const img = previewImage.value;
     const file = selectedFile.value;
+    if (!img || !file || uploading.value) {
+        return;
+    }
     const { width: stageW, height: stageH } = stageSize.value;
-    if (!img || !file || !cropInitialized.value || !stageW || !stageH || uploading.value) {
+    if (!isAnimated.value && (!cropInitialized.value || !stageW || !stageH)) {
         return;
     }
 
@@ -241,31 +269,40 @@ const confirmUpload = async () => {
     processing.value = true;
 
     try {
-        const canvas = document.createElement('canvas');
-        canvas.width = OUTPUT_WIDTH;
-        canvas.height = OUTPUT_HEIGHT;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-            throw new Error('Failed to create canvas 2D context');
+        let uploadFile: File;
+
+        if (isAnimated.value) {
+            // 动态图（GIF / 动态 WebP / APNG）跳过裁剪，原文件直传以完整保留动画
+            uploadFile = file;
+        } else {
+            const outputWidth = COVER_CONFIG.outputWidthPx;
+            const outputHeight = COVER_CONFIG.outputHeightPx;
+            const canvas = document.createElement('canvas');
+            canvas.width = outputWidth;
+            canvas.height = outputHeight;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                throw new Error('Failed to create canvas 2D context');
+            }
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, outputWidth, outputHeight);
+
+            drawToCanvas(ctx, outputWidth, outputHeight);
+
+            const blob = await new Promise<Blob | null>((resolve) => {
+                canvas.toBlob(resolve, 'image/jpeg', APP_CONSTANTS.imageCompressQuality / 100);
+            });
+            if (!blob) {
+                throw new Error('Failed to encode cover image');
+            }
+
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'cover';
+            uploadFile = new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
         }
-
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
-
-        drawToCanvas(ctx, OUTPUT_WIDTH, OUTPUT_HEIGHT);
-
-        const blob = await new Promise<Blob | null>((resolve) => {
-            canvas.toBlob(resolve, 'image/jpeg', APP_CONSTANTS.imageCompressQuality / 100);
-        });
-        if (!blob) {
-            throw new Error('Failed to encode cover image');
-        }
-
-        const baseName = file.name.replace(/\.[^.]+$/, '') || 'cover';
-        const croppedFile = new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
 
         const { promise } = fileService.uploadFile(
-            croppedFile,
+            uploadFile,
             ApiTypes.file.FileType.FileTypeUserBackground,
         );
         const url = await promise;
@@ -281,6 +318,8 @@ const confirmUpload = async () => {
 };
 
 onBeforeUnmount(() => {
+    selectRequestId += 1;
+    stopDrag();
     if (closeCleanupTimer !== null) {
         clearTimeout(closeCleanupTimer);
         closeCleanupTimer = null;
@@ -327,6 +366,14 @@ defineExpose({
         cursor: grabbing;
     }
 
+    &.is-animated {
+        cursor: default;
+
+        &:active {
+            cursor: default;
+        }
+    }
+
     .crop-image {
         position: absolute;
         top: 0;
@@ -336,6 +383,13 @@ defineExpose({
         max-height: none;
         pointer-events: none;
         will-change: transform;
+
+        &.is-animated {
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
     }
 
     .crop-grid {

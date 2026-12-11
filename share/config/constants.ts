@@ -118,3 +118,15 @@ export const AVATAR_CONFIG = {
     /** 动态头像（GIF / 动态 WebP / APNG）原图直传的体积上限（MB），避免过大动图影响列表渲染与带宽 */
     maxAnimatedSizeMB: 2,
 } as const;
+
+/** 个人背景图裁剪与上传配置 */
+export const COVER_CONFIG = {
+    /** 静态背景图裁剪导出宽度（像素，与 8:3 横幅比例一致） */
+    outputWidthPx: 960,
+    /** 静态背景图裁剪导出高度（像素，与 8:3 横幅比例一致） */
+    outputHeightPx: 360,
+    /** 静态背景图允许选择的原图体积上限（MB） */
+    maxStaticSizeMB: 10,
+    /** 动态背景图（GIF / 动态 WebP / APNG）原图直传的体积上限（MB），避免过大动图影响渲染与带宽 */
+    maxAnimatedSizeMB: 5,
+} as const;

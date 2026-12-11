@@ -5,6 +5,12 @@ import { SESSION_CONFIG } from '@shared/config/message';
 import { judgeSessionType } from '@/src/utils/sessionUtils';
 import { seqMax, toSeq } from '@shared/utils/seq';
 
+export type LocalSession = ImTypes.Session & {
+    is_in_list?: number;
+    /** 群聊是否存在未读的 @自己 / @所有人 消息（0=无，1=有） */
+    has_at_me?: number;
+};
+
 export interface SessionDraft {
     html: string;
     previewText: string;
@@ -21,7 +27,7 @@ const revokeDraftUrls = (draft?: SessionDraft | null) => {
 
 export const useSessionStore = defineStore('session', {
     state: () => ({
-        sessionList: [] as ImTypes.Session[],
+        sessionList: [] as LocalSession[],
         currentSessionKey: '', // 唯一的本地 session_key
         /** 按会话隔离的未发送草稿（纯内存，应用退出时统一释放 blob URL） */
         drafts: {} as Record<string, SessionDraft>,
@@ -45,7 +51,8 @@ export const useSessionStore = defineStore('session', {
             create_time?: number;
             is_top?: number;
             is_disturb?: number;
-        }): ImTypes.Session | null {
+            has_at_me?: number;
+        }): LocalSession | null {
             const sessionId = sessionObj.session_id;
             const sessionKey = sessionObj.session_key;
             const type = sessionObj.type !== undefined
@@ -58,7 +65,7 @@ export const useSessionStore = defineStore('session', {
                     (sessionKey && c.session_key === sessionKey)
             );
 
-            let sessionToUpdate: ImTypes.Session;
+            let sessionToUpdate: LocalSession;
 
             if (existing) {
                 // 如果存在，回填缺少的 ID
@@ -84,6 +91,7 @@ export const useSessionStore = defineStore('session', {
                 if (sessionObj.last_sender !== undefined) existing.last_sender = sessionObj.last_sender;
                 if (sessionObj.is_top !== undefined) existing.is_top = sessionObj.is_top;
                 if (sessionObj.is_disturb !== undefined) existing.is_disturb = sessionObj.is_disturb;
+                if (sessionObj.has_at_me !== undefined) existing.has_at_me = sessionObj.has_at_me ? 1 : 0;
 
                 sessionToUpdate = existing;
                 // 当已存在会话的时间或内容更新时，重新排序以确保会话列表顺序正确
@@ -92,7 +100,7 @@ export const useSessionStore = defineStore('session', {
                 if (!sessionKey && !sessionId) return null; // 无法创建
 
                 // 不存在，新建会话
-                const newChat: ImTypes.Session & { is_in_list?: number } = {
+                const newChat: LocalSession = {
                     session_id: sessionId || '',
                     session_key: sessionKey || '',
                     type: type || ImTypes.SessionType.SESSION_TYPE_PRIVATE,
@@ -106,6 +114,7 @@ export const useSessionStore = defineStore('session', {
                     is_top: sessionObj.is_top !== undefined ? sessionObj.is_top : 1,
                     is_disturb: sessionObj.is_disturb !== undefined ? sessionObj.is_disturb : 1,
                     is_in_list: 1, // 服务端推送的活动会话默认加入列表
+                    has_at_me: sessionObj.has_at_me ? 1 : 0,
                 };
                 this.sessionList.unshift(newChat);
                 this.sortSessionList();
@@ -221,12 +230,33 @@ export const useSessionStore = defineStore('session', {
         },
 
         /**
-         * 清除未读数
+         * 标记群聊存在未读的 @自己 / @所有人 提醒
+         */
+        markSessionAtMe(sessionkey: string) {
+            const chat = this.getSession(sessionkey);
+            if (chat && chat.type === ImTypes.SessionType.SESSION_TYPE_GROUP) {
+                chat.has_at_me = 1;
+            }
+        },
+
+        /**
+         * 清除群聊未读 @ 提醒
+         */
+        clearSessionAtMe(sessionkey: string) {
+            const chat = this.getSession(sessionkey);
+            if (chat) {
+                chat.has_at_me = 0;
+            }
+        },
+
+        /**
+         * 清除未读数（同步清除群聊 [有人@] 提醒）
          */
         clearUnread(sessionkey: string) {
             const chat = this.getSession(sessionkey);
             if (chat) {
                 chat.unread_count = 0;
+                chat.has_at_me = 0;
             }
         },
 
@@ -303,21 +333,26 @@ export const useSessionStore = defineStore('session', {
         /**
          * 用从 SQLite 加载的数据填充 store（由 sessionService 配合调用）
          */
-        hydrateFromStorage(sessions: (ImTypes.Session & { is_in_list?: number })[]) {
+        hydrateFromStorage(sessions: LocalSession[]) {
             this.sessionList = sessions
                 .filter((c) => c.is_in_list === 1)
-                .map((c) => ({
-                    ...c,
-                    type: c.type || ImTypes.SessionType.SESSION_TYPE_PRIVATE,
-                    session_key: c.session_key || '',
-                    max_seq: toSeq(c.max_seq),
-                    last_message_time: c.last_message_time || 0,
-                    unread_count: c.unread_count || 0,
-                    create_time: c.create_time || 0,
-                    update_time: c.update_time || 0,
-                    is_top: Number(c.is_top) || 1,
-                    is_disturb: Number(c.is_disturb) || 1,
-                }));
+                .map((c) => {
+                    const unreadCount = c.unread_count || 0;
+                    const sessionType = c.type || ImTypes.SessionType.SESSION_TYPE_PRIVATE;
+                    return {
+                        ...c,
+                        type: sessionType,
+                        session_key: c.session_key || '',
+                        max_seq: toSeq(c.max_seq),
+                        last_message_time: c.last_message_time || 0,
+                        unread_count: unreadCount,
+                        create_time: c.create_time || 0,
+                        update_time: c.update_time || 0,
+                        is_top: Number(c.is_top) || 1,
+                        is_disturb: Number(c.is_disturb) || 1,
+                        has_at_me: sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP && unreadCount > 0 && Number(c.has_at_me) === 1 ? 1 : 0,
+                    };
+                });
             this.sortSessionList();
         },
 
@@ -345,10 +380,15 @@ export const useSessionStore = defineStore('session', {
         syncServerSessionMeta(
             sessionId: string,
             meta: { unread_count?: number; is_top?: number; is_disturb?: number }
-        ): ImTypes.Session | null {
+        ): LocalSession | null {
             const local = this.sessionList.find(c => c.session_id === sessionId);
             if (!local) return null;
-            if (meta.unread_count !== undefined) local.unread_count = meta.unread_count;
+            if (meta.unread_count !== undefined) {
+                local.unread_count = meta.unread_count;
+                if (meta.unread_count <= 0) {
+                    local.has_at_me = 0;
+                }
+            }
             if (meta.is_top) local.is_top = meta.is_top;
             if (meta.is_disturb) local.is_disturb = meta.is_disturb;
             return local;
