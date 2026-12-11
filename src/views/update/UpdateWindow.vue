@@ -161,21 +161,27 @@ const handleBeforeClose = async (): Promise<boolean> => {
     }
 }
 
+const confirmAndClose = async () => {
+    if (await handleBeforeClose()) {
+        close()
+    }
+}
+
 /**
  * 各阶段可用的操作，主操作排第一。
- * 强制更新下「退出应用」即退出应用，可选更新下「关闭」只关本窗口。
+ * 两种模式进入更新窗口前均已关闭其他窗口，关闭本窗口即退出应用。
  */
 const actions = computed<Action[]>(() => {
     const s = state.value
     if (!s) return []
-    const exitAction: Action = { label: isForced.value ? '退出应用' : '关闭', icon: isForced.value ? Logout : undefined, run: close }
+    const exitAction: Action = { label: '退出应用', icon: Logout, run: close }
     const downloadPage: Action[] = s.hasDownloadPage ? [{ label: '前往官网下载', icon: Globe, run: openDownloadPage }] : []
 
     switch (s.phase) {
         case 'checking':
         case 'downloading':
             // 强制更新没有「取消」：取消等于退出，标题栏关闭即可
-            return isForced.value ? [] : [{ label: '取消下载', run: close }]
+            return isForced.value ? [] : [{ label: '取消更新', run: () => void confirmAndClose() }]
         case 'downloaded':
         case 'installing':
             return []

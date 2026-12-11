@@ -50,6 +50,7 @@ export function parseUpgradeRequired(body: Buffer, contentType: string): Upgrade
 }
 
 let upgradeRequired = false;
+let updateTakeover = false;
 let upgradeRequiredListener: ((info: UpgradeRequiredInfo) => void) | null = null;
 
 /**
@@ -61,10 +62,23 @@ export function isUpgradeRequired(): boolean {
     return upgradeRequired;
 }
 
+/**
+ * 是否已由更新窗口接管应用（含强制更新，以及用户点击「立即更新」后关闭其他窗口的可选更新）。
+ * 接管期间二次启动只唤起更新窗口，登出/踢下线链路不再拆窗或清 token。
+ */
+export function isUpdateTakeover(): boolean {
+    return upgradeRequired || updateTakeover;
+}
+
+export function setUpdateTakeover(active: boolean): void {
+    updateTakeover = active;
+}
+
 /** 请求层收到 426 时调用。只有第一次生效，之后的重复上报直接忽略 */
 export function reportUpgradeRequired(info: UpgradeRequiredInfo): void {
     if (upgradeRequired) return;
     upgradeRequired = true;
+    updateTakeover = true;
     upgradeRequiredListener?.(info);
 }
 

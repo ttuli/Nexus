@@ -4,7 +4,7 @@
  * 三种更新方式。前两种由发版时写进 latest.yml 的 vendor.updateMode 决定（npm run build -- --update-mode=…，
  * 见 scripts/build.mjs），第三种由服务端决定：
  * 1. 弹窗更新（prompt，默认）：启动探测通过后在后台查询更新源，有新版本先记下，登录成功进入主窗口后才弹提示框
- *    （登录窗只处理强制更新）。用户选「立即更新」才打开更新窗口下载，下载完后自动退出并安装。
+ *    （登录窗只处理强制更新）。用户选「立即更新」后与强制更新一样先关闭其他窗口、断开 WS，再打开更新窗口下载并自动退出安装。
  * 2. 无感更新（silent）：查到新版本就在后台静默下载，不弹任何提示；下次正常退出时静默安装，再启动即是新版本。
  *    退出时还没下完的，界面照常收掉，进程留在后台下完再退出并安装。
  *    退出时没装上的（异常退出、关机、被安全软件拦截），下次启动查询后复用已下载的安装包，等下一次退出再装；
@@ -41,9 +41,11 @@ import {
 import {
     UpgradeRequiredInfo,
     getAppVersion,
+    isUpdateTakeover,
     isUpgradeRequired,
     onUpdateWindowClosed,
     onUpgradeRequired,
+    setUpdateTakeover,
 } from './updateSignals';
 import {
     InstallRecord,
@@ -241,10 +243,10 @@ export class UpdateManager {
         }
     }
 
-    /** 设置页「立即更新」：打开更新窗口下载最近一次查到的新版本 */
+    /** 设置页「立即更新」：关闭其他窗口并打开更新窗口下载最近一次查到的新版本 */
     public startUpdate(): void {
         if (this.available) {
-            this.openOptionalUpdate(this.available);
+            void this.openOptionalUpdate(this.available);
         }
     }
 
@@ -284,12 +286,16 @@ export class UpdateManager {
         if (action === 'skip') {
             storage.set(StorageKeys.UPDATE_SKIPPED_VERSION, prompt.version);
         } else if (action === 'update') {
-            this.openOptionalUpdate(prompt);
+            void this.openOptionalUpdate(prompt);
         }
     }
 
-    /** 打开更新窗口下载 info 对应的版本。更新窗口已经开着（含强制更新）就只把它唤到前面 */
-    private openOptionalUpdate(info: UpdatePromptInfo): void {
+    /**
+     * 打开更新窗口下载 info 对应的版本。
+     * 与强制更新保持一致：先等所有业务窗口落盘并关闭、断开 WS，再弹出更新窗口进行下载安装；
+     * 若更新窗口已经开着（含强制更新）则只将其唤到前面。
+     */
+    private async openOptionalUpdate(info: UpdatePromptInfo): Promise<void> {
         this.prompt = null;
         this.silentVersion = '';
         const record = storage.get<InstallRecord>(StorageKeys.UPDATE_INSTALL_RECORD);
@@ -300,14 +306,22 @@ export class UpdateManager {
             windowManager.showWindow(WindowKey.Update);
             return;
         }
+        setUpdateTakeover(true);
         this.setState({
             mode: 'optional',
             phase: 'downloading',
             targetVersion: info.version,
             releaseNotes: info.releaseNotes,
         });
+
+        // 先关窗口（让主窗口/通话窗完成落盘与挂断信令），再断 WS
+        await windowManager.closeAllWindows();
+        // 关窗期间若恰好收到 426 转入强制更新，由 enterForcedMode 接管
+        if (isUpgradeRequired() || this.getState()?.mode !== 'optional') return;
+
+        wsManager.closeWs();
         windowManager.CreateWindow({ key: WindowKey.Update });
-        void this.download();
+        await this.download();
     }
 
     // ==================== 强制更新 ====================
@@ -500,7 +514,7 @@ export class UpdateManager {
      */
     private onBeforeQuit(event: Electron.Event): void {
         const task = this.downloadTask;
-        if (this.quitDeferred || !this.silentDownloading || !task || this.installing || isUpgradeRequired()) return;
+        if (this.quitDeferred || !this.silentDownloading || !task || this.installing || isUpdateTakeover()) return;
 
         event.preventDefault();
         this.quitDeferred = true;
@@ -548,19 +562,12 @@ export class UpdateManager {
     private handleWindowClosed(): void {
         if (this.installing) return;
         this.clearInstallTimer();
-
-        if (this.state?.mode === 'forced') {
-            this.cancelDownload();
-            // 强制更新下关掉更新窗口即放弃更新，此时应用已没有其他窗口，直接退出
-            this.shutdown(() => app.quit());
-            return;
-        }
-        // 可选更新：关窗即放弃本次下载，无感更新的后台下载除外（照常下完，等退出时安装）；
-        // 已下载完的留给 autoInstallOnAppQuit 在下次退出时安装
-        if (!this.silentDownloading) {
-            this.cancelDownload();
-        }
+        this.cancelDownload();
+        // 强制更新与主动点击的可选更新均已关闭了所有其他窗口与托盘，
+        // 用户关闭更新窗口即放弃本次更新，禁止退出时静默安装并直接优雅退出应用
+        autoUpdater.autoInstallOnAppQuit = false;
         this.state = null;
+        this.shutdown(() => app.quit());
     }
 
     public openDownloadPage(): void {

@@ -8,7 +8,7 @@ import settingManager from './settingManager';
 import { fileCacheManager } from './fileCacheManager';
 import { windowManager } from '@/electron/windows/windowManager'
 import { WindowKey } from '@shared/config/windowKeys';
-import { isUpgradeRequired } from '@/electron/update/updateSignals';
+import { isUpdateTakeover } from '@/electron/update/updateSignals';
 import { app } from 'electron';
 
 /**
@@ -51,11 +51,12 @@ class ResourceManager {
 
     /**
      * 唤起当前界面（再次启动应用时由 second-instance 调用）。
-     * 强制更新期间只认更新窗口：旧窗口正在拆除，不能再翻出来；更新窗口还没建好就等它自己弹出。
+     * 更新接管期间（强制更新或已点击开始的可选更新）只认更新窗口：旧窗口已拆除，
+     * 不能再翻出来；更新窗口还没建好就等它自己弹出。
      * 否则主窗口优先（可能已关到托盘），没有主窗口说明还在登录阶段
      */
     public showCurrentWindow(): void {
-        if (isUpgradeRequired()) {
+        if (isUpdateTakeover()) {
             windowManager.showWindow(WindowKey.Update);
             return;
         }
@@ -65,8 +66,8 @@ class ResourceManager {
     }
 
     public kickout(): void {
-        // 强制更新接管期间，迟到的登出链路（刷新失败、身份失效提醒）不能再拆窗口、清 token
-        if (isUpgradeRequired()) return;
+        // 更新接管期间，迟到的登出链路（刷新失败、身份失效提醒）不能再拆窗口、清 token
+        if (isUpdateTakeover()) return;
 
         tokenManager.cleanout();
         // 清理纯内存缓存，保留磁盘缓存供下次加速
@@ -91,7 +92,7 @@ class ResourceManager {
      * - 窗口先关、WS 后断（同 destroy）：此时连接还是好的，通话窗收到 APP_QUIT 时还能把挂断信令发出去
      */
     public logout(): void {
-        if (isUpgradeRequired()) return;
+        if (isUpdateTakeover()) return;
 
         windowManager.closeAllWindows().finally(() => {
             wsManager.closeWs();
