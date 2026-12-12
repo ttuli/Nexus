@@ -1,4 +1,4 @@
-import { BrowserWindow, app, screen } from 'electron';
+import { BrowserWindow, app, nativeTheme, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WindowConfig, ManagedWindow, CreateWindowRequest, WindowState } from './windowAttribute';
@@ -6,6 +6,7 @@ import configs from './windowAttribute';
 import { TrayManager } from './trayManager';
 import { TrayMenuWindow } from './trayMenuWindow';
 import { setupWindowIpcHandlers } from './ipcHandlers';
+import { resolveWindowBackdrop } from './windowBackdrop';
 import { IpcChannels, TrayMenuAction, TrayMenuSize } from '@shared/types';
 import { APP_ICON } from '@shared/config/constants';
 import { WINDOW_DEFAULTS } from '@shared/config/window';
@@ -175,6 +176,16 @@ class WindowManager {
       }
 
       const bounds = this.getSafeWindowBounds(undefined, defaultWidth, defaultHeight);
+      const backdrop = resolveWindowBackdrop({
+        backgroundMaterial,
+        backgroundColor,
+        transparent,
+        shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
+      });
+      const additionalArguments = [
+        ...(webPreferences.additionalArguments ?? []),
+        ...(backdrop.activeBackdrop ? [`${WINDOW_DEFAULTS.backdropArgPrefix}${backdrop.activeBackdrop}`] : []),
+      ];
 
       // 创建窗口
       const window = new BrowserWindow({
@@ -187,8 +198,8 @@ class WindowManager {
         resizable,
         maximizable,
         frame,
-        backgroundColor,
-        backgroundMaterial,
+        backgroundColor: backdrop.backgroundColor,
+        backgroundMaterial: backdrop.backgroundMaterial,
         transparent,
         skipTaskbar,
         alwaysOnTop,
@@ -201,6 +212,7 @@ class WindowManager {
         show: false,
         webPreferences: {
           ...webPreferences,
+          ...(additionalArguments.length > 0 ? { additionalArguments } : {}),
           // 打包后一律关闭调试工具：Ctrl+Shift+I 等入口全部失效，openDevTools() 也打不开；开发时沿用窗口自己的配置
           devTools: !app.isPackaged && webPreferences.devTools !== false,
           contextIsolation: true,

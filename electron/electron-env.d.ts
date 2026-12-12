@@ -35,6 +35,9 @@ interface Window {
   webUtils: {
     getPathForFile: (file: File) => string
   }
+  windowEnv?: {
+    backdropMaterial: string | null
+  }
   process: {
     platform: NodeJS.Platform
     versions: NodeJS.ProcessVersions

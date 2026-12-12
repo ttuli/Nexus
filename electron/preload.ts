@@ -1,5 +1,6 @@
 import { ipcRenderer, contextBridge, webUtils } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
+import { WINDOW_DEFAULTS } from '@shared/config/window'
 
 // 获取所有允许的 IPC 通道作为白名单
 const validChannels = Object.values(IpcChannels)
@@ -54,5 +55,14 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
 // Expose webUtils for getting local file paths from File objects
 contextBridge.exposeInMainWorld('webUtils', {
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
+})
+
+// 主进程通过 additionalArguments 透传当前窗口实际生效的原生背景材质（如 Win11 22H2+ 的 acrylic）；
+// Windows 10 等不支持原生毛玻璃的环境不传该参数，渲染层自动回退为纯色侧边栏。
+const backdropArg = process.argv.find((arg) => arg.startsWith(WINDOW_DEFAULTS.backdropArgPrefix))
+const backdropMaterial = backdropArg ? backdropArg.slice(WINDOW_DEFAULTS.backdropArgPrefix.length) : null
+
+contextBridge.exposeInMainWorld('windowEnv', {
+  backdropMaterial,
 })
 

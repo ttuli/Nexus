@@ -27,8 +27,11 @@
     /* Masks, overlays */
     --bg-auth: #f0f7ff;
     /* Auth screens */
-    --bg-sidebar: rgba(236, 236, 236, 0.4);
-    --sidebar-blur: blur(20px);
+    /* 默认使用纯色侧边栏（Windows 10 / 不启用原生毛玻璃的窗口安全回退）；Win11 22H2+ 原生 acrylic 见下方 [data-backdrop='acrylic'] */
+    --bg-sidebar: #eef1f5;
+    --bg-sidebar-hover: rgba(15, 23, 42, 0.06);
+    --sidebar-blur: none;
+    --sidebar-border: var(--border-color);
     --surface-default: #ffffff;
     --surface-subtle: #f8fafc;
     --icon-filter: none;
@@ -64,6 +67,14 @@
     --scrollbar-thumb-thick-hover: rgba(0, 0, 0, 0.4);
 }
 
+/* Windows 11 22H2+ 原生 Acrylic 窗口浅色模式下启用磨砂玻璃侧边栏 */
+:root[data-backdrop='acrylic']:not([data-theme='dark']) {
+    --bg-sidebar: rgba(236, 236, 236, 0.4);
+    --bg-sidebar-hover: rgba(255, 255, 255, 0.55);
+    --sidebar-blur: blur(20px);
+    --sidebar-border: transparent;
+}
+
 /* Dark Theme - Future Ready */
 [data-theme='dark'] {
     /* Brand Colors */
@@ -87,7 +98,9 @@
     --bg-overlay: rgba(0, 0, 0, 0.7);
     --bg-auth: #0f172a;
     --bg-sidebar: #0f172a;
+    --bg-sidebar-hover: #334155;
     --sidebar-blur: none;
+    --sidebar-border: var(--border-color);
     --surface-default: #1e293b;
     --surface-subtle: #0f172a;
     --icon-filter: invert(1);

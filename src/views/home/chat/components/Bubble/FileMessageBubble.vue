@@ -5,7 +5,7 @@
         :class="[
             `status-${cardStatus}`,
             {
-                'is-self': props.isSelf,
+                'is-self': expandsLeft,
                 'is-busy': isBusy,
                 'is-transferring': isTransferring,
                 'is-confirm-pulse': confirmPulse,
@@ -238,7 +238,10 @@
                 <!-- 底部文件名与状态/大小 -->
                 <div class="file-meta">
                     <CusTooltip :content="props.message.fileName" placement="top">
-                        <div class="file-name">{{ props.message.fileName }}</div>
+                        <div class="file-name">
+                            <HighlightText v-if="props.keyword" :text="props.message.fileName" :keyword="props.keyword" />
+                            <template v-else>{{ props.message.fileName }}</template>
+                        </div>
                     </CusTooltip>
                     <div class="file-sub" :class="{ 'is-cancel-hint': isTransferring && isHovered }">
                         {{ subtitleText }}
@@ -259,6 +262,7 @@ import { cancelUpload } from '@/src/composables/useChatPage';
 import {
     cancelFileMessageDownload,
     getFileDownloadState,
+    getFileLocalPath,
     isFileMessageUploading,
     openLocalFileMessage,
     startFileMessageDownload,
@@ -267,6 +271,10 @@ import {
 interface Props {
     message: ILocalFileMessage;
     isSelf: boolean;
+    /** 搜索高亮关键词（历史消息窗口按文件名检索时传入） */
+    keyword?: string;
+    /** 后层纸张展翼方向：默认 auto（自己向左、他人向右）；左对齐列表（如历史消息）可固定为 right 避免遮挡左侧头像 */
+    expandDirection?: 'auto' | 'left' | 'right';
 }
 
 type CardStatus =
@@ -312,8 +320,16 @@ const MOCK_LINE_PRESETS: MockLine[][] = [
     ],
 ];
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    expandDirection: 'auto',
+});
 const isHovered = ref(false);
+
+const expandsLeft = computed(() => {
+    if (props.expandDirection === 'left') return true;
+    if (props.expandDirection === 'right') return false;
+    return props.isSelf;
+});
 
 const isFailed = computed(() => props.message.status === ImTypes.MessageStatus.MESSAGE_STATUS_FAILED);
 const isUploading = computed(() => props.isSelf && isFileMessageUploading(props.message));
@@ -326,7 +342,7 @@ const cardStatus = computed<CardStatus>(() => {
     if (dlPhase === 'pressing' || dlPhase === 'downloading' || dlPhase === 'completed') {
         return dlPhase;
     }
-    if (props.message.localPath) return 'downloaded';
+    if (getFileLocalPath(props.message)) return 'downloaded';
     return 'undownloaded';
 });
 

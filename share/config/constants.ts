@@ -47,6 +47,39 @@ export const CALL_CONFIG = {
      * 走 TURN 中继正常 1~3 秒可通，20 秒已足够宽松。
      */
     connectTimeoutMs: 20_000,
+
+    /**
+     * 语音通话麦克风采集约束：
+     * 显式开启回声消除（AEC）、降噪（NS）、自动增益（AGC）并请求单声道 48kHz（Opus 原生采样率），
+     * 避免默认 `{ audio: true }` 在部分双麦阵列 / 立体声驱动下回声消除退化或啸叫。
+     */
+    audioConstraints: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+        sampleRate: 48000,
+    },
+
+    /** 语音活跃度检测（基于 RTCPeerConnection.getStats 的被动采样，避免创建 AudioContext 干扰 AEC） */
+    voiceActivity: {
+        /** 统计轮询间隔（毫秒） */
+        pollIntervalMs: 100,
+        /** 触发「正在说话」的线性音量阈值（0~1） */
+        startThreshold: 0.018,
+        /** 维持「正在说话」的滞回下限阈值（0~1） */
+        stopThreshold: 0.01,
+        /** 说话停顿后的保持时长（毫秒），避免波形频繁闪烁 */
+        holdMs: 320,
+    },
+
+    /** 来电铃声配置 */
+    ringtone: {
+        /** 被叫来电铃声路径（相对 public/，渲染层经 publicUrl() 解析） */
+        path: 'audio/phonering.wav',
+        /** 被叫来电铃声音量（0~1） */
+        incomingVolume: 0.8,
+    },
 };
 
 /**

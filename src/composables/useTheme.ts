@@ -25,6 +25,12 @@ export const setTheme = (t: Theme) => {
 
 export const initTheme = () => {
     document.documentElement.setAttribute('data-theme', getTheme())
+    const backdrop = typeof window !== 'undefined' ? window.windowEnv?.backdropMaterial : null
+    if (backdrop) {
+        document.documentElement.setAttribute('data-backdrop', backdrop)
+    } else {
+        document.documentElement.removeAttribute('data-backdrop')
+    }
 }
 
 /**

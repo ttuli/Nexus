@@ -22,6 +22,7 @@ import { ImTypes, IpcChannels } from '@shared/types';
 import { CALL_CONFIG } from '@shared/config/constants';
 import { callService, ipcService, userService } from '@/src/services';
 import { useUserStore } from '@/src/store/user';
+import { publicUrl } from '@/src/utils/resourceUrl';
 
 export interface CallOptions {
     /** 来电时由服务端下发；呼出时为空，等 CALL_INVITE 回执带回 */
@@ -57,11 +58,13 @@ export function useCallState(opts: CallOptions) {
     const networkWeak = ref(false);
 
     const localStream = shallowRef<MediaStream | null>(null);
-    const localStreamVersion = ref(0);
     const remoteStream = shallowRef<MediaStream | null>(null);
+    const peerConnection = shallowRef<RTCPeerConnection | null>(null);
     const errorText = ref('');
 
     let pc: RTCPeerConnection | null = null;
+    /** 被叫来电铃声，由通话状态机统一启停（接听/挂断/取消/异常/卸载均立即停止） */
+    let ringAudio: HTMLAudioElement | null = null;
     /** 进行中的建连，见 setupPeer */
     let peerSetup: Promise<RTCPeerConnection> | null = null;
     /** 已收尾：迟到的异步结果（麦克风、PC）直接释放，不再挂回来 */
@@ -97,6 +100,27 @@ export function useCallState(opts: CallOptions) {
         },
         { immediate: true },
     );
+
+    // ── 来电铃声（仅接收方） ─────────────────────────────────────────────────
+
+    function startRinging() {
+        if (!opts.isIncoming || ringAudio || disposed || phase.value !== 'ringing') return;
+        const { path, incomingVolume } = CALL_CONFIG.ringtone;
+        ringAudio = new Audio(publicUrl(path));
+        ringAudio.loop = true;
+        ringAudio.volume = incomingVolume;
+        ringAudio.muted = isSpeakerMuted.value;
+        // 自动播放被拦截不影响通话本身，不要抛给上层
+        ringAudio.play().catch((e) => console.warn('[Call] ring audio blocked:', e));
+    }
+
+    function stopRinging() {
+        if (!ringAudio) return;
+        ringAudio.pause();
+        ringAudio.currentTime = 0;
+        ringAudio.src = '';
+        ringAudio = null;
+    }
 
     // ── 通话时长 ────────────────────────────────────────────────────────────
     const formattedDuration = ref('00:00');
@@ -146,13 +170,45 @@ export function useCallState(opts: CallOptions) {
 
     // ── 媒体 ────────────────────────────────────────────────────────────────
 
+    /**
+     * 采集本地语音轨：显式启用回声消除（AEC）、降噪（NS）、自动增益（AGC）与单声道 48kHz，
+     * 并标注 contentHint = 'speech'，引导 Chromium/Opus 按语音场景处理。
+     */
+    async function captureLocalAudio(): Promise<MediaStream> {
+        let stream: MediaStream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: { ...CALL_CONFIG.audioConstraints },
+            });
+        } catch (e) {
+            // 极少数声卡驱动若拒绝采样率/声道约束，降级保留核心三项语音处理开关
+            if ((e as DOMException)?.name === 'OverconstrainedError') {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true,
+                    },
+                });
+            } else {
+                throw e;
+            }
+        }
+        stream.getAudioTracks().forEach((track) => {
+            if ('contentHint' in track) {
+                track.contentHint = 'speech';
+            }
+        });
+        return stream;
+    }
+
     async function ensureLocalStream(): Promise<MediaStream | null> {
         if (localStream.value) return localStream.value;
         if (noMic.value) return null;
         let stream: MediaStream;
         try {
             // 仅采集音频：即便对端发来的是视频邀请（旧版本客户端），本端也只按语音接听
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream = await captureLocalAudio();
         } catch (e) {
             // 区分错误类型：三种原因用户的处理动作完全不同，笼统一句话会让人无从下手
             const name = (e as DOMException)?.name;
@@ -175,7 +231,6 @@ export function useCallState(opts: CallOptions) {
             throw new Error('call already ended');
         }
         localStream.value = stream;
-        localStreamVersion.value++;
         return stream;
     }
 
@@ -222,6 +277,7 @@ export function useCallState(opts: CallOptions) {
             if (stream) {
                 stream.getTracks().forEach((track) => conn.addTrack(track, stream));
                 pc = conn;
+                peerConnection.value = conn;
                 void startFollowingDefaultMic();
             } else {
                 if (!opts.isIncoming) {
@@ -231,6 +287,7 @@ export function useCallState(opts: CallOptions) {
                 }
                 // 被叫无需预先 addTransceiver：setRemoteDescription(offer) 会自动创建匹配的 recvonly transceiver
                 pc = conn;
+                peerConnection.value = conn;
             }
             return conn;
         })();
@@ -279,9 +336,20 @@ export function useCallState(opts: CallOptions) {
             const pair = pairId ? stats.get(pairId) : undefined;
             const local = pair ? stats.get(pair.localCandidateId) : undefined;
             const remote = pair ? stats.get(pair.remoteCandidateId) : undefined;
+            const localTrack = localStream.value?.getAudioTracks()[0];
+            const audioSettings = localTrack?.getSettings?.();
             console.info(
                 `[Call] media path: ${local?.candidateType ?? '?'} -> ${remote?.candidateType ?? '?'} (${local?.protocol ?? '?'}),`
                 + ` candidates sent/received: ${candidatesSent}/${candidatesReceived}`,
+                audioSettings
+                    ? {
+                        echoCancellation: audioSettings.echoCancellation,
+                        noiseSuppression: audioSettings.noiseSuppression,
+                        autoGainControl: audioSettings.autoGainControl,
+                        channelCount: audioSettings.channelCount,
+                        sampleRate: audioSettings.sampleRate,
+                    }
+                    : 'no-local-audio',
             );
         } catch {
             // 仅诊断用途，失败无影响
@@ -329,7 +397,7 @@ export function useCallState(opts: CallOptions) {
         if (!sender) return;
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await captureLocalAudio();
             const track = stream.getAudioTracks()[0];
             if (!track) return;
             // 静音状态跟着走，否则换设备会把用户的静音悄悄解除
@@ -342,7 +410,6 @@ export function useCallState(opts: CallOptions) {
                 old.stop();
             }
             localStream.value.addTrack(track);
-            localStreamVersion.value++;
         } catch (e) {
             console.warn('[Call] follow default mic failed:', e);
         }
@@ -537,6 +604,8 @@ export function useCallState(opts: CallOptions) {
 
     async function acceptCall() {
         if (phase.value !== 'ringing' || !callId.value) return;
+        // 先停来电铃声再开麦克风，避免铃声尾音被麦克风采集导致初始回声/啸叫
+        stopRinging();
         // 立刻离开 ringing：接听按钮随之隐藏，连点也不会再进来
         enterConnecting();
 
@@ -587,12 +656,16 @@ export function useCallState(opts: CallOptions) {
 
     function toggleSpeakerMute() {
         isSpeakerMuted.value = !isSpeakerMuted.value;
+        if (ringAudio) {
+            ringAudio.muted = isSpeakerMuted.value;
+        }
     }
 
     // ── 清理 ────────────────────────────────────────────────────────────────
 
     function cleanup() {
         disposed = true;
+        stopRinging();
         stopDurationTimer();
         clearConnectTimer();
         stopFollowingDefaultMic();
@@ -601,6 +674,7 @@ export function useCallState(opts: CallOptions) {
         remoteStream.value = null;
         pc?.close();
         pc = null;
+        peerConnection.value = null;
         pendingCandidates = [];
     }
 
@@ -639,6 +713,8 @@ export function useCallState(opts: CallOptions) {
     });
 
     void loadPeerInfo();
+    // 来电：接收方收到语音通话请求弹出窗口时立即播放来电铃声
+    if (opts.isIncoming) startRinging();
 
     return {
         phase,
@@ -648,8 +724,7 @@ export function useCallState(opts: CallOptions) {
         isSpeakerMuted,
         peerMicOn,
         networkWeak,
-        localStream,
-        localStreamVersion,
+        peerConnection,
         remoteStream,
         errorText,
         formattedDuration,

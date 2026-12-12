@@ -44,16 +44,13 @@
                     </CusTooltip>
                 </template>
 
-                <div v-else-if="kind === 'file'" class="file-card" data-interactive>
-                    <span class="file-icon" :style="{ background: fileIconColor }">{{ fileExt }}</span>
-                    <div class="file-info">
-                        <CusTooltip :content="fileMessage.fileName" placement="top">
-                            <span class="file-name">
-                                <HighlightText :text="fileMessage.fileName" :keyword="keyword" />
-                            </span>
-                        </CusTooltip>
-                        <span class="file-size">{{ formatSize(fileMessage.size) }}</span>
-                    </div>
+                <div v-else-if="kind === 'file'" class="file-bubble-wrap" data-interactive>
+                    <FileMessageBubble
+                        :message="fileMessage"
+                        :is-self="isSelf"
+                        :keyword="keyword"
+                        expand-direction="right"
+                    />
                 </div>
 
                 <div v-else-if="kind === 'audio'" class="voice">
@@ -91,8 +88,8 @@ import { createGroupNameResolver } from '@/src/utils/displayName';
 import { formatCallDuration, formatCallMessage, getLastContent } from '@/src/utils/messageConverter';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { openPhotoViewer, openVideoViewer } from '@/src/utils/window';
-import { formatFileSize as formatSize, getFileExtension, getFileGradient } from '@/src/utils/fileFormat';
 import { fileService } from '@/src/services/fileService';
+import FileMessageBubble from '@/src/views/home/chat/components/Bubble/FileMessageBubble.vue';
 import { ElMessage } from 'element-plus';
 
 const props = defineProps<{
@@ -259,10 +256,6 @@ const onRowContextmenu = (event: MouseEvent) => {
 // ─── 文件 ───────────────────────────────────────────────────────────────────
 
 const fileMessage = computed(() => props.message as ILocalFileMessage);
-
-const fileExt = computed(() => getFileExtension(fileMessage.value.fileName));
-
-const fileIconColor = computed(() => getFileGradient(fileExt.value));
 
 // ─── 语音 / 通话 / 其他 ─────────────────────────────────────────────────────
 
@@ -436,52 +429,9 @@ const fallbackText = computed(() => getLastContent(props.message, userStore.user
         }
     }
 
-    .file-card {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        width: 260px;
-        max-width: 100%;
-        margin-top: 2px;
-        padding: 10px 12px;
-        box-sizing: border-box;
-        border: 1px solid $color-border;
-        border-radius: 8px;
-        background-color: $bg-card;
-
-        .file-icon {
-            flex-shrink: 0;
-            width: 34px;
-            height: 40px;
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-            padding-bottom: 5px;
-            box-sizing: border-box;
-            border-radius: 4px 10px 4px 4px;
-            font-size: 9px;
-            font-weight: $font-weight-semibold;
-            color: #fff;
-            letter-spacing: 0.3px;
-        }
-
-        .file-info {
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-
-            .file-name {
-                font-size: 13px;
-                color: $color-text-primary;
-                @include ellipsis;
-            }
-
-            .file-size {
-                font-size: 12px;
-                color: $color-text-placeholder;
-            }
-        }
+    .file-bubble-wrap {
+        margin-top: 4px;
+        padding-left: 4px;
     }
 
     .media-name {

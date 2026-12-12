@@ -1,7 +1,7 @@
 <template>
   <div class="call-stage-root" :style="{ '--call-shadow-pad': `${SHADOW_PAD}px` }">
     <!-- 远端音频播放节点：恒挂载在 DOM 中，静音受左下角声音开关控制 -->
-    <audio ref="remoteAudioRef" autoplay :muted="isSpeakerMuted"></audio>
+    <audio ref="remoteAudioRef" autoplay playsinline :muted="isSpeakerMuted"></audio>
 
     <div
       ref="cardRef"
@@ -196,8 +196,7 @@ const {
   isSpeakerMuted,
   peerMicOn,
   networkWeak,
-  localStream,
-  localStreamVersion,
+  peerConnection,
   remoteStream,
   errorText,
   formattedDuration,
@@ -217,9 +216,7 @@ const {
 const inCall = computed(() => phase.value === 'connecting' || phase.value === 'connected');
 
 const { isLocalSpeaking, isRemoteSpeaking } = useVoiceActivity({
-  localStream,
-  remoteStream,
-  localStreamVersion,
+  peerConnection,
   localEnabled: computed(() => phase.value === 'connected' && !isMuted.value && !noMic.value),
   remoteEnabled: computed(() => phase.value === 'connected' && peerMicOn.value),
 });
@@ -227,15 +224,21 @@ const { isLocalSpeaking, isRemoteSpeaking } = useVoiceActivity({
 const remoteAudioRef = ref<HTMLAudioElement | null>(null);
 const cardRef = ref<HTMLElement | null>(null);
 
-watch(remoteStream, (stream) => {
-  const el = remoteAudioRef.value;
-  if (!el) return;
-  el.srcObject = stream;
-  el.muted = isSpeakerMuted.value;
-  if (stream) {
-    el.play().catch((e) => console.warn('[Call] remote audio play failed:', e));
-  }
-});
+watch(
+  [remoteAudioRef, remoteStream],
+  ([el, stream]) => {
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    el.volume = 1;
+    el.muted = isSpeakerMuted.value;
+    if (stream) {
+      el.play().catch((e) => console.warn('[Call] remote audio play failed:', e));
+    }
+  },
+  { immediate: true },
+);
 
 watch(isSpeakerMuted, (muted) => {
   if (remoteAudioRef.value) {
@@ -586,6 +589,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (remoteAudioRef.value) {
+    remoteAudioRef.value.pause();
+    remoteAudioRef.value.srcObject = null;
+  }
   finishPointerInteraction();
   setIgnoreMouse(false);
   window.removeEventListener('blur', handleWindowBlur);

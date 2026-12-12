@@ -1,189 +1,207 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue';
+import { CALL_CONFIG } from '@shared/config/constants';
 
 export interface UseVoiceActivityOptions {
-    localStream: Ref<MediaStream | null>;
-    remoteStream: Ref<MediaStream | null>;
-    localStreamVersion: Ref<number>;
+    peerConnection: Ref<RTCPeerConnection | null>;
     localEnabled: Ref<boolean>;
     remoteEnabled: Ref<boolean>;
 }
 
-interface AnalyserSlot {
-    source: MediaStreamAudioSourceNode;
-    analyser: AnalyserNode;
-    buffer: Uint8Array<ArrayBuffer>;
-    lastActiveAt: number;
+interface EnergySnapshot {
+    energy: number;
+    duration: number;
 }
 
-const POLL_INTERVAL_MS = 80;
-const START_THRESHOLD = 0.02;
-const STOP_THRESHOLD = 0.012;
-const HOLD_MS = 320;
+interface SpeakingTracker {
+    lastActiveAt: number;
+    prevEnergy: EnergySnapshot | null;
+}
+
+const {
+    pollIntervalMs: POLL_INTERVAL_MS,
+    startThreshold: START_THRESHOLD,
+    stopThreshold: STOP_THRESHOLD,
+    holdMs: HOLD_MS,
+} = CALL_CONFIG.voiceActivity;
 
 /**
- * 基于 Web Audio AnalyserNode 的实时音量/说话状态检测。
- * 仅用于驱动通话双方头像右上角的跳动波形提示，绝不将 AnalyserNode 接到 destination，
- * 避免本地回声或绕过远端 `<audio>` 的静音控制。
+ * 基于 RTCPeerConnection.getStats() 的被动说话状态检测。
+ *
+ * 绝不使用 Web Audio（AudioContext + createMediaStreamSource）挂载本地/远端通话流：
+ * 在 Chromium / Electron（尤其是 Windows WASAPI + ChromeWideEchoCancellation 管线）下，
+ * 将 WebRTC MediaStream 接入 AudioContext 容易干扰回声消除参考路径，引发持续回音、啸叫与音量被压低。
+ * 直接读取 libwebrtc 内部计算的 media-source / inbound-rtp audioLevel 完全零侵入。
  */
 export function useVoiceActivity(options: UseVoiceActivityOptions) {
     const isLocalSpeaking = ref(false);
     const isRemoteSpeaking = ref(false);
 
-    let audioCtx: AudioContext | null = null;
+    const localTracker: SpeakingTracker = { lastActiveAt: 0, prevEnergy: null };
+    const remoteTracker: SpeakingTracker = { lastActiveAt: 0, prevEnergy: null };
+
     let pollTimer: number | null = null;
-    let localSlot: AnalyserSlot | null = null;
-    let remoteSlot: AnalyserSlot | null = null;
+    let pollToken = 0;
 
-    function ensureAudioContext(): AudioContext | null {
-        if (typeof window === 'undefined') return null;
-        if (!audioCtx) {
-            const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (!Ctor) return null;
-            try {
-                audioCtx = new Ctor();
-            } catch {
-                return null;
-            }
-        }
-        if (audioCtx.state === 'suspended') {
-            void audioCtx.resume().catch(() => {});
-        }
-        return audioCtx;
+    function resetTracker(tracker: SpeakingTracker) {
+        tracker.lastActiveAt = 0;
+        tracker.prevEnergy = null;
     }
 
-    function disposeSlot(slot: AnalyserSlot | null): null {
-        if (!slot) return null;
-        try {
-            slot.source.disconnect();
-        } catch {
-            // ignore
-        }
-        try {
-            slot.analyser.disconnect();
-        } catch {
-            // ignore
-        }
-        return null;
+    function computeDeltaRms(
+        tracker: SpeakingTracker,
+        totalAudioEnergy: number,
+        totalSamplesDuration: number,
+    ): number | null {
+        const prev = tracker.prevEnergy;
+        tracker.prevEnergy = { energy: totalAudioEnergy, duration: totalSamplesDuration };
+        if (!prev) return null;
+        const deltaDuration = totalSamplesDuration - prev.duration;
+        const deltaEnergy = totalAudioEnergy - prev.energy;
+        if (deltaDuration <= 0 || deltaEnergy < 0) return null;
+        return Math.sqrt(deltaEnergy / deltaDuration);
     }
 
-    function createSlot(stream: MediaStream | null): AnalyserSlot | null {
-        if (!stream || stream.getAudioTracks().length === 0) return null;
-        const ctx = ensureAudioContext();
-        if (!ctx) return null;
-        try {
-            const source = ctx.createMediaStreamSource(stream);
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 256;
-            analyser.smoothingTimeConstant = 0.45;
-            source.connect(analyser);
-            return {
-                source,
-                analyser,
-                buffer: new Uint8Array(analyser.fftSize),
-                lastActiveAt: 0,
-            };
-        } catch {
-            return null;
-        }
-    }
-
-    function computeRms(slot: AnalyserSlot): number {
-        slot.analyser.getByteTimeDomainData(slot.buffer);
-        let sum = 0;
-        const len = slot.buffer.length;
-        for (let i = 0; i < len; i++) {
-            const normalized = (slot.buffer[i] - 128) / 128;
-            sum += normalized * normalized;
-        }
-        return Math.sqrt(sum / len);
-    }
-
-    function evaluateSlot(slot: AnalyserSlot | null, enabled: boolean, current: boolean, now: number): boolean {
-        if (!slot || !enabled) {
-            if (slot) slot.lastActiveAt = 0;
+    function evaluateLevel(
+        tracker: SpeakingTracker,
+        level: number | null,
+        enabled: boolean,
+        current: boolean,
+        now: number,
+    ): boolean {
+        if (!enabled || level === null) {
+            if (!enabled) resetTracker(tracker);
             return false;
         }
-        const rms = computeRms(slot);
-        if (rms >= START_THRESHOLD) {
-            slot.lastActiveAt = now;
+        if (level >= START_THRESHOLD) {
+            tracker.lastActiveAt = now;
             return true;
         }
         if (current) {
-            if (rms >= STOP_THRESHOLD) {
-                slot.lastActiveAt = now;
+            if (level >= STOP_THRESHOLD) {
+                tracker.lastActiveAt = now;
                 return true;
             }
-            return now - slot.lastActiveAt < HOLD_MS;
+            return now - tracker.lastActiveAt < HOLD_MS;
         }
         return false;
     }
 
     function stopPolling() {
+        pollToken++;
         if (pollTimer !== null) {
-            window.clearInterval(pollTimer);
+            window.clearTimeout(pollTimer);
             pollTimer = null;
         }
     }
 
-    function syncPolling() {
-        if (!localSlot && !remoteSlot) {
-            stopPolling();
+    async function sampleOnce(token: number) {
+        const pc = options.peerConnection.value;
+        const localOn = options.localEnabled.value;
+        const remoteOn = options.remoteEnabled.value;
+
+        if (!pc || (!localOn && !remoteOn) || pc.connectionState === 'closed') {
             isLocalSpeaking.value = false;
             isRemoteSpeaking.value = false;
+            resetTracker(localTracker);
+            resetTracker(remoteTracker);
             return;
         }
-        if (pollTimer !== null) return;
-        pollTimer = window.setInterval(() => {
+
+        try {
+            const stats = await pc.getStats();
+            if (token !== pollToken) return;
+
+            let localLevel: number | null = null;
+            let remoteLevel: number | null = null;
+
+            stats.forEach((report: Record<string, any>) => {
+                if (localOn && report.type === 'media-source' && report.kind === 'audio') {
+                    if (typeof report.audioLevel === 'number') {
+                        localLevel = report.audioLevel;
+                    } else if (
+                        typeof report.totalAudioEnergy === 'number'
+                        && typeof report.totalSamplesDuration === 'number'
+                    ) {
+                        localLevel = computeDeltaRms(
+                            localTracker,
+                            report.totalAudioEnergy,
+                            report.totalSamplesDuration,
+                        );
+                    }
+                } else if (
+                    remoteOn
+                    && report.type === 'inbound-rtp'
+                    && (report.kind === 'audio' || report.mediaType === 'audio')
+                ) {
+                    if (typeof report.audioLevel === 'number') {
+                        remoteLevel = report.audioLevel;
+                    } else if (
+                        typeof report.totalAudioEnergy === 'number'
+                        && typeof report.totalSamplesDuration === 'number'
+                    ) {
+                        remoteLevel = computeDeltaRms(
+                            remoteTracker,
+                            report.totalAudioEnergy,
+                            report.totalSamplesDuration,
+                        );
+                    }
+                }
+            });
+
+            if (remoteOn && remoteLevel === null) {
+                const audioReceiver = pc.getReceivers().find((r) => r.track?.kind === 'audio');
+                const ssrcLevel = audioReceiver?.getSynchronizationSources?.()[0]?.audioLevel;
+                if (typeof ssrcLevel === 'number') {
+                    remoteLevel = ssrcLevel;
+                }
+            }
+
             const now = performance.now();
-            isLocalSpeaking.value = evaluateSlot(localSlot, options.localEnabled.value, isLocalSpeaking.value, now);
-            isRemoteSpeaking.value = evaluateSlot(remoteSlot, options.remoteEnabled.value, isRemoteSpeaking.value, now);
+            isLocalSpeaking.value = evaluateLevel(localTracker, localLevel, localOn, isLocalSpeaking.value, now);
+            isRemoteSpeaking.value = evaluateLevel(remoteTracker, remoteLevel, remoteOn, isRemoteSpeaking.value, now);
+        } catch {
+            // PeerConnection 关闭瞬间的 getStats 异常直接忽略
+        }
+
+        if (token !== pollToken) return;
+        pollTimer = window.setTimeout(() => {
+            void sampleOnce(token);
         }, POLL_INTERVAL_MS);
     }
 
-    watch(
-        [options.localStream, options.localStreamVersion],
-        ([stream]) => {
-            localSlot = disposeSlot(localSlot);
-            localSlot = createSlot(stream);
-            if (!localSlot) isLocalSpeaking.value = false;
-            syncPolling();
-        },
-        { immediate: true },
-    );
-
-    watch(
-        options.remoteStream,
-        (stream) => {
-            remoteSlot = disposeSlot(remoteSlot);
-            remoteSlot = createSlot(stream);
-            if (!remoteSlot) isRemoteSpeaking.value = false;
-            syncPolling();
-        },
-        { immediate: true },
-    );
-
-    watch(options.localEnabled, (enabled) => {
-        if (!enabled) {
-            if (localSlot) localSlot.lastActiveAt = 0;
+    function syncPolling() {
+        stopPolling();
+        const pc = options.peerConnection.value;
+        const active = Boolean(pc && (options.localEnabled.value || options.remoteEnabled.value));
+        if (!active) {
             isLocalSpeaking.value = false;
-        }
-    });
-
-    watch(options.remoteEnabled, (enabled) => {
-        if (!enabled) {
-            if (remoteSlot) remoteSlot.lastActiveAt = 0;
             isRemoteSpeaking.value = false;
+            resetTracker(localTracker);
+            resetTracker(remoteTracker);
+            return;
         }
-    });
+        const token = pollToken;
+        void sampleOnce(token);
+    }
+
+    watch(
+        [options.peerConnection, options.localEnabled, options.remoteEnabled],
+        () => {
+            if (!options.localEnabled.value) {
+                resetTracker(localTracker);
+                isLocalSpeaking.value = false;
+            }
+            if (!options.remoteEnabled.value) {
+                resetTracker(remoteTracker);
+                isRemoteSpeaking.value = false;
+            }
+            syncPolling();
+        },
+        { immediate: true },
+    );
 
     onUnmounted(() => {
         stopPolling();
-        localSlot = disposeSlot(localSlot);
-        remoteSlot = disposeSlot(remoteSlot);
-        if (audioCtx) {
-            void audioCtx.close().catch(() => {});
-            audioCtx = null;
-        }
     });
 
     return {

@@ -44,6 +44,16 @@ export const WINDOW_DEFAULTS = {
     minWidth: 400,
     minHeight: 300,
     backgroundColor: '#00000000',
+    /** 不支持原生毛玻璃（如 Windows 10）时的不透明浅色/深色窗口底色，避免 #00000000 在不透明窗口下呈现黑底 */
+    opaqueLightBackgroundColor: '#f4f6f8',
+    opaqueDarkBackgroundColor: '#0f172a',
+    /**
+     * Windows 原生窗口材质（DWMWA_SYSTEMBACKDROP_TYPE / Electron backgroundMaterial）的最低系统构建号。
+     * 仅 Windows 11 22H2（build 22621）及以上原生支持，Windows 10 与 Win11 21H2 不支持。
+     */
+    minBackdropWindowsBuild: 22621,
+    /** 主进程经 additionalArguments 透传给 preload 的窗口原生材质标识前缀 */
+    backdropArgPrefix: '--window-backdrop=',
     /** 计算安全窗口位置时，保证至少露在屏幕工作区内的最小像素宽/高 */
     minVisibleMargin: 200,
     /** 等待渲染层发送 window:ready 的超时兜底（毫秒），超时后强制 show */

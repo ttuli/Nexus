@@ -1,4 +1,4 @@
-import { reactive, toRaw } from 'vue';
+import { reactive, ref, toRaw } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ImTypes } from '@shared/types';
 import { APP_CONSTANTS as config } from '@shared/config/constants';
@@ -17,6 +17,11 @@ const downloadStates = reactive(new Map<string, FileDownloadState>());
 const downloadAborts = new Map<string, () => void>();
 const downloadTimers = new Map<string, ReturnType<typeof setTimeout>[]>();
 const activeDownloadAttempts = new Map<string, symbol>();
+/**
+ * 本地路径变更版本号：历史消息窗口使用 shallowRef 存非响应式消息对象，
+ * 原地修改 msg.localPath 不会触发 Vue 依赖追踪；组件经 getFileLocalPath 读取该版本号即可实时响应。
+ */
+const localPathRevision = ref(0);
 
 function clearDownloadTimers(key: string): void {
     const timers = downloadTimers.get(key);
@@ -46,6 +51,12 @@ export function isFileMessageUploading(msg: IChatMessage): boolean {
     if (!isFileMessage(msg)) return false;
     if (msg.status === ImTypes.MessageStatus.MESSAGE_STATUS_FAILED) return false;
     return msg.status === ImTypes.MessageStatus.MESSAGE_STATUS_SENDING && msg.uploadProgress !== 100;
+}
+
+/** 读取文件消息的本地路径并建立响应式依赖（兼容 shallowRef 列表中的纯对象） */
+export function getFileLocalPath(msg: Pick<ILocalFileMessage, 'localPath'>): string {
+    void localPathRevision.value;
+    return msg.localPath || '';
 }
 
 /** 获取文件消息当前的响应式下载状态 */
@@ -132,6 +143,7 @@ export async function startFileMessageDownload(msg: ILocalFileMessage): Promise<
         }
 
         msg.localPath = localPath;
+        localPathRevision.value++;
         void messageService.saveMessage(toRaw(msg));
 
         activeDownloadAttempts.delete(key);
@@ -194,7 +206,8 @@ async function ensureLocalFileExists(msg: ILocalFileMessage): Promise<boolean> {
     const exists = !!msg.localPath && await fileService.checkLocalFileExists(msg.localPath);
     if (!exists) {
         msg.localPath = '';
-        void messageService.saveMessage(msg);
+        localPathRevision.value++;
+        void messageService.saveMessage(toRaw(msg));
         ElMessage.warning('本地文件不存在或已转移');
         return false;
     }

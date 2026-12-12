@@ -69,7 +69,9 @@ watch(contactBadge, (newVal, oldVal) => {
 .sidebar {
     width: 60px;
     flex-shrink: 0;
+    box-sizing: border-box;
     background: var(--bg-sidebar);
+    border-right: 1px solid var(--sidebar-border);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -108,7 +110,7 @@ watch(contactBadge, (newVal, oldVal) => {
 
         &:hover,
         &:active {
-            background-color: var(--bg-hover);
+            background-color: var(--bg-sidebar-hover, var(--bg-hover));
 
             .app-icon {
                 color: var(--text-title);
