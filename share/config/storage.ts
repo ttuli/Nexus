@@ -63,6 +63,10 @@ export const CACHE_CONFIG = {
 export const FILE_CACHE_CONFIG = {
     /** localcache:// 响应缓存头 */
     httpCacheControl: 'max-age=31536000',
+    /** 远端媒体/签名拉取遇到瞬时错误（5xx、超时、网络抖动）时的自动重试次数 */
+    networkFetchMaxRetries: 2,
+    /** 远端媒体拉取自动重试的基础退避时间（毫秒，按重试序号递增） */
+    networkFetchRetryBaseDelayMs: 400,
     /** 按 CacheOptionType 映射的默认 Content-Type */
     cacheTypeMimeMap: {
         [CacheOptionType.IMAGE_THUMB]: 'image/jpeg',

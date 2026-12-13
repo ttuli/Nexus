@@ -24,9 +24,15 @@ import { ApiTypes } from '@shared/types';
  */
 
 
+type FetchOutcome =
+    | { ok: true }
+    | { ok: false; status: number };
+
 class FileCacheManager {
     private cacheDir: string = '';
     private initialized = false;
+    /** 同一缓存文件的在途下载去重，避免并发重复请求后端签名和并发写盘 */
+    private pendingFetches = new Map<string, Promise<FetchOutcome>>();
 
     constructor() {
 
@@ -49,7 +55,6 @@ class FileCacheManager {
      * 根据 pathOrUrl 类型分发到网络资源或本地文件两条处理链路
      *
      * @param pathOrUrl  原始路径或网络 URL（已解码）
-     * @param encodedPart URL 中 Base64 编码的路径部分（用于构造 imlocal mock URL）
      * @param opts       从 URL 中解析出的选项对象
      * @returns Response 对象或 null（null 表示调用方应继续兜底处理）
      */
@@ -57,11 +62,17 @@ class FileCacheManager {
         pathOrUrl: string,
         opts: CacheOption
     ): Promise<Response | null> {
-        // 网络资源处理：有本地缓存直接返回，否则异步预取并返回网络图
+        // 网络资源处理：有本地缓存直接返回，否则按签名拉取落盘后返回
         if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-            // 提取出 url 最后一个 / 后面的内容（并去掉问号后面的签名参数），作为稳定的 fileKey
             const urlWithoutQuery = pathOrUrl.split('?')[0];
-            let cacheKey = urlWithoutQuery.substring(urlWithoutQuery.lastIndexOf('/') + 1) || pathOrUrl;
+            const isShared = opts.cacheType === CacheOptionType.AVATAR;
+            // 头像继续沿用 URL 末段作为稳定缓存键以保持历史共享缓存兼容；
+            // 私有 OSS 资源提取完整 pathname 作为 fileKey（无子目录时与末段一致，有子目录时不丢前缀）
+            const fileKey = isShared
+                ? (urlWithoutQuery.substring(urlWithoutQuery.lastIndexOf('/') + 1) || pathOrUrl)
+                : this.extractOssFileKey(pathOrUrl);
+            let cacheKey = fileKey;
+            let ossProcess = '';
 
             const width = opts.width || APP_CONSTANTS.maxImageWidth;
             const height = opts.height || APP_CONSTANTS.maxImageHeight;
@@ -70,13 +81,13 @@ class FileCacheManager {
 
             switch (opts.cacheType) {
                 case CacheOptionType.IMAGE_THUMB:
-                    const process = `image/resize,m_lfit,w_${width},h_${height}/quality,q_${quality}`;
-                    cacheKey += `|${process}`;
+                    ossProcess = `image/resize,m_lfit,w_${width},h_${height}/quality,q_${quality}`;
+                    cacheKey += `|${ossProcess}`;
                     ft = ApiTypes.file.FileType.FileTypeChatImage;
                     break;
                 case CacheOptionType.VIDEO_THUMB:
-                    const videoProcess = `video/snapshot,t_0,f_jpg,w_${width},h_${height},m_fast`;
-                    cacheKey += `|${videoProcess}`;
+                    ossProcess = `video/snapshot,t_0,f_jpg,w_${width},h_${height},m_fast`;
+                    cacheKey += `|${ossProcess}`;
                     ft = ApiTypes.file.FileType.FileTypeChatFile;
                     break;
                 case CacheOptionType.IMAGE:
@@ -93,32 +104,47 @@ class FileCacheManager {
                     break;
                 default:
             }
-            const isShared = opts.cacheType === CacheOptionType.AVATAR;
+
             const localPath = this.getLocalPath(cacheKey, isShared);
-            if (fs.existsSync(localPath)) {
+            const cachedBuffer = this.readValidCacheFile(localPath, opts.cacheType);
+            if (cachedBuffer) {
                 console.log('[FileCacheManager] Cache hit:', pathOrUrl, '->', localPath);
                 // 必须使用 fs.readFileSync！因为在 protocol.handle 内部，Electron 出于安全限制，
                 // 拦截并拒绝了对 file:// 协议的 net.fetch 请求，会直接返回 403 Forbidden！
-                const buffer = fs.readFileSync(localPath);
-                const contentType = this.resolveContentType(buffer, opts.cacheType);
-                return new Response(buffer, {
+                const contentType = this.resolveContentType(cachedBuffer, opts.cacheType);
+                return new Response(cachedBuffer, {
                     status: 200,
-                    headers: { 'Content-Type': contentType }
+                    headers: {
+                        'Content-Type': contentType,
+                        'Cache-Control': FILE_CACHE_CONFIG.httpCacheControl,
+                    }
                 });
             }
 
-            // 本地无缓存则触发下载，等待下载完成后读取缓存文件返回
-            await this.doFetch(pathOrUrl, cacheKey, ft, isShared);
+            // 本地无有效缓存则触发下载（同路径并发去重 + 瞬时错误自动重试）
+            const outcome = await this.fetchWithDedup(localPath, () =>
+                this.doFetch(pathOrUrl, fileKey, ossProcess, localPath, ft)
+            );
 
-            if (fs.existsSync(localPath)) {
-                const buffer = fs.readFileSync(localPath);
-                const contentType = this.resolveContentType(buffer, opts.cacheType);
-                return new Response(buffer, {
-                    status: 200,
-                    headers: { 'Content-Type': contentType }
-                });
+            if (outcome.ok) {
+                const downloadedBuffer = this.readValidCacheFile(localPath, opts.cacheType);
+                if (downloadedBuffer) {
+                    const contentType = this.resolveContentType(downloadedBuffer, opts.cacheType);
+                    return new Response(downloadedBuffer, {
+                        status: 200,
+                        headers: {
+                            'Content-Type': contentType,
+                            'Cache-Control': FILE_CACHE_CONFIG.httpCacheControl,
+                        }
+                    });
+                }
             }
-            return new Response(null, { status: 404 });
+
+            const errorStatus = outcome.ok ? 404 : outcome.status;
+            return new Response(null, {
+                status: errorStatus,
+                headers: { 'Cache-Control': 'no-store' },
+            });
         }
 
         // 本地文件处理：支持带缩放和不带缩放两种模式
@@ -188,33 +214,195 @@ class FileCacheManager {
         return localPath;
     }
 
-    private async doFetch(url: string, cacheKey: string, ft: ApiTypes.file.FileType, isShared: boolean = false) {
-        const process = cacheKey.split('|')[1] || '';
+    /**
+     * 从远端 OSS URL 中提取完整对象 key（去掉域名、前导斜杠与查询参数）。
+     * 当桶根目录下无子目录时结果与末段文件名一致；若未来配置了 dir 前缀也能完整保留。
+     */
+    private extractOssFileKey(rawUrl: string): string {
         try {
-            let accessUrl = '';
-            if (ft === ApiTypes.file.FileType.FileTypeAvatar) {
-                accessUrl = url;
-            } else {
-                const res = await fileManager.getAccessUrl({
-                    file_key: cacheKey.split('|')[0],
-                    oss_process: process,
-                    method: ApiTypes.file.GetMethod.MethodGet,
-                    file_type: ft
-                });
-                accessUrl = res.data?.access_url || '';
-            }
-            if (!accessUrl) {
-                console.warn('[FileCacheManager] doFetch: empty access_url for', url);
-                return;
-            }
-            const localPath = this.getLocalPath(cacheKey, isShared);
-            const bytes = await net.fetch(accessUrl);
-            const buffer = Buffer.from(await bytes.arrayBuffer());
-            fs.writeFileSync(localPath, buffer);
-            console.log('[FileCacheManager] Cached:', url, '->', localPath);
-        } catch (err) {
-            console.error('[FileCacheManager] doFetch error:', url, err);
+            const pathname = new URL(rawUrl).pathname.replace(/^\/+/, '');
+            if (pathname) return pathname;
+        } catch {
+            // URL 构造失败时回退按字符串提取
         }
+        const urlWithoutQuery = rawUrl.split('?')[0];
+        return urlWithoutQuery.substring(urlWithoutQuery.lastIndexOf('/') + 1) || rawUrl;
+    }
+
+    /**
+     * 读取并校验本地缓存文件：
+     * - 忽略空文件；
+     * - 对图片/头像/视频缓存过滤历史误落盘的 OSS XML 错误响应（如 403/404 `<Error>`），发现损坏自动删除触发重拉。
+     */
+    private readValidCacheFile(localPath: string, cacheType?: CacheOptionType) {
+        if (!fs.existsSync(localPath)) return null;
+        try {
+            const buffer = fs.readFileSync(localPath);
+            if (buffer.length === 0 || this.isCorruptedMediaPayload(buffer, cacheType)) {
+                console.warn('[FileCacheManager] Removing corrupted cache file:', localPath);
+                try {
+                    fs.unlinkSync(localPath);
+                } catch {
+                    // 忽略删除异常
+                }
+                return null;
+            }
+            return buffer;
+        } catch (err) {
+            console.warn('[FileCacheManager] Failed to read cache file:', localPath, err);
+            return null;
+        }
+    }
+
+    private isCorruptedMediaPayload(buffer: Buffer, cacheType?: CacheOptionType): boolean {
+        const isMediaType =
+            cacheType === CacheOptionType.AVATAR ||
+            cacheType === CacheOptionType.IMAGE ||
+            cacheType === CacheOptionType.IMAGE_THUMB ||
+            cacheType === CacheOptionType.VIDEO ||
+            cacheType === CacheOptionType.VIDEO_THUMB;
+        if (!isMediaType) return false;
+
+        // 仅检查前 64 字节，过滤 OSS 错误 XML（<?xml / <Error>）
+        const head = buffer.subarray(0, 64).toString('utf8').trimStart();
+        return head.startsWith('<?xml') || head.startsWith('<Error>');
+    }
+
+    private fetchWithDedup(localPath: string, task: () => Promise<FetchOutcome>): Promise<FetchOutcome> {
+        const inflight = this.pendingFetches.get(localPath);
+        if (inflight) return inflight;
+
+        const promise = task().finally(() => {
+            this.pendingFetches.delete(localPath);
+        });
+        this.pendingFetches.set(localPath, promise);
+        return promise;
+    }
+
+    private writeFileAtomic(targetPath: string, buffer: Buffer): void {
+        const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+        try {
+            fs.writeFileSync(tmpPath, buffer);
+            fs.renameSync(tmpPath, targetPath);
+        } catch (err) {
+            try {
+                if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+            } catch {
+                // 忽略临时文件清理异常
+            }
+            throw err;
+        }
+    }
+
+    private isRetryableHttpStatus(status: number): boolean {
+        return status >= 500 || status === 408 || status === 429;
+    }
+
+    private sleep(ms: number): Promise<void> {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    private async doFetch(
+        url: string,
+        fileKey: string,
+        ossProcess: string,
+        localPath: string,
+        ft: ApiTypes.file.FileType
+    ): Promise<FetchOutcome> {
+        const maxRetries = FILE_CACHE_CONFIG.networkFetchMaxRetries;
+        const baseDelayMs = FILE_CACHE_CONFIG.networkFetchRetryBaseDelayMs;
+        let lastStatus = 503;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                let accessUrl = '';
+                if (ft === ApiTypes.file.FileType.FileTypeAvatar) {
+                    accessUrl = url;
+                } else {
+                    const res = await fileManager.getAccessUrl({
+                        file_key: fileKey,
+                        oss_process: ossProcess,
+                        method: ApiTypes.file.GetMethod.MethodGet,
+                        file_type: ft
+                    });
+                    accessUrl = res.data?.access_url || '';
+                    if (!accessUrl) {
+                        const resCode = typeof res.code === 'number' ? res.code : 0;
+                        console.warn(
+                            `[FileCacheManager] doFetch: empty access_url (attempt ${attempt + 1}/${maxRetries + 1}, code=${resCode}) for`,
+                            url
+                        );
+                        if (resCode >= 400 && resCode < 500 && !this.isRetryableHttpStatus(resCode)) {
+                            return { ok: false, status: resCode };
+                        }
+                        lastStatus = resCode >= 500 && resCode < 600 ? resCode : 503;
+                        if (attempt < maxRetries) {
+                            await this.sleep(baseDelayMs * (attempt + 1));
+                            continue;
+                        }
+                        return { ok: false, status: lastStatus };
+                    }
+                }
+
+                const response = await net.fetch(accessUrl);
+                const httpStatus = typeof (response as { status?: unknown })?.status === 'number'
+                    ? (response as { status: number }).status
+                    : undefined;
+                if ((response as { ok?: unknown })?.ok === false || (httpStatus !== undefined && httpStatus >= 400)) {
+                    const status = httpStatus ?? 502;
+                    console.warn(
+                        `[FileCacheManager] doFetch upstream HTTP ${status} (attempt ${attempt + 1}/${maxRetries + 1}) for`,
+                        url
+                    );
+                    if (!this.isRetryableHttpStatus(status)) {
+                        return { ok: false, status };
+                    }
+                    lastStatus = status;
+                    if (attempt < maxRetries) {
+                        await this.sleep(baseDelayMs * (attempt + 1));
+                        continue;
+                    }
+                    return { ok: false, status: lastStatus };
+                }
+
+                const buffer = Buffer.from(await response.arrayBuffer());
+                if (buffer.length === 0) {
+                    console.warn(
+                        `[FileCacheManager] doFetch empty body (attempt ${attempt + 1}/${maxRetries + 1}) for`,
+                        url
+                    );
+                    lastStatus = 502;
+                    if (attempt < maxRetries) {
+                        await this.sleep(baseDelayMs * (attempt + 1));
+                        continue;
+                    }
+                    return { ok: false, status: lastStatus };
+                }
+
+                this.writeFileAtomic(localPath, buffer);
+                console.log('[FileCacheManager] Cached:', url, '->', localPath);
+                return { ok: true };
+            } catch (err) {
+                const statusCode = typeof (err as { statusCode?: unknown })?.statusCode === 'number'
+                    ? (err as { statusCode: number }).statusCode
+                    : undefined;
+                console.error(
+                    `[FileCacheManager] doFetch error (attempt ${attempt + 1}/${maxRetries + 1}):`,
+                    url,
+                    err
+                );
+                if (statusCode !== undefined && statusCode >= 400 && statusCode < 500 && !this.isRetryableHttpStatus(statusCode)) {
+                    return { ok: false, status: statusCode };
+                }
+                lastStatus = statusCode !== undefined && statusCode >= 500 && statusCode < 600 ? statusCode : 503;
+                if (attempt < maxRetries) {
+                    await this.sleep(baseDelayMs * (attempt + 1));
+                    continue;
+                }
+            }
+        }
+
+        return { ok: false, status: lastStatus };
     }
 
     /** 按常见图片文件头魔数嗅探真实 MIME（缓存文件以 .bin 落盘，避免动图/PNG 被误标为 image/jpeg） */
@@ -363,11 +551,11 @@ class FileCacheManager {
         const [filePath, paramsStr] = cacheKey.split('|');
         if (!this.isPathSafe(filePath)) {
             console.warn('[FileCacheManager] Blocked unsafe file path request:', filePath);
-            return new Response(null, { status: 403 });
+            return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
         }
 
         if (!fs.existsSync(filePath)) {
-            return new Response(null, { status: 404 });
+            return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
         }
 
         // 无附加参数：直接返回原文件
@@ -392,7 +580,9 @@ class FileCacheManager {
 
             try {
                 const img = nativeImage.createFromPath(filePath);
-                if (img.isEmpty()) return new Response(null, { status: 404 });
+                if (img.isEmpty()) {
+                    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+                }
                 const size = img.getSize();
 
                 // 等比缩放，不放大

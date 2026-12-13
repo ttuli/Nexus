@@ -1,7 +1,73 @@
 <template>
-    <transition name="fade-reveal">
-        <div class="upload-mask" :class="{ 'is-finishing': finished }" v-show="!finished">
-            <div class="custom-progress" :class="{ 'can-cancel': canCancel }">
+    <transition name="fade-reveal" @after-leave="handleAfterLeave">
+        <div
+            v-if="shouldRender"
+            v-show="!finished"
+            class="upload-mask"
+            :class="[
+                `is-${variant}`,
+                { 'is-finishing': finished, 'can-cancel': canCancel }
+            ]"
+            :style="maskStyle"
+        >
+            <!-- 水位上涨样式（图片上传进度） -->
+            <template v-if="variant === 'water'">
+                <div class="water-veil-track">
+                    <div class="water-veil-solid"></div>
+                    <div class="water-wave-band">
+                        <svg
+                            class="water-wave is-back"
+                            viewBox="0 0 240 18"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M 0 8 Q 30 13, 60 8 T 120 8 T 180 8 T 240 8 L 240 0 L 0 0 Z"
+                                fill="rgba(10, 15, 28, 0.22)"
+                            />
+                        </svg>
+                        <svg
+                            class="water-wave is-front"
+                            viewBox="0 0 240 18"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                        >
+                            <defs>
+                                <linearGradient :id="waterGlowId" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="currentColor" stop-opacity="0.34" />
+                                    <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+                                </linearGradient>
+                            </defs>
+                            <path
+                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8 L 240 0 L 0 0 Z"
+                                fill="rgba(10, 15, 28, 0.335)"
+                            />
+                            <path
+                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8 L 240 18 L 0 18 Z"
+                                :fill="`url(#${waterGlowId})`"
+                            />
+                            <path
+                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8"
+                                fill="none"
+                                stroke="rgba(255, 255, 255, 0.65)"
+                                stroke-width="1.25"
+                            />
+                        </svg>
+                    </div>
+                </div>
+
+                <div v-if="!indeterminate" class="water-badge">
+                    <span class="water-progress-text">{{ clampedProgress }}%</span>
+                    <div v-if="canCancel" class="water-cancel-btn">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+                            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                        </svg>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 环形进度样式（视频上传/下载等场景） -->
+            <div v-else class="custom-progress" :class="{ 'can-cancel': canCancel }">
                 <div class="progress-display">
                     <svg class="progress-ring" :class="{ 'is-spinning': indeterminate }" width="44" height="44">
                         <circle
@@ -19,14 +85,14 @@
                             stroke-width="3"
                             fill="transparent"
                             :stroke-dasharray="113"
-                            :stroke-dashoffset="indeterminate ? 85 : 113 - (progress / 100) * 113"
+                            :stroke-dashoffset="indeterminate ? 85 : 113 - (clampedProgress / 100) * 113"
                             stroke-linecap="round"
                             r="18"
                             cx="22"
                             cy="22"
                         />
                     </svg>
-                    <span v-if="!indeterminate" class="progress-text">{{ progress }}%</span>
+                    <span v-if="!indeterminate" class="progress-text">{{ clampedProgress }}%</span>
                 </div>
                 <div v-if="canCancel" class="cancel-btn">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
@@ -38,30 +104,171 @@
     </transition>
 </template>
 
+<script lang="ts">
+let waterGradientUid = 0;
+</script>
+
 <script setup lang="ts">
-withDefaults(defineProps<{
+import { computed, ref, watch } from 'vue';
+
+const props = withDefaults(defineProps<{
     finished: boolean;
     progress?: number;
     indeterminate?: boolean;
     canCancel?: boolean;
+    variant?: 'ring' | 'water';
 }>(), {
     progress: 0,
     indeterminate: false,
     canCancel: false,
+    variant: 'ring',
 });
+
+const waterGlowId = `media-water-glow-${++waterGradientUid}`;
+
+// 延迟挂载 + 退场后卸载：
+// 1. 历史消息初始 finished=true 时零额外 DOM/SVG 开销；
+// 2. 上传从 <100% 瞬间跳到 100% 且 finished=true 时，配合 v-show 仍能将 --water-progress 更新到 100，
+//    让水位平滑升至顶边并伴随淡出，退场动画结束后再卸载 DOM。
+const shouldRender = ref(!props.finished);
+watch(() => props.finished, (fin) => {
+    if (!fin) {
+        shouldRender.value = true;
+    }
+});
+
+const handleAfterLeave = () => {
+    if (props.finished) {
+        shouldRender.value = false;
+    }
+};
+
+const clampedProgress = computed(() => {
+    const raw = Number.isFinite(props.progress) ? props.progress : 0;
+    return Math.max(0, Math.min(100, Math.round(raw)));
+});
+
+const maskStyle = computed(() => (
+    props.variant === 'water'
+        ? { '--water-progress': String(clampedProgress.value) }
+        : undefined
+));
 </script>
 
 <style scoped lang="scss">
 .upload-mask {
     position: absolute;
     inset: 0;
-    background-color: rgba(0, 0, 0, 0.282);
     display: flex;
     align-items: center;
     justify-content: center;
-    clip-path: circle(100% at center);
-    transition: clip-path 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
+    overflow: hidden;
     z-index: 10;
+
+    &.is-ring {
+        background-color: rgba(0, 0, 0, 0.282);
+        clip-path: circle(100% at center);
+        transition: clip-path 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
+    }
+
+    &.is-water {
+        background-color: transparent;
+        pointer-events: none;
+
+        &.can-cancel {
+            pointer-events: auto;
+        }
+
+        .water-veil-track {
+            position: absolute;
+            inset: 0;
+            // 随进度 0 -> 100 从底向顶平滑退去（同时把底部 18px 波浪带一并推出顶边）
+            transform: translateY(calc(var(--water-progress, 0) * -1% - var(--water-progress, 0) * 0.18px));
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+
+            .water-veil-solid {
+                position: absolute;
+                inset: 0;
+                background-color: rgba(10, 15, 28, 0.48);
+            }
+
+            .water-wave-band {
+                position: absolute;
+                left: 0;
+                right: 0;
+                // 向上重叠 1px 消除 Windows 非整数缩放（125%/150%）下的子像素缝隙
+                top: calc(100% - 1px);
+                height: 18px;
+                overflow: hidden;
+
+                .water-wave {
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    width: 200%;
+                    height: 100%;
+                    display: block;
+
+                    &.is-back {
+                        animation: media-water-wave-rev 3.6s linear infinite;
+                    }
+
+                    &.is-front {
+                        color: $color-primary;
+                        animation: media-water-wave 2.4s linear infinite;
+                    }
+                }
+            }
+        }
+
+        .water-badge {
+            position: relative;
+            z-index: 2;
+            min-width: 44px;
+            height: 24px;
+            padding: 0 9px;
+            border-radius: 999px;
+            background-color: rgba(10, 15, 28, 0.38);
+            backdrop-filter: blur(4px);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.25s ease, opacity 0.25s ease;
+
+            .water-progress-text {
+                font-size: 12px;
+                line-height: 1;
+                font-weight: 600;
+                font-variant-numeric: tabular-nums;
+                color: #ffffff;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+                transition: opacity 0.2s ease;
+            }
+
+            .water-cancel-btn {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                opacity: 0;
+                transition: opacity 0.2s ease;
+            }
+        }
+
+        &.can-cancel:hover .water-badge {
+            .water-progress-text {
+                opacity: 0;
+            }
+
+            .water-cancel-btn {
+                opacity: 1;
+            }
+        }
+    }
 
     .custom-progress {
         position: relative;
@@ -135,6 +342,26 @@ withDefaults(defineProps<{
     }
 }
 
+@keyframes media-water-wave {
+    from {
+        transform: translateX(0);
+    }
+
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+@keyframes media-water-wave-rev {
+    from {
+        transform: translateX(-50%);
+    }
+
+    to {
+        transform: translateX(0);
+    }
+}
+
 @keyframes media-progress-spin {
     from {
         transform: rotate(-90deg);
@@ -147,11 +374,15 @@ withDefaults(defineProps<{
 
 .fade-reveal-enter-active,
 .fade-reveal-leave-active {
-    transition: opacity 0.4s;
+    transition: opacity 0.35s ease;
 }
 
 .fade-reveal-enter-from,
 .fade-reveal-leave-to {
     opacity: 0;
+
+    .water-badge {
+        transform: scale(0.92);
+    }
 }
 </style>

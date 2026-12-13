@@ -7,7 +7,8 @@ export function setupProtocolHandler() {
     protocol.handle(LOCAL_CACHE_SCHEME, async (request) => {
         try {
             const withoutScheme = request.url.replace(`${LOCAL_CACHE_SCHEME}://`, '');
-            const [encodedPart, queryString] = withoutScheme.split('?');
+            const [rawEncodedPart, queryString] = withoutScheme.split('?');
+            const encodedPart = rawEncodedPart.replace(/\/+$/, '');
 
             // 1. 解码出原始路径或 URL
             const encodedPath = encodedPart.replace(/-/g, '+').replace(/_/g, '/');
@@ -16,7 +17,7 @@ export function setupProtocolHandler() {
 
             // 2. 解码打包的 opts 参数
             const params = new URLSearchParams(queryString || '');
-            const optsBase64 = params.get('opts');
+            const optsBase64 = params.get('opts')?.replace(/\/+$/, '');
             let opts: any = {};
             if (optsBase64) {
                 try {

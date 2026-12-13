@@ -34,6 +34,10 @@ export const MESSAGE_UI_CONFIG = {
     sendingSpinnerDelayMs: 800,
     /** 聊天窗口里相邻两条消息的发送时间相差超过这么久，就另起一个时间分组（组首那条的上方显示时间戳） */
     messageTimeGroupGapMs: 5 * 60 * 1000,
+    /** 图片消息气泡加载失败后的自动重试次数（覆盖远端短时 503 / 本地缩略图失效回退网络等场景） */
+    imageLoadMaxRetries: 2,
+    /** 图片消息气泡自动重试的基础延迟（毫秒，按重试序号递增） */
+    imageLoadRetryDelayMs: 600,
 } as const;
 
 /** 会话列表与消息内存缓存配置 */

@@ -34,6 +34,7 @@ import * as path from 'path';
 import { net } from 'electron';
 import { fileCacheManager } from '../electron/resource/fileCacheManager';
 import { fileManager } from '../electron/resource/fileManager';
+import { APP_CONSTANTS } from '@shared/config/constants';
 import { CacheOptionType } from '@shared/types/resourceCache';
 
 describe('fileCacheManager', () => {
@@ -43,9 +44,12 @@ describe('fileCacheManager', () => {
     jest.clearAllMocks();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fileCacheManager-test-'));
     (fileCacheManager as any).cacheDir = tmpDir;
+    (fileCacheManager as any).pendingFetches.clear();
+    jest.spyOn(fileCacheManager as any, 'sleep').mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
@@ -106,7 +110,7 @@ describe('fileCacheManager', () => {
     expect(cachedContent).toBe('downloaded');
   });
 
-  it('should return 404 when avatar download fails', async () => {
+  it('should return 503 with no-store when avatar download fails after retries', async () => {
     const originalUrl = 'https://img.shetu66.com/2023/06/26/1687770031227597.png';
     jest.mocked(net.fetch).mockRejectedValue(new Error('net') as never);
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -117,9 +121,118 @@ describe('fileCacheManager', () => {
       });
 
       expect(result).not.toBeNull();
-      expect(result!.status).toBe(404);
+      expect(result!.status).toBe(503);
+      expect(result!.headers.get('Cache-Control')).toBe('no-store');
+      expect(net.fetch).toHaveBeenCalledTimes(3);
     } finally {
       errorSpy.mockRestore();
+    }
+  });
+
+  it('should retry chat image getAccessUrl on transient 503 and cache on recovery', async () => {
+    const originalUrl = 'https://imchat-chatimage.oss-cn-guangzhou.aliyuncs.com/700d142f275e1a61b2cf4ee2bd0817b6';
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000', 'hex');
+    const err503 = Object.assign(new Error('Service Unavailable'), { statusCode: 503 });
+
+    jest.mocked(fileManager.getAccessUrl)
+      .mockRejectedValueOnce(err503 as never)
+      .mockResolvedValueOnce({
+        code: 200,
+        message: 'ok',
+        data: { access_url: 'https://signed.example.com/700d142f?sig=1' },
+      } as any);
+    jest.mocked(net.fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => pngBytes.buffer.slice(pngBytes.byteOffset, pngBytes.byteOffset + pngBytes.byteLength),
+    } as any);
+
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = await fileCacheManager.handleLocalCacheRequest(originalUrl, {
+        cacheType: CacheOptionType.IMAGE_THUMB,
+        width: 280,
+        height: 128,
+      });
+
+      expect(result).not.toBeNull();
+      expect(result!.status).toBe(200);
+      expect(result!.headers.get('Content-Type')).toBe('image/png');
+      expect(fileManager.getAccessUrl).toHaveBeenCalledTimes(2);
+      expect(fileManager.getAccessUrl).toHaveBeenCalledWith(expect.objectContaining({
+        file_key: '700d142f275e1a61b2cf4ee2bd0817b6',
+        oss_process: `image/resize,m_lfit,w_280,h_128/quality,q_${APP_CONSTANTS.imageCompressQuality}`,
+      }));
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('should preserve full OSS pathname as file_key and avoid caching non-ok 404 XML responses', async () => {
+    const originalUrl = 'https://imchat-chatimage.oss-cn-guangzhou.aliyuncs.com/chat/sub/abc123';
+    jest.mocked(fileManager.getAccessUrl).mockResolvedValue({
+      code: 200,
+      message: 'ok',
+      data: { access_url: 'https://signed.example.com/chat/sub/abc123?sig=1' },
+    } as any);
+    jest.mocked(net.fetch).mockResolvedValue({
+      ok: false,
+      status: 404,
+      arrayBuffer: async () => new TextEncoder().encode('<Error><Code>NoSuchKey</Code></Error>').buffer,
+    } as any);
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await fileCacheManager.handleLocalCacheRequest(originalUrl, {
+        cacheType: CacheOptionType.IMAGE,
+      });
+
+      expect(result).not.toBeNull();
+      expect(result!.status).toBe(404);
+      expect(result!.headers.get('Cache-Control')).toBe('no-store');
+      expect(fileManager.getAccessUrl).toHaveBeenCalledTimes(1);
+      expect(fileManager.getAccessUrl).toHaveBeenCalledWith(expect.objectContaining({
+        file_key: 'chat/sub/abc123',
+      }));
+
+      const cachePath = fileCacheManager.getLocalPath('chat/sub/abc123', false);
+      await expect(fs.access(cachePath)).rejects.toThrow();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('should self-heal corrupted XML cache files and deduplicate concurrent network fetches', async () => {
+    const originalUrl = 'https://imchat-chatimage.oss-cn-guangzhou.aliyuncs.com/healed_img';
+    const localPath = fileCacheManager.getLocalPath('healed_img', false);
+    await fs.writeFile(localPath, '<?xml version="1.0"?><Error><Code>AccessDenied</Code></Error>');
+
+    const jpegBytes = Buffer.from('ffd8ffe000104a464946', 'hex');
+    jest.mocked(fileManager.getAccessUrl).mockResolvedValue({
+      code: 200,
+      message: 'ok',
+      data: { access_url: 'https://signed.example.com/healed_img?sig=ok' },
+    } as any);
+    jest.mocked(net.fetch).mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => jpegBytes.buffer.slice(jpegBytes.byteOffset, jpegBytes.byteOffset + jpegBytes.byteLength),
+    } as any));
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const [r1, r2] = await Promise.all([
+        fileCacheManager.handleLocalCacheRequest(originalUrl, { cacheType: CacheOptionType.IMAGE }),
+        fileCacheManager.handleLocalCacheRequest(originalUrl, { cacheType: CacheOptionType.IMAGE }),
+      ]);
+
+      expect(r1!.status).toBe(200);
+      expect(r2!.status).toBe(200);
+      expect(r1!.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(fileManager.getAccessUrl).toHaveBeenCalledTimes(1);
+      expect(net.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 

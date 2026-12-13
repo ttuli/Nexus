@@ -136,7 +136,7 @@ export const APP_CONSTANTS = {
     maxImageHeight: 380,
 
     // 头像裁剪上传、视频首帧封面截取、OSS 远端缩略图画质参数
-    imageCompressQuality: 90,
+    imageCompressQuality: 95,
 
     /** 下载取消错误信息 */
     ERR_DOWNLOAD_CANCELLED: 'Download cancelled by user',
