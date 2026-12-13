@@ -86,11 +86,6 @@ const router = createRouter({
             component: () => import('@/src/views/settings/SettingsLayout.vue')
         },
         {
-            path: '/photoViewer',
-            name: '图片查看',
-            component: () => import('@/src/views/viewer/PhotoViewer.vue')
-        },
-        {
             path: '/videoViewer',
             name: '视频播放',
             component: () => import('@/src/views/viewer/VideoViewer.vue')

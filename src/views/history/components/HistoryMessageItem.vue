@@ -84,10 +84,12 @@ import type {
 } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
+import { useHistoryStore } from '@/src/store/history';
 import { createGroupNameResolver } from '@/src/utils/displayName';
 import { formatCallDuration, formatCallMessage, getLastContent } from '@/src/utils/messageConverter';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { openPhotoViewer, openVideoViewer } from '@/src/utils/window';
+import { collectMemoryImages } from '@/src/utils/sessionImages';
 import { fileService } from '@/src/services/fileService';
 import FileMessageBubble from '@/src/views/home/chat/components/Bubble/FileMessageBubble.vue';
 import { ElMessage } from 'element-plus';
@@ -114,6 +116,7 @@ const MEDIA_MAX_WIDTH = 200;
 const MEDIA_MAX_HEIGHT = 160;
 
 const userStore = useUserStore();
+const historyStore = useHistoryStore();
 const isSelf = computed(() => props.message.fromUserId === userStore.userID);
 // 群昵称 > 好友备注 > 用户名
 const resolveName = computed(() => createGroupNameResolver(props.groupId));
@@ -198,14 +201,18 @@ let opening = false;
 /** 双击时第二下单击的 detail 是 2：只认第一下，双击图片不会打开两次 */
 const isRepeatClick = (event: MouseEvent) => event.detail > 1;
 
-/** 与聊天窗口一致：本地原图还在就看本地的，否则经 localcache 取网络原图 */
+/** 与聊天窗口一致：收集当前历史窗口已加载到内存的图片列表并精准定位当前点击项 */
 const openImage = async (event: MouseEvent) => {
-    const msg = mediaMessage.value;
+    const msg = props.message as ILocalImageMessage;
     if (isRepeatClick(event) || opening || !mediaUrl.value) return;
     opening = true;
     try {
-        const src = msg.localPath && await fileService.checkLocalFileExists(msg.localPath) ? msg.localPath : msg.url;
-        await openPhotoViewer([toResourceUrl(src, { cacheType: CacheOptionType.IMAGE })], 0, mediaSize());
+        const { urls, index } = await collectMemoryImages(historyStore.messages, msg);
+        if (urls.length === 0) {
+            ElMessage.error('图片已过期或被清理');
+            return;
+        }
+        await openPhotoViewer(urls, index, mediaSize());
     } catch (e) {
         ElMessage.error('图片已过期或被清理');
         console.error('[HistoryMessageItem] open photo viewer failed:', e);

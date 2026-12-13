@@ -98,7 +98,7 @@ const totalCount = computed(() => props.message.totalCount || props.message.item
         color: var(--text-placeholder, #94a3b8);
     }
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: var(--surface-default, #1e293b);
         border-color: var(--border-color, #334155);
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);

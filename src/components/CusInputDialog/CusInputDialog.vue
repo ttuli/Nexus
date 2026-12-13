@@ -117,8 +117,6 @@ defineExpose({ open });
 </script>
 
 <style lang="scss" scoped>
-@use "@/src/style/_mixins.scss" as *;
-
 .cus-input-dialog-card {
     position: relative;
     background: $bg-card;
@@ -133,7 +131,7 @@ defineExpose({ open });
     animation: dialog-in 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     user-select: none;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
     }
 }

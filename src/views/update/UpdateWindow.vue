@@ -97,7 +97,7 @@ import {
 import updateBgLight from '@/src/assets/background/update-bg-light.png'
 import updateBgDark from '@/src/assets/background/update-bg-dark.png'
 import CusDialog, { DialogResult } from '@/src/components/CusDialog'
-import { theme } from '@/src/composables/useTheme'
+import { isDarkTheme } from '@/src/composables/useTheme'
 import { updateService } from '@/src/services'
 import { signalWindowReady } from '@/src/utils/window'
 import { publicUrl } from '@/src/utils/resourceUrl'
@@ -112,7 +112,7 @@ interface Action {
 }
 
 const icon = publicUrl(APP_ICON.normal)
-const bgImage = computed(() => (theme.value === 'dark' ? updateBgDark : updateBgLight))
+const bgImage = computed(() => (isDarkTheme.value ? updateBgDark : updateBgLight))
 const state = ref<UpdateState | null>(null)
 
 // 状态还没拉到时按「检查中」展示
@@ -257,7 +257,7 @@ onUnmounted(() => {
     color: $color-text-primary;
     user-select: none;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: #0b1120;
     }
 }
@@ -301,7 +301,7 @@ onUnmounted(() => {
         box-shadow: 0 10px 24px rgba(24, 144, 255, 0.24);
         transition: width 0.2s ease, height 0.2s ease;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
         }
     }
@@ -342,7 +342,7 @@ onUnmounted(() => {
             color: $color-primary;
             background: rgba(24, 144, 255, 0.12);
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(60, 154, 232, 0.18);
             }
         }
@@ -415,7 +415,7 @@ onUnmounted(() => {
             overflow: hidden;
             background: rgba(24, 144, 255, 0.14);
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(255, 255, 255, 0.16);
             }
 

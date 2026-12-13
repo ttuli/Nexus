@@ -236,8 +236,6 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-@use "@/src/style/_mixins.scss" as *;
-
 .title {
   font-size: 2.2rem;
   font-weight: 800;

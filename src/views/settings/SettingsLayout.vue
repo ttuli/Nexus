@@ -98,7 +98,7 @@ onMounted(() => {
     z-index: 0;
     background: radial-gradient(90% 80% at 70% 0%, rgba(24, 144, 255, 0.08) 0%, transparent 75%);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         opacity: 0.7;
     }
 }

@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
         border-bottom: 1px solid var(--border-divider, #ececec);
         transition: background-color $transition-base, border-color $transition-base;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: var(--surface-default, #1e293b);
             border-bottom: 1px solid var(--border-color, #334155);
         }
@@ -397,7 +397,7 @@ onBeforeUnmount(() => {
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(30, 41, 59, 0.8);
             }
         }

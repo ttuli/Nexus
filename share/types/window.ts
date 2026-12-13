@@ -64,6 +64,12 @@ export interface HistoryWindowConfig {
     sessionKey: string;
 }
 
+/** 图片查看窗口参数：经主进程 WINDOW_GET_DATA 拉取，窗口已打开时经 WINDOW_DATA 原地更新 */
+export interface PhotoViewerWindowData {
+    urls: string[];
+    index: number;
+}
+
 /** 让主窗口定位到某条消息（历史消息窗口双击时发出，经主进程转发给主窗口） */
 export interface MessageJumpTarget {
     sessionKey: string;

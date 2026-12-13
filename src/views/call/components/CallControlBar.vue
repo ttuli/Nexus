@@ -168,7 +168,7 @@ const speakerTooltip = computed(() => (props.isSpeakerMuted ? '开启声音' : '
     }
   }
 
-  [data-theme='dark'] & {
+  [data-color-scheme='dark'] & {
     background-color: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.08);
     color: #f8fafc;

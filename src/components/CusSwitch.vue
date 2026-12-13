@@ -81,7 +81,7 @@ const toggle = () => {
         transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background-color: var(--border-color, #334155);
         }
     }

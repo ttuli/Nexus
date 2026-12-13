@@ -647,7 +647,7 @@ $morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
     cursor: grabbing !important;
   }
 
-  [data-theme='dark'] & {
+  [data-color-scheme='dark'] & {
     background: var(--bg-card, #1e293b);
     border-color: var(--border-color, #334155);
     box-shadow:
@@ -839,7 +839,7 @@ $morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
       background: rgba(34, 197, 94, 0.12);
       color: #16a34a;
 
-      [data-theme='dark'] & {
+      [data-color-scheme='dark'] & {
         background: rgba(34, 197, 94, 0.18);
         color: #4ade80;
       }
@@ -849,7 +849,7 @@ $morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
       background: rgba(245, 158, 11, 0.14);
       color: #d97706;
 
-      [data-theme='dark'] & {
+      [data-color-scheme='dark'] & {
         color: #fbbf24;
       }
     }
@@ -1062,7 +1062,7 @@ $morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
     transform: scale(1);
   }
 
-  [data-theme='dark'] & {
+  [data-color-scheme='dark'] & {
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42);
   }
 }
@@ -1167,7 +1167,7 @@ $morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
     background: #1e293b;
     color: #f8fafc;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
       background: #334155;
       color: #f8fafc;
     }

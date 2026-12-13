@@ -1,3 +1,8 @@
+// ==============================
+// 全局 SCSS 变量与主题变量别名（通过 vite.config.ts 自动注入到所有 SCSS）
+// 动态色值底层指向 src/style/themes/ 输出的同名 CSS 变量
+// ==============================
+
 // 字体
 $font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 $font-size-sm: 12px;
@@ -61,17 +66,10 @@ $spacing-xl: 32px;
 $transition-base: 0.3s ease;
 
 // 状态颜色
-$color-success: #52c41a;
-$color-warning: #faad14;
-$color-error: #ff4d4f;
+$color-success: var(--color-success);
+$color-warning: var(--color-warning);
+$color-error: var(--color-error);
 
 // 角色颜色
 $color-owner: #f5a623;
 $color-admin: #409EFF;
-
-// Mixins
-@mixin ellipsis {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}

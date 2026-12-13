@@ -89,6 +89,11 @@ export function setupWindowIpcHandlers(manager: WindowManager): void {
         manager.notifyWindowReady(event.sender.id);
     });
 
+    // 独立入口窗口挂载时拉取本次打开的初始 data
+    ipcMain.handle(IpcChannels.WINDOW_GET_DATA, (event: IpcMainInvokeEvent) => {
+        return manager.getWindowData(event.sender.id) ?? null;
+    });
+
     // 检查窗口是否焦点状态 (invoke)
     ipcMain.handle(IpcChannels.WINDOW_IS_FOCUSED, (event) => {
         try {

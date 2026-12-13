@@ -283,9 +283,9 @@ const handleRegister = async (): Promise<void> => {
       showCancel: false,
       confirmText: '去登录',
       content: () => h('div', { style: 'text-align: center;' }, [
-        h('p', { style: 'margin-bottom: 12px; color: var(--color-text-secondary);' }, '请记住您的账号'),
+        h('p', { style: 'margin-bottom: 12px; color: var(--text-secondary);' }, '请记住您的账号'),
         h('div', { style: 'display: flex; align-items: center; justify-content: center; gap: 8px;' }, [
-          h('span', { style: 'font-weight: 600; font-size: 24px; color: var(--color-text-primary); letter-spacing: 1px;' }, String(res.data.id)),
+          h('span', { style: 'font-weight: 600; font-size: 24px; color: var(--text-primary); letter-spacing: 1px;' }, String(res.data.id)),
           h(CopyButtonComponent, { text: String(res.data.id) })
         ])
       ]),
@@ -319,8 +319,6 @@ const showPrivacy = (e: Event): void => {
 </script>
 
 <style scoped lang="scss">
-@use "@/src/style/_mixins.scss" as *;
-
 .register-form {
   @include form-layout;
   gap: 8px; // Overriding form-layout gap
@@ -411,7 +409,7 @@ const showPrivacy = (e: Event): void => {
 .custom-copy-btn {
   background: transparent;
   border: none;
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   cursor: pointer;
   padding: 8px;
   display: flex;
@@ -424,7 +422,7 @@ const showPrivacy = (e: Event): void => {
   &:hover {
     transform: scale(1.1);
     background-color: rgba(150, 150, 150, 0.15);
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   &:active {

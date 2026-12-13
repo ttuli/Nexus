@@ -265,7 +265,7 @@ const redial = () => {
   }
 
   /* ==================== 暗色主题适配 ==================== */
-  [data-theme='dark'] & {
+  [data-color-scheme='dark'] & {
     --phone-shell-bg: linear-gradient(180deg, #273549 0%, #1d283a 100%);
     --phone-shell-border: #3c4d64;
     --phone-shell-highlight: rgba(255, 255, 255, 0.07);

@@ -74,7 +74,7 @@ defineEmits<{
     border: 1px solid $color-border;
     margin: 0 auto;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: rgba(255, 255, 255, 0.06);
     }
 }
@@ -110,7 +110,7 @@ defineEmits<{
         color: $color-primary;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: rgba(255, 255, 255, 0.1);
             box-shadow: none;
         }

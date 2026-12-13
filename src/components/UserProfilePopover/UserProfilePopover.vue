@@ -391,7 +391,7 @@ onBeforeUnmount(() => {
     will-change: transform, opacity;
     contain: layout style paint;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: $bg-card;
         border-color: $color-border;
         box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
     border-top: 1px solid $color-border-divider;
     background: var(--surface-default, #ffffff);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: $bg-card;
     }
 

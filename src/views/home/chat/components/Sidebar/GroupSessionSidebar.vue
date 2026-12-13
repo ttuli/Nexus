@@ -394,7 +394,7 @@ const confirmQuitGroup = async () => {
             .action-btn {
                 &.danger {
                     color: $color-error;
-                    border-color: rgba($color-error, 0.2);
+                    border-color: rgba(var(--color-error-rgb), 0.2);
 
                     &:hover:not(:disabled) {
                         color: #ffffff;

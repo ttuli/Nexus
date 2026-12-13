@@ -186,6 +186,13 @@ onMounted(async () => {
         console.error('[Home] load local sessions failed:', e);
     }
 
+        // 预热联系人面板的懒加载 chunk，首次切换 tab 不再等待加载
+    void import('@/src/views/home/contact/components/ContactSidebar.vue');
+    void import('@/src/views/home/contact/ValidationMessages.vue');
+    void import('@/src/views/home/contact/FriendDetail.vue');
+    void import('@/src/views/home/contact/GroupDetail.vue');
+    void import('@/src/components/BlankPage.vue');
+
     // 本地数据就绪即显示窗口，不阻塞在远端资源上
     signalWindowReady()
 
@@ -198,13 +205,6 @@ onMounted(async () => {
     // 冷启动补投：登录前对方可能已拨入且仍在振铃窗口内。
     // 服务端已复核主叫在线与剩余振铃时间，命中即由 wsCallListener 拉起接听界面
     void callService.queryPending()
-
-    // 预热联系人面板的懒加载 chunk，首次切换 tab 不再等待加载
-    void import('@/src/views/home/contact/components/ContactSidebar.vue');
-    void import('@/src/views/home/contact/ValidationMessages.vue');
-    void import('@/src/views/home/contact/FriendDetail.vue');
-    void import('@/src/views/home/contact/GroupDetail.vue');
-    void import('@/src/components/BlankPage.vue');
 });
 onUnmounted(() => {
     // 会话变更已在各自发生处即时落盘，退出无需再全量保存，此处仅做清理。

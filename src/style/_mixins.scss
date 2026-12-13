@@ -1,4 +1,4 @@
-@use "./constant" as *;
+@use './variables' as *;
 
 // 1. 图标按钮（如复制按钮、密码可见切换按钮）
 @mixin icon-button($size: 36px) {
@@ -123,4 +123,11 @@
     background-color: #cc0000;
     color: #ffffff;
   }
+}
+
+// 7. 单行文本省略
+@mixin ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

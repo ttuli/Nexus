@@ -7,6 +7,7 @@
 import { ipcService } from '../ipcService'
 import { IpcChannels } from '@shared/types'
 import { useSessionStore } from '@/src/store/session'
+import { applyThemeToDom, isValidTheme } from '@/src/composables/useTheme'
 
 export function initWindowListener(): void {
     ipcService.on(IpcChannels.WINDOW_STATE, (_event, state) => {
@@ -21,6 +22,8 @@ export function initWindowListener(): void {
     })
 
     ipcService.on(IpcChannels.THEME_SYNC, (_event, theme) => {
-        document.documentElement.setAttribute('data-theme', theme)
+        if (isValidTheme(theme)) {
+            applyThemeToDom(theme)
+        }
     })
 }

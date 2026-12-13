@@ -492,7 +492,7 @@ const handleClose = () => {
     background: rgba(24, 144, 255, 0.05);
     border: 1px solid rgba(24, 144, 255, 0.16);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: rgba(23, 125, 220, 0.1);
         border-color: rgba(60, 154, 232, 0.24);
     }

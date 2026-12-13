@@ -29,10 +29,11 @@ import { ILocalImageMessage } from '@shared/types/chatMessage';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { calcMediaWrapperStyle } from '@/src/utils/mediaUtils';
 import { CacheOptionType, ImTypes } from '@shared/types';
-import { fileService } from '@/src/services/fileService';
 import { openPhotoViewer } from '@/src/utils/window';
+import { collectMemoryImages } from '@/src/utils/sessionImages';
 import { ElMessage } from 'element-plus';
 import { useUserStore } from '@/src/store/user';
+import { useMessageStore } from '@/src/store/message';
 import { messageService } from '@/src/services/messageService';
 
 interface Props {
@@ -42,6 +43,7 @@ interface Props {
 const props = defineProps<Props>();
 
 const userStore = useUserStore();
+const messageStore = useMessageStore();
 const isSelf = computed(() => props.message.fromUserId === userStore.userID);
 
 const isError = ref(false);
@@ -98,24 +100,28 @@ const handleImageError = async () => {
     }
 };
 
+let openingViewer = false;
+
 const handleClick = async () => {
-    if (isError.value || !isFinishing.value) return;
+    if (isError.value || !isFinishing.value || openingViewer) return;
 
     const initialSize = props.message.width && props.message.height 
         ? { width: props.message.width, height: props.message.height } 
         : undefined;
 
+    openingViewer = true;
     try {
-        if (props.message.localPath && await fileService.checkLocalFileExists(props.message.localPath)) {
-            await openPhotoViewer([toResourceUrl(props.message.localPath, { cacheType: CacheOptionType.IMAGE })], 0, initialSize);
+        const { urls, index } = await collectMemoryImages(messageStore.messages, props.message);
+        if (urls.length === 0) {
+            ElMessage.error('图片已过期或被清理');
             return;
         }
-        await openPhotoViewer([toResourceUrl(props.message.url,{
-            cacheType: CacheOptionType.IMAGE
-        })], 0, initialSize);
+        await openPhotoViewer(urls, index, initialSize);
     } catch (e) {
         ElMessage.error('图片已过期或被清理')
         console.error('[ImageBubble] Failed to open photo viewer:', e);
+    } finally {
+        openingViewer = false;
     }
 };
 </script>

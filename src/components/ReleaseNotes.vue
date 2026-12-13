@@ -145,7 +145,7 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
             background: transparent;
         }
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             &::-webkit-scrollbar-thumb {
                 background-color: rgba(148, 163, 184, 0.28);
 

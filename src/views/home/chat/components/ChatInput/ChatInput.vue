@@ -240,7 +240,7 @@ defineExpose({
         font-size: 14px;
         backdrop-filter: blur(2px);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background-color: rgba(30, 41, 59, 0.8);
         }
     }
@@ -304,7 +304,7 @@ defineExpose({
             font-size: 12px;
             line-height: 1.4;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(255, 255, 255, 0.08);
             }
 

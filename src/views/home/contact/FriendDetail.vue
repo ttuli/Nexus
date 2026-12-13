@@ -609,7 +609,7 @@ watch(userId, (newId) => {
                 width: 100%;
                 height: 36px;
                 border-radius: 8px;
-                border: 1px solid rgba($color-error, 0.25);
+                border: 1px solid rgba(var(--color-error-rgb), 0.25);
                 background-color: $bg-card;
                 color: $color-error;
                 font-size: 13px;

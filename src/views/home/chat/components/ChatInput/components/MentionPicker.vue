@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
     user-select: none;
     -webkit-app-region: no-drag;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: $bg-card;
         border-color: $color-border;
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
             font-size: 15px;
             font-weight: $font-weight-semibold;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(60, 154, 232, 0.24);
                 color: $color-primary-light;
             }

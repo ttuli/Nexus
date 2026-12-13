@@ -60,7 +60,7 @@ const emit = defineEmits<{
     background: var(--surface-default, #ffffff);
     border-bottom: 1px solid var(--border-divider, #ececec);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: var(--surface-default, #1e293b);
         border-bottom: 1px solid var(--border-color, #334155);
     }

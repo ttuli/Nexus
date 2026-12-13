@@ -1,0 +1,78 @@
+// ------------------------------
+// Light Theme (Default)
+// ------------------------------
+$tokens: (
+    // Brand Colors
+    color-primary: #1890ff,
+    color-primary-rgb: (24, 144, 255),
+    color-primary-dark: #096dd9,
+    color-primary-light: #40a9ff,
+    color-primary-bg: #f0f7ff,
+
+    // Status Colors
+    color-success: #52c41a,
+    color-warning: #faad14,
+    color-error: #ff4d4f,
+    color-error-rgb: (255, 77, 79),
+
+    // Text Colors
+    text-title: #0f172a,
+    text-primary: #1e293b,
+    text-secondary: #64748b,
+    text-placeholder: #94a3b8,
+    text-disabled: #cbd5e1,
+
+    // Background Colors
+    bg-body: #f4f6f8,
+    bg-chat: #f3f5f8,
+    bg-card: #ffffff,
+    bg-list: #ffffff,
+    bg-overlay: rgba(0, 0, 0, 0.4),
+    bg-auth: #f0f7ff,
+    // 默认使用纯色侧边栏（Win10 / 未启用原生毛玻璃的安全回退）；Win11 22H2+ 原生 acrylic 见下方 $acrylic
+    bg-sidebar: #eef1f5,
+    bg-sidebar-hover: rgba(15, 23, 42, 0.06),
+    sidebar-blur: none,
+    sidebar-border: var(--border-color),
+    surface-default: #ffffff,
+    surface-subtle: #f8fafc,
+    icon-filter: none,
+
+    // Interactive Backgrounds
+    bg-hover: #f1f5f9,
+    bg-active: #e2e8f0,
+    bg-disabled: #f8fafc,
+
+    // Border Colors
+    border-color: #e2e8f0,
+    border-divider: #e5e7eb,
+    border-hover: #1890ff,
+
+    // Shadows
+    shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05),
+    shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08),
+    shadow-card: 0 4px 20px rgba(0, 0, 0, 0.05),
+    shadow-primary: 0 4px 12px rgba(24, 144, 255, 0.2),
+
+    // Scrollbar
+    scrollbar-thumb-thin: rgba(0, 0, 0, 0.14),
+    scrollbar-thumb-thin-hover: rgba(0, 0, 0, 0.26),
+    scrollbar-thumb: rgba(0, 0, 0, 0.2),
+    scrollbar-thumb-hover: rgba(0, 0, 0, 0.35),
+    scrollbar-thumb-thick: rgba(0, 0, 0, 0.25),
+    scrollbar-thumb-thick-hover: rgba(0, 0, 0, 0.4),
+
+    // Tooltip
+    tooltip-bg: #303133,
+    tooltip-border: #303133,
+    tooltip-text: #ffffff,
+    tooltip-shadow: 0 4px 14px rgba(0, 0, 0, 0.18),
+);
+
+// Windows 11 22H2+ 原生 Acrylic 窗口浅色模式下启用磨砂玻璃侧边栏
+$acrylic: (
+    bg-sidebar: rgba(236, 236, 236, 0.4),
+    bg-sidebar-hover: rgba(255, 255, 255, 0.55),
+    sidebar-blur: blur(20px),
+    sidebar-border: transparent,
+);

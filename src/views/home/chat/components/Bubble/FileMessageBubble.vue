@@ -476,7 +476,7 @@ const handleClick = async () => {
         transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
         pointer-events: none;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: #0f172a;
             border-color: #334155;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
@@ -503,14 +503,14 @@ const handleClick = async () => {
             border-radius: 999px;
             background-color: #cbd5e1;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background-color: #475569;
             }
 
             &.is-accent {
                 background-color: #93c5fd;
 
-                [data-theme='dark'] & {
+                [data-color-scheme='dark'] & {
                     background-color: #3b82f6;
                 }
             }
@@ -535,7 +535,7 @@ const handleClick = async () => {
             line-height: 1;
             color: #2563eb;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(37, 99, 235, 0.16);
                 border-color: rgba(59, 130, 246, 0.35);
                 color: #93c5fd;
@@ -559,7 +559,7 @@ const handleClick = async () => {
         .mock-seg.is-accent {
             background-color: #6ee7b7;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background-color: rgba(16, 185, 129, 0.7);
             }
         }
@@ -569,7 +569,7 @@ const handleClick = async () => {
             border-color: #a7f3d0;
             color: #059669;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(16, 185, 129, 0.16);
                 border-color: rgba(16, 185, 129, 0.35);
                 color: #6ee7b7;
@@ -606,7 +606,7 @@ const handleClick = async () => {
         transform: translate(0, 0) rotate(0deg);
         transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.38));
         }
 
@@ -620,7 +620,7 @@ const handleClick = async () => {
                 stroke: #e2e8f0;
                 transition: stroke 0.3s ease, fill 0.2s ease;
 
-                [data-theme='dark'] & {
+                [data-color-scheme='dark'] & {
                     fill: #1e293b;
                     stroke: #334155;
                 }
@@ -631,7 +631,7 @@ const handleClick = async () => {
                 stroke: #e2e8f0;
                 transition: stroke 0.3s ease, fill 0.2s ease;
 
-                [data-theme='dark'] & {
+                [data-color-scheme='dark'] & {
                     fill: #273449;
                     stroke: #334155;
                 }
@@ -693,7 +693,7 @@ const handleClick = async () => {
             color 0.28s ease-out,
             box-shadow 0.28s ease-out;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: rgba(37, 99, 235, 0.18);
             color: #60a5fa;
         }
@@ -713,7 +713,7 @@ const handleClick = async () => {
         color: #ffffff;
         box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: #2563eb;
             color: #ffffff;
         }
@@ -724,7 +724,7 @@ const handleClick = async () => {
         background: #ecfdf5;
         color: #10b981;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: rgba(16, 185, 129, 0.16);
             color: #34d399;
         }
@@ -735,7 +735,7 @@ const handleClick = async () => {
         color: #ffffff;
         box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: #10b981;
             color: #ffffff;
         }
@@ -758,7 +758,7 @@ const handleClick = async () => {
         background: #fef2f2;
         color: #ef4444;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: rgba(239, 68, 68, 0.16);
             color: #f87171;
         }
@@ -811,7 +811,7 @@ const handleClick = async () => {
         .base-icon {
             color: #2563eb;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 color: #93c5fd;
             }
         }
@@ -880,7 +880,7 @@ const handleClick = async () => {
             word-break: break-all;
             transition: color 0.25s ease-out;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 color: var(--text-title, #f8fafc);
             }
         }
@@ -893,7 +893,7 @@ const handleClick = async () => {
             color: var(--text-secondary, #64748b);
             transition: color 0.2s ease;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 color: var(--text-secondary, #94a3b8);
             }
 
@@ -907,7 +907,7 @@ const handleClick = async () => {
     &.status-undownloaded:hover .file-meta .file-name {
         color: #2563eb;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             color: #60a5fa;
         }
     }
@@ -915,7 +915,7 @@ const handleClick = async () => {
     &.status-downloaded:hover .file-meta .file-name {
         color: #059669;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             color: #34d399;
         }
     }
@@ -924,7 +924,7 @@ const handleClick = async () => {
         .file-name {
             color: #2563eb;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 color: #60a5fa;
             }
         }
@@ -933,7 +933,7 @@ const handleClick = async () => {
             color: #2563eb;
             font-weight: 600;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 color: #60a5fa;
             }
         }

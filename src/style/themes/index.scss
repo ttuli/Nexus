@@ -1,0 +1,27 @@
+// ==============================
+// Multi-Theme Registry
+// ------------------------------
+// 新增主题步骤：
+// 1. 在 src/style/themes/ 下新建 _<theme-name>.scss，定义同名 $tokens（及可选 $acrylic）
+// 2. 在下方 @use 引入并注册到 $themes Map（键名即 data-theme 属性值）
+// 3. 在 src/composables/useTheme.ts 的 THEME_LIST 中登记同 id 的主题元信息
+//
+// 编译期会自动校验所有主题的 $tokens 键名与默认主题完全一致，漏配或拼写错误会直接报错。
+// ==============================
+
+@use './engine' as engine;
+@use './light' as light;
+@use './dark' as dark;
+
+$themes: (
+    light: (
+        tokens: light.$tokens,
+        acrylic: light.$acrylic,
+    ),
+    dark: (
+        tokens: dark.$tokens,
+        acrylic: dark.$acrylic,
+    ),
+);
+
+@include engine.register-themes($themes, light);

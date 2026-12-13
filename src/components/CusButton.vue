@@ -40,8 +40,6 @@ const handleClick = () => {
 </script>
 
 <style lang="scss" scoped>
-@use "@/src/style/_mixins.scss" as *;
-
 .custom-button {
   -webkit-app-region: no-drag;
   display: flex;

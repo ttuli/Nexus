@@ -32,12 +32,18 @@ class WindowManager {
    */
   public CreateWindow(config: CreateWindowRequest): void {
     try {
-      const wc: WindowConfig | undefined = configs.get(config.key);
+      const template: WindowConfig | undefined = configs.get(config.key);
 
-      if (!wc) {
+      if (!template) {
         console.error(`Invalid window key: ${config.key}`);
         return;
       }
+
+      // 每次打开拷贝独立配置，避免把本次的 windowSize / data 写回全局模板污染下一次打开
+      const wc: WindowConfig = {
+        ...template,
+        ...(template.webPreferences ? { webPreferences: { ...template.webPreferences } } : {}),
+      };
 
       // 如果是 home 窗口，创建托盘
       if (wc.key === WindowKey.Home) {
@@ -74,10 +80,10 @@ class WindowManager {
         wc.height = config.windowSize.height;
       }
 
-      // 合并数据
+      // 合并数据（不继承上次关闭窗口残留的旧数据）
       if (config.data !== undefined) {
         wc.data = {
-          ...wc.data,
+          ...template.data,
           ...config.data,
         };
       }
@@ -145,6 +151,7 @@ class WindowManager {
       let {
         key,
         url,
+        htmlFile,
         data,
         width: defaultWidth = WINDOW_DEFAULTS.width,
         height: defaultHeight = WINDOW_DEFAULTS.height,
@@ -249,8 +256,8 @@ class WindowManager {
         window.webContents.openDevTools({ mode: 'detach' });
       }
 
-      // 加载页面（将 data 作为 query 参数传递）
-      this.loadWindowContent(window, url, data);
+      // 加载页面（独立 htmlFile 入口走 WINDOW_GET_DATA 拉取初始 data；主 SPA 窗口经 query 传递）
+      this.loadWindowContent(window, url, data, htmlFile);
       return window;
     } catch (error) {
       console.error(`Failed to create window "${config.key}":`, error);
@@ -268,7 +275,13 @@ class WindowManager {
     if (managed) managed.data = config.data;
 
     if (this.pendingReadyWindows.has(window.webContents.id)) {
-      this.loadWindowContent(window, config.url, config.data);
+      if (config.htmlFile) {
+        // 独立入口窗口挂载时会通过 WINDOW_GET_DATA 拉取最新 managed.data；
+        // 若恰好已拉取完但尚未发出 WINDOW_READY，再补推一次 WINDOW_DATA 确保不丢更新
+        window.webContents.send(IpcChannels.WINDOW_DATA, config.data);
+      } else {
+        this.loadWindowContent(window, config.url, config.data);
+      }
       return;
     }
     window.webContents.send(IpcChannels.WINDOW_DATA, config.data);
@@ -386,13 +399,18 @@ class WindowManager {
       }
     };
 
-    // 窗口真正关闭时清理
+    // 窗口真正关闭时清理，彻底释放主进程侧的监听与数据引用
     const onClosed = () => {
       if (readyTimeout) {
         clearTimeout(readyTimeout);
       }
       this.pendingReadyWindows.delete(webContentsId);
-      this.windows.delete(key);
+      const managed = this.windows.get(key);
+      if (managed) {
+        managed.data = undefined;
+        managed.cleanup?.();
+        this.windows.delete(key);
+      }
       // 调用配置钩子
       if (windowConfig.hooks?.onClosed) {
         try { windowConfig.hooks.onClosed(this); } catch (e) { console.error(e); }
@@ -443,8 +461,30 @@ class WindowManager {
   /**
    * 加载窗口内容
    */
-  private loadWindowContent(window: BrowserWindow, url: string, data?: Record<string, any>): void {
+  private loadWindowContent(
+    window: BrowserWindow,
+    url: string,
+    data?: Record<string, any>,
+    htmlFile?: string,
+  ): void {
     try {
+      // 独立轻量页面入口（如 photo-viewer.html）：直接加载对应 HTML，数据通过 WINDOW_GET_DATA 拉取，
+      // 既不加载主 SPA 的重依赖，也避免长图片列表撑爆 URL query
+      if (htmlFile) {
+        if (process.env['VITE_DEV_SERVER_URL']) {
+          const entryUrl = new URL(htmlFile, process.env['VITE_DEV_SERVER_URL']).toString();
+          window.loadURL(entryUrl).catch((error) => {
+            console.error(`Failed to load entry URL "${entryUrl}":`, error);
+          });
+        } else {
+          const entryFile = path.join(__dirname, '../dist', htmlFile);
+          window.loadFile(entryFile).catch((error) => {
+            console.error(`Failed to load entry file "${entryFile}":`, error);
+          });
+        }
+        return;
+      }
+
       // 生产环境加载构建产物 dist/index.html（与 dist-electron 同级，打包进 asar 的也只有这两个目录）；
       // 仓库根目录的 index.html 是 Vite 开发入口，经 file:// 加载会白屏
       const baseUrl = process.env['VITE_DEV_SERVER_URL']
@@ -645,6 +685,18 @@ class WindowManager {
    */
   public hideTrayMenu(): void {
     this.trayMenu.hide();
+  }
+
+  /**
+   * 获取指定 webContents 对应的窗口初始数据（供独立 HTML 入口通过 WINDOW_GET_DATA 拉取）
+   */
+  public getWindowData(webContentsId: number): Record<string, any> | undefined {
+    for (const managed of this.windows.values()) {
+      if (this.isValidWindow(managed.window) && managed.window.webContents.id === webContentsId) {
+        return managed.data;
+      }
+    }
+    return undefined;
   }
 
   /**

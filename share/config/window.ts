@@ -7,6 +7,8 @@ import { WindowKey } from './windowKeys';
 export interface WindowSpec {
     key: WindowKey;
     url: string;
+    /** 独立 HTML 入口文件名（位于项目根 / 打包后 dist/ 下）；配置后不走主 SPA index.html */
+    htmlFile?: string;
     parentId?: WindowKey;
     width?: number;
     height?: number;
@@ -150,6 +152,7 @@ export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
     [WindowKey.PhotoViewer]: {
         key: WindowKey.PhotoViewer,
         url: '/photoViewer',
+        htmlFile: 'photo-viewer.html',
         modal: false,
         frame: false,
         resizable: true,
@@ -157,7 +160,9 @@ export const WINDOW_SPECS: Record<WindowKey, WindowSpec> = {
         height: 600,
         minWidth: 400,
         minHeight: 300,
-        backgroundColor: '#00000000', // Transparent for custom background
+        backgroundColor: '#121212',
+        // 窗口已打开时再点其他图片：原地切换图片与会话图片列表，关闭窗口则彻底销毁释放渲染进程
+        updateOnReopen: true,
         webPreferences: {
             webSecurity: true,
         },

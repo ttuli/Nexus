@@ -45,8 +45,20 @@ export async function openPhotoViewer(urls: string[], index = 0, initialSize?: {
         try {
             const size = await new Promise<{ width: number; height: number }>((resolve, reject) => {
                 const img = new Image();
-                img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-                img.onerror = reject;
+                const cleanup = () => {
+                    img.onload = null;
+                    img.onerror = null;
+                    img.src = '';
+                };
+                img.onload = () => {
+                    const result = { width: img.naturalWidth, height: img.naturalHeight };
+                    cleanup();
+                    resolve(result);
+                };
+                img.onerror = (err) => {
+                    cleanup();
+                    reject(err);
+                };
                 img.src = url;
             });
             windowSize = calcViewerSize(size.width, size.height);

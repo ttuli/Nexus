@@ -489,7 +489,7 @@ defineExpose({
             user-select: none;
             cursor: default;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: rgba(60, 154, 232, 0.24);
                 color: $color-primary-light;
             }

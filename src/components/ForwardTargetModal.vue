@@ -364,7 +364,7 @@ $border-color: var(--border-divider, #e5e6eb);
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
         transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background-color: var(--bg-hover, #334155);
             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
         }
@@ -475,7 +475,7 @@ $border-color: var(--border-divider, #e5e6eb);
     background-color: var(--bg-body, #f8fafc);
     user-select: none;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background-color: rgba(15, 23, 42, 0.35);
     }
 

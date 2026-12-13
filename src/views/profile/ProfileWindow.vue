@@ -622,7 +622,7 @@ onMounted(async () => {
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
             transition: all 0.18s ease;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background: $bg-card;
             }
 
@@ -685,7 +685,7 @@ onMounted(async () => {
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
         transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             background: $bg-card;
         }
 

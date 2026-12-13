@@ -1,0 +1,82 @@
+@use 'sass:list';
+@use 'sass:map';
+
+// ------------------------------
+// 跨主题共享的基础结构变量（各主题默认继承，也可在主题 $tokens 中同名覆写）
+// ------------------------------
+$base-tokens: (
+    radius-sm: 4px,
+    radius-md: 8px,
+    radius-lg: 12px,
+    radius-full: 9999px,
+);
+
+/// 将 Sass Map 输出为同名 CSS 自定义属性（--key: value）
+@mixin emit-tokens($tokens) {
+    @each $key, $value in $tokens {
+        --#{$key}: #{$value};
+    }
+}
+
+/// 编译期校验：确保每个主题都定义了完全一致的变量名集合（防止漏配或拼写错误）
+/// 允许主题额外覆写 $base-tokens 中已声明的同名基础变量
+@mixin validate-theme($theme-name, $tokens, $schema-keys) {
+    @each $key in $schema-keys {
+        @if not map.has-key($tokens, $key) {
+            @error "Theme '#{$theme-name}' is missing required token '--#{$key}'.";
+        }
+    }
+
+    @each $key in map.keys($tokens) {
+        @if not list.index($schema-keys, $key) and not map.has-key($base-tokens, $key) {
+            @error "Theme '#{$theme-name}' defines unknown token '--#{$key}'. Add it to all themes or $base-tokens.";
+        }
+    }
+}
+
+/// 批量注册多主题：
+/// 1. 在 :root 输出基础结构变量与默认主题变量作为回退
+/// 2. 为每个主题按 :root[data-theme='<name>'] 输出同名变量
+/// 3. 为声明了 acrylic 覆写的主题输出 Win11 原生毛玻璃侧边栏变量
+@mixin register-themes($themes, $default-theme) {
+    @if not map.has-key($themes, $default-theme) {
+        @error "Default theme '#{$default-theme}' is not registered in $themes.";
+    }
+
+    $default-config: map.get($themes, $default-theme);
+    $default-tokens: map.get($default-config, tokens);
+    $schema-keys: map.keys($default-tokens);
+
+    // 默认回退（未设置 data-theme 属性时仍生效）
+    :root {
+        @include emit-tokens($base-tokens);
+        @include emit-tokens($default-tokens);
+    }
+
+    // 按主题名输出同名 CSS 变量
+    @each $name, $config in $themes {
+        $tokens: map.get($config, tokens);
+        @include validate-theme($name, $tokens, $schema-keys);
+
+        :root[data-theme='#{$name}'] {
+            @include emit-tokens($tokens);
+        }
+    }
+
+    // Windows 11 22H2+ 原生 Acrylic 窗口毛玻璃侧边栏覆写（置于所有主题之后且权重更高）
+    @each $name, $config in $themes {
+        $acrylic: map.get($config, acrylic);
+        @if $acrylic and list.length(map.keys($acrylic)) > 0 {
+            @if $name == $default-theme {
+                :root[data-backdrop='acrylic']:not([data-theme]),
+                :root[data-backdrop='acrylic'][data-theme='#{$name}'] {
+                    @include emit-tokens($acrylic);
+                }
+            } @else {
+                :root[data-backdrop='acrylic'][data-theme='#{$name}'] {
+                    @include emit-tokens($acrylic);
+                }
+            }
+        }
+    }
+}

@@ -160,8 +160,6 @@ defineExpose({ open })
 </script>
 
 <style lang="scss" scoped>
-@use "@/src/style/_mixins.scss" as *;
-
 .update-prompt-card {
     position: relative;
     width: 448px;
@@ -177,7 +175,7 @@ defineExpose({ open })
     border: 1px solid var(--border-color, #e2e8f0);
     box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: var(--bg-card, #1e293b);
         border-color: var(--border-color, #334155);
         box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
@@ -201,7 +199,7 @@ defineExpose({ open })
         background: radial-gradient(120% 90% at 15% 0%, rgba(82, 196, 26, 0.15) 0%, rgba(82, 196, 26, 0.03) 55%, transparent 100%);
     }
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         opacity: 0.72;
     }
 }
@@ -231,7 +229,7 @@ defineExpose({ open })
         align-items: center;
         justify-content: center;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
         }
 
@@ -255,7 +253,7 @@ defineExpose({ open })
             border: 2px solid var(--surface-default, #ffffff);
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 border-color: var(--bg-card, #1e293b);
             }
 
@@ -348,7 +346,7 @@ defineExpose({ open })
         background: var(--bg-body, #f4f6f8);
         overflow: hidden;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             border-color: var(--border-color, #334155);
         }
 
@@ -361,7 +359,7 @@ defineExpose({ open })
             background: var(--surface-subtle, #f8fafc);
             flex-shrink: 0;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 border-bottom-color: var(--border-color, #334155);
             }
 
@@ -411,7 +409,7 @@ defineExpose({ open })
     gap: 12px;
     flex-shrink: 0;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         border-top-color: var(--border-color, #334155);
     }
 

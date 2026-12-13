@@ -168,7 +168,7 @@ import {
 } from 'reicon-vue';
 import SkyToggle from './SkyToggle.vue';
 import StorageMigrationModal from './StorageMigrationModal.vue';
-import { theme, setTheme } from '@/src/composables/useTheme';
+import { isDarkTheme, setTheme } from '@/src/composables/useTheme';
 import { settingService } from '@/src/services';
 import { formatFileSize } from '@/src/utils/fileFormat';
 import type {
@@ -177,7 +177,7 @@ import type {
     StorageMigrationResult,
 } from '@shared/types/settings';
 
-const isDark = computed(() => theme.value === 'dark');
+const isDark = isDarkTheme;
 
 const storageInfo = ref<StorageInfo>({
     activePath: '加载中...',
@@ -518,7 +518,7 @@ onUnmounted(() => {
     background: rgba(250, 173, 20, 0.1);
     color: #92400e;
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         color: #fcd34d;
         background: rgba(245, 158, 11, 0.12);
         border-color: rgba(245, 158, 11, 0.32);
@@ -530,7 +530,7 @@ onUnmounted(() => {
         flex-shrink: 0;
         color: #d97706;
 
-        [data-theme='dark'] & {
+        [data-color-scheme='dark'] & {
             color: #fbbf24;
         }
     }

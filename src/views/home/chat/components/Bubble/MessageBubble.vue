@@ -503,14 +503,14 @@ const handleQuoteClick = () => {
             transition: background-color 0.15s ease;
             box-sizing: border-box;
 
-            [data-theme='dark'] & {
+            [data-color-scheme='dark'] & {
                 background-color: rgba(255, 255, 255, 0.08);
             }
 
             &:hover:not(.is-recalled) {
                 background-color: rgba(0, 0, 0, 0.08);
 
-                [data-theme='dark'] & {
+                [data-color-scheme='dark'] & {
                     background-color: rgba(255, 255, 255, 0.13);
                 }
             }

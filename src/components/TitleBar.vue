@@ -35,7 +35,7 @@ import { Minus, AspectRatioSquare, ExitFullscreenSquare, X, WifiOff } from 'reic
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 import { windowService, websocketService } from '@/src/services';
 import { ConnectionState } from '@shared/types';
-import { theme as globalTheme } from '@/src/composables/useTheme';
+import { isDarkTheme } from '@/src/composables/useTheme';
 
 const props = withDefaults(
     defineProps<{
@@ -65,7 +65,7 @@ let unbindWsState: (() => void) | null = null
 const isDark = computed(() => {
     if (props.theme === 'dark') return true
     if (props.theme === 'light') return false
-    return globalTheme.value === 'dark'
+    return isDarkTheme.value
 })
 
 const onMin = () => {

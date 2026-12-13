@@ -173,7 +173,7 @@ defineExpose({
       padding: 0;
     }
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
       background-color: $bg-card;
       border-color: $color-border;
 
@@ -193,7 +193,7 @@ defineExpose({
       cursor: default;
     }
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
       background-color: var(--surface-subtle, #0f172a);
     }
   }

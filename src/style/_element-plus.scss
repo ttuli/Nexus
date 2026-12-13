@@ -1,0 +1,45 @@
+@use './variables' as *;
+
+/* ------------------------------
+   Element Plus 全局字体同步
+   ------------------------------ */
+:root {
+    --el-font-family: "NexusEmoji", #{$font-family-base};
+}
+
+/* ------------------------------
+   全局统一 Tooltip 样式（CusTooltip，自动跟随主题变量）
+   ------------------------------ */
+.el-popper.cus-tooltip-popper {
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+    max-width: 280px;
+    word-break: break-word;
+    background: var(--tooltip-bg);
+    border: 1px solid var(--tooltip-border);
+    color: var(--tooltip-text);
+    box-shadow: var(--tooltip-shadow);
+
+    > .el-popper__arrow::before {
+        background: var(--tooltip-bg);
+        border-color: var(--tooltip-border);
+    }
+}
+
+/* ------------------------------
+   全局 ElMessage 弹窗样式（自动跟随主题变量）
+   ------------------------------ */
+.el-message {
+    display: flex;
+    align-items: flex-start;
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    padding: 16px;
+    font-size: 14px;
+    color: var(--text-primary);
+    transition: all 0.3s ease;
+}

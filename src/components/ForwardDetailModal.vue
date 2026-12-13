@@ -188,10 +188,20 @@ const getFileSizeText = (item: ForwardSnapshotItem) => {
 const openImage = async (item: ForwardSnapshotItem) => {
     if (!item.mediaUrl) return;
     const { width, height } = getMediaDimensions(item);
+    const urls: string[] = [];
+    let targetIndex = 0;
+    for (const entry of items.value) {
+        if (!isImageType(entry.msgType) || !entry.mediaUrl) continue;
+        if (entry === item) targetIndex = urls.length;
+        urls.push(toResourceUrl(entry.mediaUrl, { cacheType: CacheOptionType.IMAGE }));
+    }
+    if (urls.length === 0) {
+        urls.push(toResourceUrl(item.mediaUrl, { cacheType: CacheOptionType.IMAGE }));
+    }
     try {
         await openPhotoViewer(
-            [toResourceUrl(item.mediaUrl, { cacheType: CacheOptionType.IMAGE })],
-            0,
+            urls,
+            targetIndex,
             width > 0 && height > 0 ? { width, height } : undefined,
         );
     } catch (e) {

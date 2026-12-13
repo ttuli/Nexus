@@ -1,0 +1,71 @@
+// ------------------------------
+// Dark Theme
+// ------------------------------
+$tokens: (
+    // Brand Colors
+    color-primary: #177ddc,
+    color-primary-rgb: (23, 125, 220),
+    color-primary-dark: #1890ff,
+    color-primary-light: #3c9ae8,
+    color-primary-bg: #111b26,
+
+    // Status Colors
+    color-success: #52c41a,
+    color-warning: #faad14,
+    color-error: #ff4d4f,
+    color-error-rgb: (255, 77, 79),
+
+    // Text Colors
+    text-title: #f8fafc,
+    text-primary: #e2e8f0,
+    text-secondary: #94a3b8,
+    text-placeholder: #64748b,
+    text-disabled: #475569,
+
+    // Background Colors
+    bg-body: #0f172a,
+    bg-chat: #0b1120,
+    bg-card: #1e293b,
+    bg-list: #1e293b,
+    bg-overlay: rgba(0, 0, 0, 0.7),
+    bg-auth: #0f172a,
+    bg-sidebar: #0f172a,
+    bg-sidebar-hover: #334155,
+    sidebar-blur: none,
+    sidebar-border: var(--border-color),
+    surface-default: #1e293b,
+    surface-subtle: #0f172a,
+    icon-filter: invert(1),
+
+    // Interactive Backgrounds
+    bg-hover: #334155,
+    bg-active: #475569,
+    bg-disabled: #1e293b,
+
+    // Border Colors
+    border-color: #334155,
+    border-divider: #475569,
+    border-hover: #177ddc,
+
+    // Shadows
+    shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2),
+    shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3),
+    shadow-card: 0 4px 20px rgba(0, 0, 0, 0.2),
+    shadow-primary: 0 4px 12px rgba(23, 125, 220, 0.1),
+
+    // Scrollbar
+    scrollbar-thumb-thin: rgba(255, 255, 255, 0.16),
+    scrollbar-thumb-thin-hover: rgba(255, 255, 255, 0.3),
+    scrollbar-thumb: rgba(255, 255, 255, 0.2),
+    scrollbar-thumb-hover: rgba(255, 255, 255, 0.35),
+    scrollbar-thumb-thick: rgba(255, 255, 255, 0.26),
+    scrollbar-thumb-thick-hover: rgba(255, 255, 255, 0.42),
+
+    // Tooltip
+    tooltip-bg: #334155,
+    tooltip-border: #475569,
+    tooltip-text: #f8fafc,
+    tooltip-shadow: 0 6px 18px rgba(0, 0, 0, 0.45),
+);
+
+$acrylic: ();

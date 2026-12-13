@@ -68,8 +68,6 @@ const handleClose = () => {
 </script>
 
 <style lang="scss" scoped>
-@use "@/src/style/_mixins.scss" as *;
-
 .cus-modal-card {
     position: relative;
     background: var(--surface-default, #ffffff);
@@ -84,7 +82,7 @@ const handleClose = () => {
     box-sizing: border-box;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
-    [data-theme='dark'] & {
+    [data-color-scheme='dark'] & {
         background: var(--bg-card, #1e293b);
         border-color: var(--border-color, #334155);
         box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);

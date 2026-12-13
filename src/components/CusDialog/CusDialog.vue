@@ -92,8 +92,6 @@ defineExpose({ open });
 </script>
 
 <style lang="scss" scoped>
-@use "@/src/style/_mixins.scss" as *;
-
 .cus-dialog-card {
     background: var(--surface-default, #ffffff);
     width: 400px;

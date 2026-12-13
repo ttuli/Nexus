@@ -102,6 +102,8 @@ export const IpcChannels = {
     WINDOW_FLASH_FRAME: 'window:flash-frame',
     /** 主进程 → 渲染层：只开一个的窗口已打开时再次被打开，推送本次的 data（字段同首次打开时的 URL query），由页面原地切换内容 */
     WINDOW_DATA: 'window:data',
+    /** 渲染层 → 主进程（invoke）：独立入口窗口挂载时拉取本次打开的初始 data，避免大列表塞进 URL query */
+    WINDOW_GET_DATA: 'window:get-data',
     /** 历史消息窗口 →（经 WINDOW_SEND_TO 转发）→ 主窗口：定位到某条消息并闪烁，载荷为 MessageJumpTarget */
     CHAT_JUMP_TO_MESSAGE: 'chat:jump-to-message',
 

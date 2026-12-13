@@ -1,30 +1,62 @@
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { windowService } from '../services'
 import { IpcChannels } from '@shared/types'
 
 const THEME_KEY = 'app_theme'
 
-export type Theme = 'light' | 'dark'
+export type ColorScheme = 'light' | 'dark'
 
-const getTheme = (): Theme => {
-    const stored = localStorage.getItem(THEME_KEY) as Theme | null
-    if (stored === 'light' || stored === 'dark') {
-        return stored
-    }
+/**
+ * 已注册主题清单（id 需与 src/style/themes/index.scss 中的 $themes 键名一一对应）
+ * 新增主题时在此追加条目并在 themes/index.scss 中注册对应样式文件即可。
+ */
+export const THEME_LIST = [
+    { id: 'light', label: '浅色', colorScheme: 'light' },
+    { id: 'dark', label: '深色', colorScheme: 'dark' },
+] as const
+
+export type Theme = (typeof THEME_LIST)[number]['id']
+
+const THEME_COLOR_SCHEME_MAP: Record<Theme, ColorScheme> = Object.fromEntries(
+    THEME_LIST.map((item) => [item.id, item.colorScheme]),
+) as Record<Theme, ColorScheme>
+
+export const isValidTheme = (value: unknown): value is Theme =>
+    typeof value === 'string' && value in THEME_COLOR_SCHEME_MAP
+
+export const getThemeColorScheme = (t: Theme): ColorScheme => THEME_COLOR_SCHEME_MAP[t] ?? 'light'
+
+const getSystemFallbackTheme = (): Theme => {
     if (typeof window !== 'undefined' && window.matchMedia) {
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     }
     return 'light'
 }
 
+const getTheme = (): Theme => {
+    const stored = localStorage.getItem(THEME_KEY)
+    if (isValidTheme(stored)) {
+        return stored
+    }
+    return getSystemFallbackTheme()
+}
+
+/** 仅同步当前窗口 DOM 主题属性（不写 localStorage、不广播 IPC，供初始化与跨窗口同步复用） */
+export const applyThemeToDom = (t: Theme) => {
+    const resolved: Theme = isValidTheme(t) ? t : 'light'
+    document.documentElement.setAttribute('data-theme', resolved)
+    document.documentElement.setAttribute('data-color-scheme', getThemeColorScheme(resolved))
+}
+
 export const setTheme = (t: Theme) => {
-    localStorage.setItem(THEME_KEY, t)
-    document.documentElement.setAttribute('data-theme', t)
-    windowService.publish(IpcChannels.THEME_SYNC, t)
+    const resolved: Theme = isValidTheme(t) ? t : 'light'
+    localStorage.setItem(THEME_KEY, resolved)
+    applyThemeToDom(resolved)
+    windowService.publish(IpcChannels.THEME_SYNC, resolved)
 }
 
 export const initTheme = () => {
-    document.documentElement.setAttribute('data-theme', getTheme())
+    applyThemeToDom(getTheme())
     const backdrop = typeof window !== 'undefined' ? window.windowEnv?.backdropMaterial : null
     if (backdrop) {
         document.documentElement.setAttribute('data-backdrop', backdrop)
@@ -38,6 +70,9 @@ export const initTheme = () => {
  */
 export const theme = ref<Theme>(getTheme())
 
+/** 当前主题是否属于暗色系（多主题扩展时供深浅色判断复用） */
+export const isDarkTheme = computed(() => getThemeColorScheme(theme.value) === 'dark')
+
 /**
  * 主题 composable，应在 App.vue 中调用一次
  * 负责初始同步并通过 MutationObserver 监听 data-theme 变化，随窗口生命周期自动清理
@@ -48,11 +83,18 @@ export function useTheme() {
     let handleSystemThemeChange: ((e: MediaQueryListEvent) => void) | null = null
 
     onMounted(() => {
-        theme.value = (document.documentElement.getAttribute('data-theme') || getTheme()) as Theme
+        const attr = document.documentElement.getAttribute('data-theme')
+        theme.value = isValidTheme(attr) ? attr : getTheme()
         observer = new MutationObserver((mutations) => {
             for (const mutation of mutations) {
                 if (mutation.attributeName === 'data-theme') {
-                    theme.value = (document.documentElement.getAttribute('data-theme') || 'light') as Theme
+                    const next = document.documentElement.getAttribute('data-theme')
+                    const resolved: Theme = isValidTheme(next) ? next : 'light'
+                    theme.value = resolved
+                    const scheme = getThemeColorScheme(resolved)
+                    if (document.documentElement.getAttribute('data-color-scheme') !== scheme) {
+                        document.documentElement.setAttribute('data-color-scheme', scheme)
+                    }
                 }
             }
         })
@@ -66,8 +108,8 @@ export function useTheme() {
             mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
             handleSystemThemeChange = (e: MediaQueryListEvent) => {
                 if (!localStorage.getItem(THEME_KEY)) {
-                    const newTheme = e.matches ? 'dark' : 'light'
-                    document.documentElement.setAttribute('data-theme', newTheme)
+                    const newTheme: Theme = e.matches ? 'dark' : 'light'
+                    applyThemeToDom(newTheme)
                     windowService.publish(IpcChannels.THEME_SYNC, newTheme)
                 }
             }
@@ -92,5 +134,5 @@ export function useTheme() {
         }
     })
 
-    return { theme, applyTheme: setTheme }
+    return { theme, isDarkTheme, themes: THEME_LIST, applyTheme: setTheme }
 }

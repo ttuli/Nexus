@@ -88,11 +88,20 @@ export default defineConfig(({ mode }) => {
         __dirname: path.resolve(__dirname, '.'),
       }
     },
+    build: {
+      rollupOptions: {
+        // 多页入口：PhotoViewer 独立打包，不引入主 SPA 的 Element Plus / Pinia / Vue Router 与业务 Store
+        input: {
+          index: resolve(rootDir, 'index.html'),
+          photoViewer: resolve(rootDir, 'photo-viewer.html'),
+        },
+      },
+    },
     css: {
       preprocessorOptions: {
         scss: {
           api: 'modern-compiler', // or 'modern'
-          additionalData: `@use "@/src/style/_constant.scss" as *;`,
+          additionalData: `@use "@/src/style/_variables.scss" as *; @use "@/src/style/_mixins.scss" as *;`,
         },
       },
     },
