@@ -337,6 +337,7 @@ onBeforeUnmount(() => {
             pointer-events: auto;
             opacity: 1;
             transform: translate3d(0, 0, 0) scale(1);
+            will-change: transform, opacity;
         }
     }
 
@@ -345,6 +346,7 @@ onBeforeUnmount(() => {
 
         .emoji-picker-container {
             pointer-events: none;
+            will-change: transform, opacity;
         }
     }
 
@@ -356,7 +358,7 @@ onBeforeUnmount(() => {
         .emoji-picker-container {
             pointer-events: none;
             opacity: 0.001;
-            transform: translate3d(0, 0, 0) scale(1);
+            transform: scale(1);
         }
     }
 }
@@ -374,10 +376,10 @@ onBeforeUnmount(() => {
     overflow-y: auto;
     overscroll-behavior: contain;
     contain: layout style paint;
-    will-change: transform, opacity;
     -webkit-app-region: no-drag;
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.86);
+    // 关闭空闲态不保留 translate3d / will-change，避免常驻未释放的超大 Emoji 滚动 GPU 瓦片
+    transform: scale(0.86);
 
     /* Custom lightweight scrollbar */
     &::-webkit-scrollbar {

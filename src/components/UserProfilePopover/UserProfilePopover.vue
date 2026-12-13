@@ -355,12 +355,17 @@ onBeforeUnmount(() => {
         .user-profile-popover {
             opacity: 1;
             transform: translate3d(0, 0, 0) scale(1);
+            will-change: transform, opacity;
         }
     }
 
     &.is-closing {
         visibility: visible;
         pointer-events: none;
+
+        .user-profile-popover {
+            will-change: transform, opacity;
+        }
     }
 
     &.is-warming {
@@ -370,7 +375,7 @@ onBeforeUnmount(() => {
 
         .user-profile-popover {
             opacity: 0.001;
-            transform: translate3d(0, 0, 0) scale(1);
+            transform: scale(1);
         }
     }
 }
@@ -387,8 +392,8 @@ onBeforeUnmount(() => {
     box-sizing: border-box;
     -webkit-app-region: no-drag;
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.72);
-    will-change: transform, opacity;
+    // 关闭空闲态不保留 translate3d / will-change，释放 GPU 合成层纹理
+    transform: scale(0.72);
     contain: layout style paint;
 
     [data-color-scheme='dark'] & {

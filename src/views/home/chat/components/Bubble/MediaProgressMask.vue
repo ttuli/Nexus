@@ -13,22 +13,41 @@
             <!-- 水位上涨样式（图片上传进度） -->
             <template v-if="variant === 'water'">
                 <div class="water-veil-track">
-                    <div class="water-veil-solid"></div>
-                    <div class="water-wave-band">
+                    <!-- 后层波浪（整片不透明纯色合并后由容器统一施加 opacity，消除遮罩与波浪交界横线） -->
+                    <div class="water-layer is-back">
+                        <div class="water-solid"></div>
                         <svg
-                            class="water-wave is-back"
-                            viewBox="0 0 240 18"
+                            class="water-wave-svg"
+                            viewBox="0 0 240 28"
                             preserveAspectRatio="none"
                             aria-hidden="true"
                         >
                             <path
-                                d="M 0 8 Q 30 13, 60 8 T 120 8 T 180 8 T 240 8 L 240 0 L 0 0 Z"
-                                fill="rgba(10, 15, 28, 0.22)"
+                                d="M 0 14 Q 30 30, 60 14 T 120 14 T 180 14 T 240 14 L 240 0 L 0 0 Z"
+                                fill="#0a0f1c"
                             />
                         </svg>
+                    </div>
+
+                    <!-- 前层波浪 + 液面高光（共用同一水平位移动画，保证高光曲线与波浪零相位漂移） -->
+                    <div class="water-front-group">
+                        <div class="water-layer is-front">
+                            <div class="water-solid"></div>
+                            <svg
+                                class="water-wave-svg"
+                                viewBox="0 0 240 28"
+                                preserveAspectRatio="none"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M 0 14 Q 30 28, 60 14 T 120 14 T 180 14 T 240 14 L 240 0 L 0 0 Z"
+                                    fill="#0a0f1c"
+                                />
+                            </svg>
+                        </div>
                         <svg
-                            class="water-wave is-front"
-                            viewBox="0 0 240 18"
+                            class="water-crest-svg"
+                            viewBox="0 0 240 28"
                             preserveAspectRatio="none"
                             aria-hidden="true"
                         >
@@ -39,18 +58,14 @@
                                 </linearGradient>
                             </defs>
                             <path
-                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8 L 240 0 L 0 0 Z"
-                                fill="rgba(10, 15, 28, 0.335)"
-                            />
-                            <path
-                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8 L 240 18 L 0 18 Z"
+                                d="M 0 14 Q 30 28, 60 14 T 120 14 T 180 14 T 240 14 L 240 28 L 0 28 Z"
                                 :fill="`url(#${waterGlowId})`"
                             />
                             <path
-                                d="M 0 8 Q 30 12, 60 8 T 120 8 T 180 8 T 240 8"
+                                d="M 0 14 Q 30 28, 60 14 T 120 14 T 180 14 T 240 14"
                                 fill="none"
-                                stroke="rgba(255, 255, 255, 0.65)"
-                                stroke-width="1.25"
+                                stroke="rgba(255, 255, 255, 0.62)"
+                                stroke-width="1.35"
                             />
                         </svg>
                     </div>
@@ -182,43 +197,68 @@ const maskStyle = computed(() => (
         .water-veil-track {
             position: absolute;
             inset: 0;
-            // 随进度 0 -> 100 从底向顶平滑退去（同时把底部 18px 波浪带一并推出顶边）
-            transform: translateY(calc(var(--water-progress, 0) * -1% - var(--water-progress, 0) * 0.18px));
+            // 随进度 0 -> 100 从底向顶平滑退去（同时把底部 28px 波浪带一并推出顶边）
+            transform: translateY(calc(var(--water-progress, 0) * -1% - var(--water-progress, 0) * 0.28px));
             transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
             will-change: transform;
 
-            .water-veil-solid {
+            .water-front-group {
                 position: absolute;
-                inset: 0;
-                background-color: rgba(10, 15, 28, 0.48);
+                top: 0;
+                left: 0;
+                width: 200%;
+                height: calc(100% + 28px);
+                animation: media-water-wave 2.2s linear infinite;
             }
 
-            .water-wave-band {
+            .water-layer {
                 position: absolute;
+                top: 0;
                 left: 0;
-                right: 0;
-                // 向上重叠 1px 消除 Windows 非整数缩放（125%/150%）下的子像素缝隙
-                top: calc(100% - 1px);
-                height: 18px;
-                overflow: hidden;
+                width: 100%;
+                height: 100%;
 
-                .water-wave {
+                &.is-back {
+                    width: 200%;
+                    height: calc(100% + 28px);
+                    opacity: 0.22;
+                    animation: media-water-wave-rev 3.4s linear infinite;
+                }
+
+                &.is-front {
+                    opacity: 0.36;
+                }
+
+                .water-solid {
                     position: absolute;
                     top: 0;
                     left: 0;
-                    width: 200%;
-                    height: 100%;
-                    display: block;
-
-                    &.is-back {
-                        animation: media-water-wave-rev 3.6s linear infinite;
-                    }
-
-                    &.is-front {
-                        color: $color-primary;
-                        animation: media-water-wave 2.4s linear infinite;
-                    }
+                    right: 0;
+                    // 向下多铺 2px 与底部 28px SVG 纯色无缝合并，外层统一 opacity 既无暗线也无白缝
+                    bottom: 26px;
+                    background-color: #0a0f1c;
                 }
+
+                .water-wave-svg {
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    width: 100%;
+                    height: 28px;
+                    display: block;
+                }
+            }
+
+            .water-crest-svg {
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                width: 100%;
+                height: 28px;
+                display: block;
+                color: $color-primary;
             }
         }
 

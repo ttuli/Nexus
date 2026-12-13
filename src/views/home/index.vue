@@ -12,10 +12,9 @@
                     </keep-alive>
                 </router-view>
             </div>
+            <!-- 贴在左栏右缘绝对定位，不参与 flex 收缩，避免与右栏交界产生亚像素重叠与透明缝隙 -->
+            <div class="resizer" @mousedown="handleMouseDown"></div>
         </div>
-
-        <!-- Resizer -->
-        <div class="resizer" @mousedown="handleMouseDown"></div>
 
         <!-- Right Pane -->
         <div class="right-pane">
@@ -227,7 +226,9 @@ onUnmounted(() => {
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: transparent;
+    // 仅左侧 60px 侧边栏区域保留透明以透出 Win11 Acrylic 材质，
+    // 60px 往右铺不透明底色，杜绝非整数缩放下左右栏交界透出合成器底层纹理
+    background: linear-gradient(to right, transparent 0 60px, $bg-body 60px 100%);
 
     user-select: none; // Prevent selection during drag
 
@@ -251,29 +252,34 @@ onUnmounted(() => {
             flex-direction: column;
             -webkit-app-region: no-drag;
         }
-    }
 
-    .resizer {
-        width: 10px;
-        cursor: col-resize;
-        background-color: transparent;
-        transition: background-color 0.2s;
-        z-index: 10;
-        margin-left: -5px;
-        margin-right: -5px;
+        .resizer {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: -5px;
+            width: 10px;
+            cursor: col-resize;
+            background-color: transparent;
+            z-index: 10;
+            -webkit-app-region: no-drag;
+        }
     }
 
     .right-pane {
+        flex: 1;
+        min-width: 0;
         height: 100%;
         display: flex;
         flex-direction: column;
-        width: 100%;
         background-color: $bg-body;
         position: relative;
 
         .title-bar {
             position: absolute;
-            left: v-bind(leftWidth)px;
+            top: 0;
+            left: 0;
+            right: 0;
             background-color: transparent;
             height: 35px;
             flex-shrink: 0;
