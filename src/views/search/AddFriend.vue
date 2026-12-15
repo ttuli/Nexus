@@ -334,7 +334,7 @@ onMounted(async () => {
                     background-color: $color-primary;
                     color: #fff;
                     font-weight: $font-weight-medium;
-                    box-shadow: 0 2px 4px rgba($color-primary, 0.2);
+                    box-shadow: 0 2px 4px rgba(var(--color-primary-rgb), 0.2);
                 }
             }
         }

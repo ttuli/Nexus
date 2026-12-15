@@ -161,7 +161,7 @@ defineExpose({
 
     &:focus-within:not(.is-readonly):not(.is-disabled) {
       border-color: $color-primary;
-      box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
+      box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
     }
 
     .chat-input-actions:empty {

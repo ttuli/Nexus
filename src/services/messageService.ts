@@ -108,6 +108,30 @@ class MessageService {
     }
 
     /**
+     * 批量只读查询多个会话的最新一页本地消息（用于离线同步后补热 / mousedown 预热）
+     */
+    async getLocalLatestMessagesBatch(sessionKeys: string[], limit: number): Promise<Record<string, IChatMessage[]>> {
+        if (sessionKeys.length === 0 || limit <= 0) return {};
+        try {
+            const res = await ipcService.invoke<Record<string, IChatMessage[]>>(
+                IpcChannels.MSG_GET_LATEST_BATCH,
+                sessionKeys,
+                limit,
+            );
+            if (res.success && res.data && typeof res.data === 'object') {
+                return res.data;
+            }
+            if (!res.success) {
+                console.error('[MessageService] getLocalLatestMessagesBatch failed:', res.error);
+            }
+            return {};
+        } catch (e) {
+            console.error('[MessageService] getLocalLatestMessagesBatch error:', e);
+            return {};
+        }
+    }
+
+    /**
      * 清除指定会话的全部本地消息记录
      */
     async clearMessagesBySessionId(sessionId: string): Promise<void> {

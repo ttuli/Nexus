@@ -110,6 +110,41 @@ export const useMessageStore = defineStore('message', {
         },
 
         /**
+         * 判断指定会话是否已命中消息内存缓存
+         */
+        hasCachedSession(sessionKey: string): boolean {
+            if (!sessionKey) return false;
+            return this.sessionMessageCache.has(sessionKey);
+        },
+
+        /**
+         * 预热写入指定会话的消息缓存（纯内存，不触碰当前会话列表、选中态或未读数）。
+         * - 空消息列表或当前正在浏览的会话拒绝写入；
+         * - 默认不覆盖已有缓存（启动预热 / mousedown 预热），离线同步后补热可传 overwrite: true；
+         * - 遵循 LRU：插入队尾，超限时淘汰队首（批量预热时调用方应按优先级从低到高写入）。
+         */
+        primeSessionCache(
+            sessionKey: string,
+            messages: IChatMessage[],
+            hasMore: boolean = true,
+            options?: { overwrite?: boolean },
+        ): boolean {
+            if (!sessionKey || messages.length === 0) return false;
+            const sessionStore = useSessionStore();
+            if (sessionStore.currentSessionKey === sessionKey) return false;
+            if (!options?.overwrite && this.sessionMessageCache.has(sessionKey)) return false;
+
+            this.sessionMessageCache.delete(sessionKey);
+            this.sessionMessageCache.set(sessionKey, { messages, hasMore });
+            while (this.sessionMessageCache.size > SESSION_CONFIG.maxCachedMessageSessions) {
+                const oldest = this.sessionMessageCache.keys().next().value;
+                if (oldest === undefined) break;
+                this.sessionMessageCache.delete(oldest);
+            }
+            return true;
+        },
+
+        /**
          * 失效指定会话的消息缓存
          * （离线补拉绕过内存写库、退群清理等使缓存过期的场景调用）
          */

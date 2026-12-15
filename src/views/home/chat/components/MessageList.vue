@@ -25,7 +25,7 @@
                     <!-- 时间分组的第一条：上方显示这一组的时间戳。放在动画包裹层外面，进场动画的位移和定位闪烁的底色都不带上它 -->
                     <div v-if="timeGroupStarts[virtualRow.index]" class="time-divider"
                         :class="{ 'before-system': isSystemOrRecalled(messages[virtualRow.index]) }">
-                        {{ formatMessageTime(messages[virtualRow.index].sendTime, today) }}
+                        <span class="time-divider-pill">{{ formatMessageTime(messages[virtualRow.index].sendTime, today) }}</span>
                     </div>
                     <!-- 动画包裹层：进场动画的 transform 必须与外层虚拟定位的 translateY 隔离 -->
                     <div class="bubble-anim">
@@ -753,8 +753,15 @@ const handleScroll = () => {
                 font-size: 12px;
                 line-height: 18px;
                 text-align: center;
-                color: $color-text-placeholder;
+                color: var(--chat-time-color);
                 user-select: none;
+
+                .time-divider-pill {
+                    display: inline-block;
+                    padding: var(--chat-time-padding, 0);
+                    border-radius: 10px;
+                    background: var(--chat-time-bg, transparent);
+                }
 
                 // 后面是系统提示时，提示自带 16px 的上边距，不再另加
                 &.before-system {

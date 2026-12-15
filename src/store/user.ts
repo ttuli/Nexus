@@ -37,6 +37,15 @@ export const useUserStore = defineStore('user', {
     getUserID() {
       return this.userID
     },
+    /**
+     * 仅在尚未从 token 解出 userID 时由启动快照提前回填，
+     * 避免 Home 首帧在异步 token 拉取完成前因 userID=0 导致私聊目标 ID 误解析
+     */
+    hydrateUserId(userId: number) {
+      if (!this.userID && userId > 0) {
+        this.userID = userId
+      }
+    },
 
     // ==================== User ====================
     setUser(userInfo: ImTypes.UserInfo) {
@@ -121,6 +130,10 @@ export const useUserStore = defineStore('user', {
     // ==================== Batch Operations ====================
     setUsers(users: ImTypes.UserInfo[]) {
       users.forEach(user => this.userMap.set(user.user_id, user))
+    },
+
+    setFriends(friends: ImTypes.Friend[]) {
+      friends.forEach(friend => this.friendMap.set(friend.friend_id, friend))
     },
 
     // ==================== Clear ====================

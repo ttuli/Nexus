@@ -59,12 +59,12 @@
         }
 
         &.storage-icon {
-            background: linear-gradient(135deg, rgba(24, 144, 255, 0.12), rgba(24, 144, 255, 0.24));
+            background: linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.12), rgba(var(--color-primary-rgb), 0.24));
             color: $color-primary;
         }
 
         &.sparkle-icon {
-            background: linear-gradient(135deg, rgba(82, 196, 26, 0.14), rgba(24, 144, 255, 0.2));
+            background: linear-gradient(135deg, rgba(82, 196, 26, 0.14), rgba(var(--color-primary-rgb), 0.2));
             color: $color-success;
         }
     }

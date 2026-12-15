@@ -415,6 +415,48 @@ class MessageStore {
     }
 
     /**
+     * 纯只读获取会话最新一页本地消息（无写库副作用，不改写未确认消息状态）。
+     * 用于运行期离线同步后补热与交互期 mousedown 预热，避免误将在途发送消息标为失败。
+     */
+    async getLocalLatestMessagesReadOnly(sessionKey: string, pageSize: number): Promise<IChatMessage[]> {
+        if (!sessionKey || pageSize <= 0) return [];
+        const rows = await dbBridge.query<MessageRow>(
+            'user',
+            `SELECT * FROM chat_messages
+             WHERE session_key = ?
+             ORDER BY send_time DESC
+             LIMIT ?`,
+            [sessionKey, Math.floor(pageSize)]
+        );
+        return rows.reverse().map(rowToMessage);
+    }
+
+    /**
+     * 批量读取多个会话的最新一页本地消息（按 sessionKey 去重）。
+     * @param options.readOnly true（默认）走纯只读查询；false 复用首页加载逻辑（冷启动顺带收敛异常退出残留的未确认消息）
+     */
+    async getLocalLatestMessagesBatch(
+        sessionKeys: string[],
+        pageSize: number,
+        options?: { readOnly?: boolean }
+    ): Promise<Record<string, IChatMessage[]>> {
+        if (!sessionKeys.length || pageSize <= 0) return {};
+        const uniqueKeys = Array.from(new Set(sessionKeys.filter(Boolean)));
+        if (!uniqueKeys.length) return {};
+
+        const readOnly = options?.readOnly !== false;
+        const entries = await Promise.all(
+            uniqueKeys.map(async (key): Promise<[string, IChatMessage[]]> => {
+                const list = readOnly
+                    ? await this.getLocalLatestMessagesReadOnly(key, pageSize)
+                    : await this.getLocalHistoryMessages(key, undefined, pageSize);
+                return [key, list];
+            })
+        );
+        return Object.fromEntries(entries);
+    }
+
+    /**
      * 往更新的方向取一页（主窗口跳转定位后往下翻）：seq > afterSeq 中最早的 pageSize 条
      *
      * 与 getLocalHistoryMessages 同口径，不过滤类型与状态（聊天窗口要显示撤回提示、群通知）；

@@ -1,0 +1,129 @@
+// ------------------------------
+// Summer Theme — 夏 · 晴海（浅色 · 碧海青）
+// ------------------------------
+$tokens: (
+    // Brand Colors
+    color-primary: #0ea5a4,
+    color-primary-rgb: (14, 165, 164),
+    color-primary-dark: #0a8584,
+    color-primary-light: #2dd4bf,
+    color-primary-bg: #ecfdfb,
+
+    // Status Colors
+    color-success: #22c55e,
+    color-warning: #f59e0b,
+    color-error: #ef4444,
+    color-error-rgb: (239, 68, 68),
+
+    // Text Colors
+    text-title: #0f2e33,
+    text-primary: #1a3f45,
+    text-secondary: #527880,
+    text-placeholder: #8baab0,
+    text-disabled: #c0d8dc,
+
+    // Background Colors
+    bg-body: #f1fbfa,
+    bg-card: #ffffff,
+    bg-overlay: rgba(11, 36, 42, 0.38),
+    bg-auth: #ecfdfb,
+    bg-sidebar: #e3f5f3,
+    bg-sidebar-hover: rgba(14, 165, 164, 0.1),
+    sidebar-blur: none,
+    sidebar-border: var(--border-color),
+    surface-default: #ffffff,
+    surface-subtle: #edf9f8,
+    icon-filter: none,
+
+    // Chat Background（聊天背景：清透水光晴海壁纸 + 半透明磨砂顶栏/输入区）
+    bg-chat: #f3fcfb,
+    chat-bg-image: url('@/src/assets/themes/summer/chat-bg.jpg'),
+    chat-bg-size: cover,
+    chat-bg-position: center,
+    chat-bg-repeat: no-repeat,
+    chat-bg-opacity: 0.94,
+    chat-bg-filter: none,
+    chat-bg-overlay: rgba(244, 253, 252, 0.14),
+    chat-header-border: rgba(14, 165, 164, 0.16),
+    chat-header-bg: rgba(248, 254, 253, 0.78),
+    chat-header-blur: blur(14px),
+    chat-input-bg: rgba(248, 254, 253, 0.82),
+    chat-input-border: rgba(14, 165, 164, 0.16),
+    chat-input-blur: blur(14px),
+
+    // Chat List Background（聊天列表背景：底部清澈水波）
+    bg-list: #f8fdfd,
+    list-bg-image: url('@/src/assets/themes/summer/list-bg.jpg'),
+    list-bg-size: cover,
+    list-bg-position: center bottom,
+    list-bg-repeat: no-repeat,
+    list-bg-opacity: 0.92,
+    list-bg-filter: none,
+    list-bg-overlay: rgba(248, 254, 253, 0.14),
+    list-header-bg: rgba(248, 254, 253, 0.74),
+    list-header-blur: blur(12px),
+    list-search-bg: rgba(209, 236, 233, 0.52),
+    list-item-top-bg: rgba(224, 245, 242, 0.62),
+    list-item-hover-bg: rgba(14, 165, 164, 0.08),
+    list-item-active-bg: rgba(14, 165, 164, 0.16),
+
+    // BlankPage
+    bg-blank: #f1fbfa,
+    blank-icon-opacity: 0.72,
+
+    // Chat Bubbles & In-Chat Elements
+    bubble-self-bg: linear-gradient(135deg, #1cbcb8 0%, #0d9488 100%),
+    bubble-self-text: #ffffff,
+    bubble-self-shadow: 0 3px 10px rgba(14, 165, 164, 0.22),
+    bubble-other-bg: rgba(255, 255, 255, 0.92),
+    bubble-other-text: #1a3f45,
+    bubble-other-border: rgba(14, 165, 164, 0.14),
+    bubble-other-shadow: 0 2px 8px rgba(15, 60, 68, 0.06),
+    bubble-system-bg: rgba(14, 165, 164, 0.1),
+    bubble-system-text: #527880,
+    chat-time-bg: rgba(255, 255, 255, 0.64),
+    chat-time-padding: 2px 10px,
+    chat-time-color: #6c9299,
+    chat-quote-bg: rgba(14, 165, 164, 0.08),
+    chat-quote-hover-bg: rgba(14, 165, 164, 0.14),
+    chat-mention-bg: rgba(var(--color-primary-rgb), 0.14),
+    chat-mention-color: var(--color-primary),
+
+    // Interactive Backgrounds
+    bg-hover: #e7f7f5,
+    bg-active: #d3efec,
+    bg-disabled: #f0f9f8,
+
+    // Border Colors
+    border-color: #cfe9e6,
+    border-divider: #dcefed,
+    border-hover: #0ea5a4,
+
+    // Shadows
+    shadow-sm: 0 1px 2px rgba(15, 60, 68, 0.05),
+    shadow-md: 0 4px 12px rgba(15, 60, 68, 0.09),
+    shadow-card: 0 4px 20px rgba(15, 60, 68, 0.06),
+    shadow-primary: 0 4px 12px rgba(14, 165, 164, 0.24),
+
+    // Scrollbar
+    scrollbar-thumb-thin: rgba(14, 130, 130, 0.18),
+    scrollbar-thumb-thin-hover: rgba(14, 130, 130, 0.32),
+    scrollbar-thumb: rgba(14, 130, 130, 0.24),
+    scrollbar-thumb-hover: rgba(14, 130, 130, 0.4),
+    scrollbar-thumb-thick: rgba(14, 130, 130, 0.28),
+    scrollbar-thumb-thick-hover: rgba(14, 130, 130, 0.44),
+
+    // Tooltip
+    tooltip-bg: #15393f,
+    tooltip-border: #205058,
+    tooltip-text: #f0fdfb,
+    tooltip-shadow: 0 4px 14px rgba(15, 46, 51, 0.22),
+);
+
+// Windows 11 22H2+ 原生 Acrylic 窗口下启用晴海青磨砂侧边栏
+$acrylic: (
+    bg-sidebar: rgba(224, 246, 244, 0.48),
+    bg-sidebar-hover: rgba(255, 255, 255, 0.62),
+    sidebar-blur: blur(20px),
+    sidebar-border: transparent,
+);

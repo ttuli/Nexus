@@ -57,13 +57,10 @@ const emit = defineEmits<{
     padding: 0 20px;
     padding-top: 35px;
     padding-right: 0;
-    background: var(--surface-default, #ffffff);
-    border-bottom: 1px solid var(--border-divider, #ececec);
-
-    [data-color-scheme='dark'] & {
-        background: var(--surface-default, #1e293b);
-        border-bottom: 1px solid var(--border-color, #334155);
-    }
+    background: var(--chat-header-bg);
+    -webkit-backdrop-filter: var(--chat-header-blur);
+    backdrop-filter: var(--chat-header-blur);
+    border-bottom: 1px solid var(--chat-header-border);
 
     .title-wrap {
         display: flex;

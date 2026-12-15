@@ -17,17 +17,23 @@
                         <div class="setting-text">
                             <div class="label-row">
                                 <span class="label">外观模式</span>
-                                <span class="mode-pill" :class="{ dark: isDark }">
+                                <span class="mode-pill">
                                     <Moon v-if="isDark" class="mode-icon" />
                                     <Sun v-else class="mode-icon" />
-                                    <span>{{ isDark ? '深色模式' : '浅色模式' }}</span>
+                                    <span>{{ currentThemeMeta.label }}</span>
                                 </span>
                             </div>
-                            <span class="description">切换浅色或深色界面主题，即时生效</span>
+                            <span class="description">切换浅色、深色或四季主题外观，即时生效</span>
                         </div>
                     </div>
                     <div class="card-right">
-                        <SkyToggle :model-value="isDark" @change="handleThemeChange" size="13px" />
+                        <CusDropdown
+                            class="theme-dropdown"
+                            :model-value="theme"
+                            :options="themeOptions"
+                            align="right"
+                            @change="handleThemeChange"
+                        />
                     </div>
                 </div>
             </div>
@@ -166,9 +172,17 @@ import {
     Rocket,
     Sun,
 } from 'reicon-vue';
-import SkyToggle from './SkyToggle.vue';
+import CusDropdown, { type DropdownOption } from '@/src/components/CusDropdown.vue';
 import StorageMigrationModal from './StorageMigrationModal.vue';
-import { isDarkTheme, setTheme } from '@/src/composables/useTheme';
+import {
+    THEME_LIST,
+    currentThemeMeta,
+    isDarkTheme,
+    isValidTheme,
+    setTheme,
+    theme,
+    type Theme,
+} from '@/src/composables/useTheme';
 import { settingService } from '@/src/services';
 import { formatFileSize } from '@/src/utils/fileFormat';
 import type {
@@ -178,6 +192,14 @@ import type {
 } from '@shared/types/settings';
 
 const isDark = isDarkTheme;
+
+const themeOptions: DropdownOption[] = THEME_LIST.map((item) => ({
+    value: item.id,
+    label: item.label,
+    description: item.description,
+    swatch: item.swatch,
+    swatchSecondary: item.swatchSecondary,
+}));
 
 const storageInfo = ref<StorageInfo>({
     activePath: '加载中...',
@@ -205,8 +227,10 @@ const canOperatePath = computed(() => {
     return !!p && p !== '加载中...' && p !== '获取失败';
 });
 
-const handleThemeChange = (val: boolean) => {
-    setTheme(val ? 'dark' : 'light');
+const handleThemeChange = (val: Theme) => {
+    if (isValidTheme(val)) {
+        setTheme(val);
+    }
 };
 
 const fetchStorageInfo = async () => {
@@ -386,17 +410,20 @@ onUnmounted(() => {
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
-    background: rgba(245, 158, 11, 0.12);
-    color: #d97706;
-
-    &.dark {
-        background: rgba(137, 104, 255, 0.16);
-        color: #a78bfa;
-    }
+    background: rgba(var(--color-primary-rgb), 0.12);
+    color: $color-primary;
 
     .mode-icon {
         width: 11px;
         height: 11px;
+    }
+}
+
+.theme-dropdown {
+    width: 156px;
+
+    :deep(.cus-dropdown__menu) {
+        min-width: 224px;
     }
 }
 

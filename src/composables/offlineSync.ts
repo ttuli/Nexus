@@ -21,6 +21,7 @@ import { windowService } from '@/src/services/windowService';
 import { getLastContent, isSystemNotificationMessage } from '@/src/utils/messageConverter';
 import { isMessageMentioningUser } from '@/src/utils/messageMention';
 import { reportSessionRead } from './sessionActions';
+import { warmupSessionsAfterOfflineSync } from './sessionWarmup';
 
 // 离线同步在途标记：防止挂载同步与重连同步并发重入
 let syncInFlight = false;
@@ -59,6 +60,8 @@ async function doSync(signal: AbortSignal): Promise<void> {
     const updatedSessions: ImTypes.Session[] = [];
     // 记录本次补拉到对方新消息的会话，等阶段 2 同步完 is_disturb / unread_count 后统一决定是否播一次提示音
     const newIncomingSessionKeys = new Set<string>();
+    // 记录本次因离线补拉而使旧消息缓存失效的非当前会话，等阶段 2 对齐未读/免打扰后择优补热
+    const invalidatedSessionKeys = new Set<string>();
     for (const ss of activeSessions) {
         if (signal.aborted) break;
         if (!ss.session_key) continue;
@@ -93,6 +96,7 @@ async function doSync(signal: AbortSignal): Promise<void> {
                     } else {
                         // 补拉的消息只写了库未进内存，该会话的消息缓存已过期
                         messageStore.invalidateMessageCache(ss.session_key);
+                        invalidatedSessionKeys.add(ss.session_key);
                         // 离线期间群聊有 @自己 / @所有人 消息，在列表预览前标出 [有人@]
                         if (missing.some(m => isMessageMentioningUser(m, meId))) {
                             sessionStore.markSessionAtMe(ss.session_key);
@@ -184,5 +188,10 @@ async function doSync(signal: AbortSignal): Promise<void> {
         if (shouldPlaySound) {
             windowService.playNotificationSound();
         }
+    }
+
+    // ── 4. 离线同步后补热：对本轮收到新消息的高优会话从本地 SQLite 重新回填内存缓存 ──
+    if (!signal.aborted && invalidatedSessionKeys.size > 0) {
+        void warmupSessionsAfterOfflineSync(invalidatedSessionKeys, signal);
     }
 }

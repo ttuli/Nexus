@@ -1,0 +1,129 @@
+// ------------------------------
+// Autumn Theme — 秋 · 枫染（浅色 · 暖枫金）
+// ------------------------------
+$tokens: (
+    // Brand Colors
+    color-primary: #d97736,
+    color-primary-rgb: (217, 119, 54),
+    color-primary-dark: #be5f22,
+    color-primary-light: #ec9a5f,
+    color-primary-bg: #fef4eb,
+
+    // Status Colors
+    color-success: #52c41a,
+    color-warning: #d97706,
+    color-error: #e04f4f,
+    color-error-rgb: (224, 79, 79),
+
+    // Text Colors
+    text-title: #332217,
+    text-primary: #453022,
+    text-secondary: #7d6352,
+    text-placeholder: #ad9686,
+    text-disabled: #d8c8bc,
+
+    // Background Colors
+    bg-body: #fbf6f0,
+    bg-card: #fffdf9,
+    bg-overlay: rgba(42, 26, 15, 0.38),
+    bg-auth: #fef4eb,
+    bg-sidebar: #f4eadf,
+    bg-sidebar-hover: rgba(217, 119, 54, 0.1),
+    sidebar-blur: none,
+    sidebar-border: var(--border-color),
+    surface-default: #fffdf9,
+    surface-subtle: #f8f0e6,
+    icon-filter: none,
+
+    // Chat Background（聊天背景：暖纸金杏红枫壁纸 + 半透明磨砂顶栏/输入区）
+    bg-chat: #fcf8f2,
+    chat-bg-image: url('@/src/assets/themes/autumn/chat-bg.jpg'),
+    chat-bg-size: cover,
+    chat-bg-position: center,
+    chat-bg-repeat: no-repeat,
+    chat-bg-opacity: 0.94,
+    chat-bg-filter: none,
+    chat-bg-overlay: rgba(253, 249, 243, 0.14),
+    chat-header-border: rgba(217, 119, 54, 0.16),
+    chat-header-bg: rgba(255, 252, 247, 0.78),
+    chat-header-blur: blur(14px),
+    chat-input-bg: rgba(255, 252, 247, 0.82),
+    chat-input-border: rgba(217, 119, 54, 0.16),
+    chat-input-blur: blur(14px),
+
+    // Chat List Background（聊天列表背景：底部金杏枫叶）
+    bg-list: #fdfaf6,
+    list-bg-image: url('@/src/assets/themes/autumn/list-bg.jpg'),
+    list-bg-size: cover,
+    list-bg-position: center bottom,
+    list-bg-repeat: no-repeat,
+    list-bg-opacity: 0.92,
+    list-bg-filter: none,
+    list-bg-overlay: rgba(254, 250, 245, 0.14),
+    list-header-bg: rgba(254, 250, 246, 0.74),
+    list-header-blur: blur(12px),
+    list-search-bg: rgba(234, 219, 206, 0.52),
+    list-item-top-bg: rgba(244, 233, 220, 0.62),
+    list-item-hover-bg: rgba(217, 119, 54, 0.08),
+    list-item-active-bg: rgba(217, 119, 54, 0.16),
+
+    // BlankPage
+    bg-blank: #fbf6f0,
+    blank-icon-opacity: 0.72,
+
+    // Chat Bubbles & In-Chat Elements
+    bubble-self-bg: linear-gradient(135deg, #e78e4d 0%, #cf6827 100%),
+    bubble-self-text: #ffffff,
+    bubble-self-shadow: 0 3px 10px rgba(217, 119, 54, 0.22),
+    bubble-other-bg: rgba(255, 253, 249, 0.94),
+    bubble-other-text: #453022,
+    bubble-other-border: rgba(217, 119, 54, 0.15),
+    bubble-other-shadow: 0 2px 8px rgba(96, 56, 26, 0.06),
+    bubble-system-bg: rgba(217, 119, 54, 0.1),
+    bubble-system-text: #7d6352,
+    chat-time-bg: rgba(255, 252, 247, 0.66),
+    chat-time-padding: 2px 10px,
+    chat-time-color: #967c6a,
+    chat-quote-bg: rgba(217, 119, 54, 0.08),
+    chat-quote-hover-bg: rgba(217, 119, 54, 0.14),
+    chat-mention-bg: rgba(var(--color-primary-rgb), 0.14),
+    chat-mention-color: var(--color-primary),
+
+    // Interactive Backgrounds
+    bg-hover: #f7ede2,
+    bg-active: #eedccb,
+    bg-disabled: #f9f3ec,
+
+    // Border Colors
+    border-color: #e9d9ca,
+    border-divider: #efe2d5,
+    border-hover: #d97736,
+
+    // Shadows
+    shadow-sm: 0 1px 2px rgba(96, 56, 26, 0.05),
+    shadow-md: 0 4px 12px rgba(96, 56, 26, 0.09),
+    shadow-card: 0 4px 20px rgba(96, 56, 26, 0.06),
+    shadow-primary: 0 4px 12px rgba(217, 119, 54, 0.24),
+
+    // Scrollbar
+    scrollbar-thumb-thin: rgba(154, 92, 48, 0.18),
+    scrollbar-thumb-thin-hover: rgba(154, 92, 48, 0.32),
+    scrollbar-thumb: rgba(154, 92, 48, 0.24),
+    scrollbar-thumb-hover: rgba(154, 92, 48, 0.4),
+    scrollbar-thumb-thick: rgba(154, 92, 48, 0.28),
+    scrollbar-thumb-thick-hover: rgba(154, 92, 48, 0.44),
+
+    // Tooltip
+    tooltip-bg: #3e291c,
+    tooltip-border: #553928,
+    tooltip-text: #fff9f2,
+    tooltip-shadow: 0 4px 14px rgba(51, 34, 23, 0.24),
+);
+
+// Windows 11 22H2+ 原生 Acrylic 窗口下启用暖杏磨砂侧边栏
+$acrylic: (
+    bg-sidebar: rgba(248, 236, 222, 0.48),
+    bg-sidebar-hover: rgba(255, 253, 249, 0.62),
+    sidebar-blur: blur(20px),
+    sidebar-border: transparent,
+);

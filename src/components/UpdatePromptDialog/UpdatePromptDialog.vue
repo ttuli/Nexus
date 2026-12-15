@@ -192,7 +192,7 @@ defineExpose({ open })
     z-index: 0;
 
     &.is-prompt {
-        background: radial-gradient(120% 90% at 15% 0%, rgba(24, 144, 255, 0.15) 0%, rgba(24, 144, 255, 0.03) 55%, transparent 100%);
+        background: radial-gradient(120% 90% at 15% 0%, rgba(var(--color-primary-rgb), 0.15) 0%, rgba(var(--color-primary-rgb), 0.03) 55%, transparent 100%);
     }
 
     &.is-whats-new {

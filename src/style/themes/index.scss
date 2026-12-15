@@ -2,9 +2,14 @@
 // Multi-Theme Registry
 // ------------------------------
 // 新增主题步骤：
-// 1. 在 src/style/themes/ 下新建 _<theme-name>.scss，定义同名 $tokens（及可选 $acrylic）
-// 2. 在下方 @use 引入并注册到 $themes Map（键名即 data-theme 属性值）
-// 3. 在 src/composables/useTheme.ts 的 THEME_LIST 中登记同 id 的主题元信息
+// 1. 若主题含图片背景（聊天背景 / 聊天列表背景等），将图片放在 src/assets/themes/<theme-name>/ 下，
+//    并在主题文件中用 url('@/src/assets/themes/<theme-name>/xxx.png') 引用（Vite 自动处理开发与打包路径）
+// 2. 在 src/style/themes/ 下新建 _<theme-name>.scss，参考 _light.scss 定义同名 $tokens（及可选 $acrylic）：
+//    - 必填变量与 _light.scss 保持一致（含品牌色、文本、聊天背景 chat-bg-*、列表背景 list-bg-*、聊天气泡 bubble-* 等）
+//    - 如需半透明毛玻璃顶栏/输入区/搜索栏、自定义侧栏图标色、空白页样式或时间戳胶囊底色，
+//      可直接在 $tokens 中覆写 _engine.scss 的 $base-tokens 同名键
+// 3. 在下方 @use 引入并注册到 $themes Map（键名即 data-theme 属性值）
+// 4. 在 src/composables/useTheme.ts 的 THEME_LIST 中登记同 id 的主题元信息
 //
 // 编译期会自动校验所有主题的 $tokens 键名与默认主题完全一致，漏配或拼写错误会直接报错。
 // ==============================
@@ -12,6 +17,10 @@
 @use './engine' as engine;
 @use './light' as light;
 @use './dark' as dark;
+@use './spring' as spring;
+@use './summer' as summer;
+@use './autumn' as autumn;
+@use './winter' as winter;
 
 $themes: (
     light: (
@@ -21,6 +30,22 @@ $themes: (
     dark: (
         tokens: dark.$tokens,
         acrylic: dark.$acrylic,
+    ),
+    spring: (
+        tokens: spring.$tokens,
+        acrylic: spring.$acrylic,
+    ),
+    summer: (
+        tokens: summer.$tokens,
+        acrylic: summer.$acrylic,
+    ),
+    autumn: (
+        tokens: autumn.$tokens,
+        acrylic: autumn.$acrylic,
+    ),
+    winter: (
+        tokens: winter.$tokens,
+        acrylic: winter.$acrylic,
     ),
 );
 

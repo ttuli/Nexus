@@ -1,5 +1,10 @@
 <template>
-    <div class="chat-content" v-if="currentSession" @click="closeSidebar">
+    <div
+        class="chat-content"
+        v-if="currentSession"
+        :style="{ '--chat-input-height': `${inputHeight}px` }"
+        @click="closeSidebar"
+    >
         <!-- Header -->
         <ChatHeader
             :title="title"
@@ -540,12 +545,14 @@ const { height: inputHeight, startResize } = useResizableHeight({
     flex-direction: column;
     height: 100%;
     width: 100%;
-    background-color: $bg-body;
-    position: relative;
+    // 自成层叠上下文（由 themed-bg-layer 启用 isolation: isolate）：
+    // 1) 背景图/遮罩层只绘制在本容器内，子元素自然浮在其上；
+    // 2) 内部 header / 侧栏的 z-index 只在本组件内比较，不会盖过外层 TitleBar（z-index: 1）的窗口按钮
+    @include themed-bg-layer(chat);
+    // 供居中水印类聊天背景按可见消息区（顶栏 66px 与底部输入区之间）对齐中心；
+    // 铺满壁纸类主题将 --chat-bg-position 设为 center 即可无视输入区拖拽高度
+    --chat-message-center-y: calc(50% + (61px - var(--chat-input-height, 200px)) / 2);
     overflow: hidden; // Ensure sidebar doesn't overflow container
-    // 自成层叠上下文：内部 header / 侧栏的 z-index 只在本组件内比较，
-    // 不会盖过外层 TitleBar（z-index: 1）的窗口按钮
-    isolation: isolate;
 
     .content-wrapper {
         flex: 1;
@@ -590,7 +597,7 @@ const { height: inputHeight, startResize } = useResizableHeight({
             z-index: 10; // Ensure handle is above input
 
             &:hover {
-                background-color: rgba($color-primary, 0.2);
+                background-color: rgba(var(--color-primary-rgb), 0.2);
             }
 
             &.is-disabled {
@@ -603,8 +610,10 @@ const { height: inputHeight, startResize } = useResizableHeight({
             -webkit-app-region: no-drag;
             position: relative;
             overflow: hidden;
-            border-top: 1px solid $color-border;
-            background-color: var(--surface-default, #ffffff);
+            border-top: 1px solid var(--chat-input-border);
+            background: var(--chat-input-bg);
+            -webkit-backdrop-filter: var(--chat-input-blur);
+            backdrop-filter: var(--chat-input-blur);
             flex-shrink: 0;
         }
 

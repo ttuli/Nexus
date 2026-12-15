@@ -177,12 +177,18 @@ export const IpcChannels = {
     MSG_CLEAR_SESSION: 'msg:clear-session',
     MSG_DELETE: 'msg:delete',
     MSG_GET_LATEST: 'msg:get-latest',
+    /** 批量只读查询多个会话的最新一页本地消息（用于离线同步后补热 / 交互期按需预热） */
+    MSG_GET_LATEST_BATCH: 'msg:get-latest-batch',
 
     // 会话列表存储相关
     SESSION_GET: 'session:get',
     SESSION_GET_LIST: 'session:get-list',
     SESSION_SAVE_LIST: 'session:save-list',
     SESSION_DELETE: 'session:delete',
+    /** 一次性消费主进程在登录过渡期并行预读的启动快照（sessions + Top K 消息 + 首屏本地缓存） */
+    SESSION_CONSUME_WARMUP: 'session:consume-warmup',
+    /** 记录当前账号最近打开的会话 key，供下次启动预热优先命中 */
+    SESSION_SET_LAST_ACTIVE: 'session:set-last-active',
 
     // 主题相关
     THEME_SYNC: 'theme:sync',

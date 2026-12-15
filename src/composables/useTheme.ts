@@ -11,11 +11,58 @@ export type ColorScheme = 'light' | 'dark'
  * 新增主题时在此追加条目并在 themes/index.scss 中注册对应样式文件即可。
  */
 export const THEME_LIST = [
-    { id: 'light', label: '浅色', colorScheme: 'light' },
-    { id: 'dark', label: '深色', colorScheme: 'dark' },
+    {
+        id: 'light',
+        label: '浅色模式',
+        description: '经典清爽浅色界面',
+        colorScheme: 'light',
+        swatch: '#1890ff',
+        swatchSecondary: '#f4f6f8',
+    },
+    {
+        id: 'dark',
+        label: '深色模式',
+        description: '经典护眼深色界面',
+        colorScheme: 'dark',
+        swatch: '#177ddc',
+        swatchSecondary: '#0f172a',
+    },
+    {
+        id: 'spring',
+        label: '春 · 樱风',
+        description: '粉樱浅雾，柔和春日气息',
+        colorScheme: 'light',
+        swatch: '#e26d8a',
+        swatchSecondary: '#fdf2f6',
+    },
+    {
+        id: 'summer',
+        label: '夏 · 晴海',
+        description: '碧海微风，澄澈清凉夏日',
+        colorScheme: 'light',
+        swatch: '#0ea5a4',
+        swatchSecondary: '#ecfdfb',
+    },
+    {
+        id: 'autumn',
+        label: '秋 · 枫染',
+        description: '暖枫金杏，温润诗意秋色',
+        colorScheme: 'light',
+        swatch: '#d97736',
+        swatchSecondary: '#fef5ed',
+    },
+    {
+        id: 'winter',
+        label: '冬 · 晴雪',
+        description: '晴雪澄明，清冽冬日冰蓝',
+        colorScheme: 'light',
+        swatch: '#5b86c7',
+        swatchSecondary: '#eef4fb',
+    },
 ] as const
 
-export type Theme = (typeof THEME_LIST)[number]['id']
+export type ThemeMeta = (typeof THEME_LIST)[number]
+export type Theme = ThemeMeta['id']
 
 const THEME_COLOR_SCHEME_MAP: Record<Theme, ColorScheme> = Object.fromEntries(
     THEME_LIST.map((item) => [item.id, item.colorScheme]),
@@ -69,6 +116,11 @@ export const initTheme = () => {
  * 全局响应式主题 ref（单例），可在任意组件中直接 import 使用
  */
 export const theme = ref<Theme>(getTheme())
+
+/** 当前主题完整元信息（供设置页等界面展示名称、色板与明暗系） */
+export const currentThemeMeta = computed<ThemeMeta>(
+    () => THEME_LIST.find((item) => item.id === theme.value) ?? THEME_LIST[0],
+)
 
 /** 当前主题是否属于暗色系（多主题扩展时供深浅色判断复用） */
 export const isDarkTheme = computed(() => getThemeColorScheme(theme.value) === 'dark')
@@ -134,5 +186,5 @@ export function useTheme() {
         }
     })
 
-    return { theme, isDarkTheme, themes: THEME_LIST, applyTheme: setTheme }
+    return { theme, currentThemeMeta, isDarkTheme, themes: THEME_LIST, applyTheme: setTheme }
 }

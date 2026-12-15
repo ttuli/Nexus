@@ -42,12 +42,12 @@
   
   &:hover {
     opacity: 0.9;
-    box-shadow: 0 6px 16px rgba(24, 144, 255, 0.3);
+    box-shadow: 0 6px 16px rgba(var(--color-primary-rgb), 0.3);
   }
   
   &:active {
     transform: translateY(1px);
-    box-shadow: 0 2px 8px rgba(24, 144, 255, 0.2);
+    box-shadow: 0 2px 8px rgba(var(--color-primary-rgb), 0.2);
   }
 
   &:disabled {
@@ -130,4 +130,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// 8. 主题背景双层承载（底色/渐变 + 背景图/水印层 ::before + 可读性遮罩层 ::after）
+// 约定：对应主题需提供 --bg-<name> 及 --<name>-bg-{image,size,position,repeat,opacity,filter,overlay} 变量；
+// 宿主容器建立独立层叠上下文（isolation: isolate），内部子元素自然绘制在背景与遮罩之上。
+@mixin themed-bg-layer($name) {
+  position: relative;
+  isolation: isolate;
+  background: var(--bg-#{$name});
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    // 用 clip-path 而非宿主 overflow: hidden，避免裁切宿主外部定位元素（如左栏 .resizer）
+    clip-path: inset(0);
+  }
+
+  &::before {
+    z-index: -2;
+    background-image: var(--#{$name}-bg-image, none);
+    background-size: var(--#{$name}-bg-size, cover);
+    background-position: var(--#{$name}-bg-position, center);
+    background-repeat: var(--#{$name}-bg-repeat, no-repeat);
+    opacity: var(--#{$name}-bg-opacity, 1);
+    filter: var(--#{$name}-bg-filter, none);
+    transition: opacity 0.25s ease;
+  }
+
+  &::after {
+    z-index: -1;
+    background: var(--#{$name}-bg-overlay, transparent);
+    transition: background-color 0.25s ease;
+  }
 }

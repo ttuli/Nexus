@@ -43,6 +43,8 @@ export function useChatNavigation() {
             return;
         }
         sessionStore.setCurrentSession(sessionKey);
+        // 记录最近打开的会话 key 到本地加密库，供下次冷启动优先预热
+        void sessionService.setLastActiveSession(sessionKey);
         // 进入会话即前进服务端已读游标（原 setCurrentSession 内部行为，随 store 纯化上移至此）
         reportSessionRead(sessionKey);
 

@@ -273,15 +273,10 @@ onBeforeUnmount(() => {
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(24, 144, 255, 0.14);
-            color: $color-primary;
+            background: var(--chat-mention-bg);
+            color: var(--chat-mention-color);
             font-size: 15px;
             font-weight: $font-weight-semibold;
-
-            [data-color-scheme='dark'] & {
-                background: rgba(60, 154, 232, 0.24);
-                color: $color-primary-light;
-            }
         }
 
         .member-avatar {

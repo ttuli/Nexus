@@ -50,6 +50,26 @@ export const SESSION_CONFIG = {
     maxPendingOutboundKeys: 500,
 } as const;
 
+/** 会话启动预热与交互预热配置 */
+export const SESSION_WARMUP_CONFIG = {
+    /** 启动预热最多缓存的会话数（应低于 SESSION_CONFIG.maxCachedMessageSessions，给手动切换留出缓冲位） */
+    maxWarmupSessions: 5,
+    /** 每个预热会话预读的最新消息条数（与 messageStore.pageSize 对齐） */
+    messagesPerSession: 20,
+    /** 预热选品：有未读或 @我 的会话最多占用的名额 */
+    maxUnreadSlots: 3,
+    /** 预热选品：置顶会话最多占用的名额（防止置顶过多挤占普通近期会话） */
+    maxPinnedSlots: 2,
+    /** 离线同步完成后，对本轮收到新消息的会话最多补热的条数 */
+    maxPostSyncWarmupSessions: 3,
+    /** 首屏左侧会话列表同步预读本地 user/group 缓存的最大会话条数 */
+    firstScreenMetaSessionCount: 20,
+    /** 启动预读快照在主进程内的最大有效时长（毫秒），避免异常滞留的旧快照被误消费 */
+    snapshotTtlMs: 30 * 1000,
+    /** 上次活跃会话记录在本地 SQLite 中的有效时长（毫秒，默认 90 天） */
+    lastActiveSessionTtlMs: 90 * 24 * 60 * 60 * 1000,
+} as const;
+
 /** 消息转发（单条/逐条/合并转发）配置 */
 export const MESSAGE_FORWARD_CONFIG = {
     /** 单次最多同时转发的目标会话数 */

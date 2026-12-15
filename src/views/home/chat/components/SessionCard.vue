@@ -99,15 +99,15 @@ const handleClick = () => {
     box-sizing: border-box;
 
     &.is-top {
-        background-color: $bg-body;
+        background-color: var(--list-item-top-bg);
     }
 
     &:hover {
-        background-color: $bg-hover;
+        background-color: var(--list-item-hover-bg);
     }
 
     &.active {
-        background-color: $bg-active;
+        background-color: var(--list-item-active-bg);
     }
 
     .avatar-container {
@@ -181,7 +181,7 @@ const handleClick = () => {
                 }
 
                 &.disturb-badge {
-                    background: #c0c4cc;
+                    background: var(--text-disabled);
                     box-shadow: none;
                 }
             }

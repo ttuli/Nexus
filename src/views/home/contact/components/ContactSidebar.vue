@@ -83,7 +83,8 @@ const goToValidation = () => {
     height: 100%;
     display: flex;
     flex-direction: column;
-    background-color: $bg-list;
+    // 透出外层 .left-pane 的主题列表背景层
+    background-color: transparent;
     // border-right handled by layout
 }
 
@@ -98,11 +99,11 @@ const goToValidation = () => {
     position: relative;
 
     &:hover {
-        background-color: $bg-hover;
+        background-color: var(--list-item-hover-bg);
     }
 
     &.active {
-        background-color: $bg-active;
+        background-color: var(--list-item-active-bg);
 
         .text {
             color: $color-primary;

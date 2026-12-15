@@ -104,7 +104,7 @@ watch(contactBadge, (newVal, oldVal) => {
         -webkit-app-region: no-drag;
 
         .app-icon {
-            color: var(--text-secondary);
+            color: var(--sidebar-icon-color);
             transition: color 0.2s ease, opacity 0.2s ease;
         }
 
@@ -113,15 +113,15 @@ watch(contactBadge, (newVal, oldVal) => {
             background-color: var(--bg-sidebar-hover, var(--bg-hover));
 
             .app-icon {
-                color: var(--text-title);
+                color: var(--sidebar-icon-hover-color);
             }
         }
 
         &.active {
-            background-color: var(--color-primary);
+            background-color: var(--sidebar-active-bg);
 
             .app-icon {
-                color: #ffffff !important;
+                color: var(--sidebar-active-color) !important;
             }
         }
 

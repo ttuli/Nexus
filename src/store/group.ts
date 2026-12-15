@@ -31,6 +31,10 @@ export const useGroupStore = defineStore('group', {
             this.groupMap.set(groupInfo.id, groupInfo)
         },
 
+        setGroups(groups: ImTypes.GroupInfo[]) {
+            groups.forEach(group => this.groupMap.set(group.id, group))
+        },
+
         getGroup(id: number): ImTypes.GroupInfo | undefined {
             return this.groupMap.get(id)
         },
@@ -118,6 +122,10 @@ export const useGroupStore = defineStore('group', {
         // ==================== Joined ImTypes.GroupInfo IDs ====================
         addJoinedGroup(id: number) {
             this.joinedGroupIds.add(id)
+        },
+
+        addJoinedGroups(ids: number[]) {
+            ids.forEach(id => this.joinedGroupIds.add(id))
         },
 
         removeJoinedGroup(id: number) {

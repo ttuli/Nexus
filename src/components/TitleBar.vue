@@ -1,5 +1,5 @@
 <template>
-    <div class="main-container" :class="{ dark: isDark }">
+    <div class="title-bar-container" :class="{ dark: isDark }">
         <div class="center-content">
             <span class="title-content" v-if="props.title">{{ props.title }}</span>
             <Transition name="status-fade">
@@ -100,7 +100,7 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.main-container {
+.title-bar-container {
     position: relative;
     top: 0;
     left: 0;
@@ -154,8 +154,8 @@ onUnmounted(() => {
                 box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 
                 &.loading {
-                    background-color: rgba(24, 144, 255, 0.1);
-                    border: 1px solid rgba(24, 144, 255, 0.22);
+                    background-color: rgba(var(--color-primary-rgb), 0.1);
+                    border: 1px solid rgba(var(--color-primary-rgb), 0.22);
                     color: $color-primary;
 
                     .spinner {
@@ -240,7 +240,7 @@ onUnmounted(() => {
     }
 }
 
-.main-container.dark {
+.title-bar-container.dark {
     .title-content {
         color: #e2e8f0; // Force white/light text when theme is dark
     }
@@ -261,9 +261,9 @@ onUnmounted(() => {
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 
                 &.loading {
-                    background-color: rgba(64, 169, 255, 0.14);
-                    border-color: rgba(64, 169, 255, 0.28);
-                    color: #69c0ff;
+                    background-color: rgba(var(--color-primary-rgb), 0.14);
+                    border-color: rgba(var(--color-primary-rgb), 0.28);
+                    color: var(--color-primary-light, #69c0ff);
                 }
 
                 &.error {

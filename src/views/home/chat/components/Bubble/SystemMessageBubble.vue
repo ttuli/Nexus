@@ -60,8 +60,8 @@ const systemMessageText = computed(() => {
     .content {
         display: inline-block;
         padding: 4px 12px;
-        background-color: rgba(0, 0, 0, 0.06);
-        color: $color-text-secondary;
+        background: var(--bubble-system-bg);
+        color: var(--bubble-system-text);
         font-size: 12px;
         border-radius: 12px;
         line-height: 1.5;

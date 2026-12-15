@@ -164,7 +164,7 @@ const emit = defineEmits<{
             &:focus {
                 background: $bg-card;
                 border-color: $color-primary;
-                box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.12);
+                box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
             }
         }
 

@@ -1,7 +1,10 @@
 import { ipcMain } from 'electron';
 import { tokenManager } from '@/electron/resource/tokenManager';
+import { windowManager } from '@/electron/windows/windowManager';
+import { WindowKey } from '@shared/config/windowKeys';
 import { IpcChannels } from '@shared/types/ipc';
 import { cacheManager } from '../cacheManager';
+import { startupWarmupManager } from '../startupWarmupManager';
 
 /**
  * Token 相关 IPC 处理器
@@ -22,7 +25,12 @@ export function setupTokenHandlers(): void {
     ipcMain.handle(IpcChannels.RESOURCE_REQUEST_TOKEN_REFRESH, async () => {
         const result = await tokenManager.requestTokenRefresh();
         if (result.success) {
-            await cacheManager.onLogin(tokenManager.getCurrentUserID());
+            const userId = tokenManager.getCurrentUserID();
+            await cacheManager.onLogin(userId);
+            // 仅在登录过渡期（Home 窗口尚未创建）触发启动预读；主窗口运行期 401 刷新不重复预热
+            if (!windowManager.getWindow(WindowKey.Home)) {
+                startupWarmupManager.startWarmup(userId);
+            }
         } else if (!result.upgradeRequired) {
             // 版本过低不是身份失效：refresh token 要留着，更新完重启后靠它自动登录
             tokenManager.operateLocalRefreshToken(false);

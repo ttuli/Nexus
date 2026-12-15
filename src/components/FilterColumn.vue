@@ -74,7 +74,9 @@ onBeforeUnmount(() => {
     align-items: center;
     padding: 0 $spacing-md;
     box-sizing: border-box;
-    background-color: $bg-card; // Ensure background matches the theme
+    background: var(--list-header-bg);
+    -webkit-backdrop-filter: var(--list-header-blur);
+    backdrop-filter: var(--list-header-blur);
     z-index: 3;
 
     .search-wrapper {
@@ -88,7 +90,7 @@ onBeforeUnmount(() => {
             flex: 1;
             height: 32px;
             min-width: 0;
-            background-color: $bg-body; // Slightly darker than card
+            background-color: var(--list-search-bg);
             border-radius: 4px;
             display: flex;
             align-items: center;
@@ -101,7 +103,7 @@ onBeforeUnmount(() => {
             &:focus-within {
                 background-color: $bg-card;
                 border-color: $color-primary;
-                box-shadow: 0 0 0 2px rgba($color-primary, 0.1);
+                box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.1);
             }
 
             .search-icon {
@@ -155,7 +157,7 @@ onBeforeUnmount(() => {
             width: 32px;
             height: 32px;
             border-radius: 4px;
-            background-color: $bg-body;
+            background-color: var(--list-search-bg);
             border: none;
             display: flex;
             align-items: center;

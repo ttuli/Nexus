@@ -298,7 +298,7 @@ onUnmounted(() => {
         height: 56px;
         border-radius: 14px;
         object-fit: cover;
-        box-shadow: 0 10px 24px rgba(24, 144, 255, 0.24);
+        box-shadow: 0 10px 24px rgba(var(--color-primary-rgb), 0.24);
         transition: width 0.2s ease, height 0.2s ease;
 
         [data-color-scheme='dark'] & {
@@ -340,10 +340,10 @@ onUnmounted(() => {
             border-radius: 999px;
             font-weight: 600;
             color: $color-primary;
-            background: rgba(24, 144, 255, 0.12);
+            background: rgba(var(--color-primary-rgb), 0.12);
 
             [data-color-scheme='dark'] & {
-                background: rgba(60, 154, 232, 0.18);
+                background: rgba(var(--color-primary-rgb), 0.2);
             }
         }
     }
@@ -413,7 +413,7 @@ onUnmounted(() => {
             height: 6px;
             border-radius: 999px;
             overflow: hidden;
-            background: rgba(24, 144, 255, 0.14);
+            background: rgba(var(--color-primary-rgb), 0.14);
 
             [data-color-scheme='dark'] & {
                 background: rgba(255, 255, 255, 0.16);

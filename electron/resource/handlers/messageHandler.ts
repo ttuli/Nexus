@@ -149,6 +149,21 @@ export function setupMessageHandlers(): void {
         }
     });
 
+    /** 批量只读查询多个会话的最新一页本地消息（用于离线同步后补热与交互期按需预热） */
+    ipcMain.handle(
+        IpcChannels.MSG_GET_LATEST_BATCH,
+        async (_event, sessionKeys: string[], pageSize: number) => {
+            try {
+                const keys = Array.isArray(sessionKeys) ? sessionKeys : [];
+                const data = await messageStore.getLocalLatestMessagesBatch(keys, pageSize, { readOnly: true });
+                return { success: true, data };
+            } catch (err: any) {
+                console.error('[messageHandler] MSG_GET_LATEST_BATCH error:', err);
+                return { success: false, error: String(err?.message ?? err) };
+            }
+        }
+    );
+
     /** 清空会话消息 */
     ipcMain.handle(IpcChannels.MSG_CLEAR_SESSION, async (_event, sessionKey: string) => {
         try {

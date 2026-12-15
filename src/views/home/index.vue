@@ -1,5 +1,5 @@
 <template>
-    <div class="main-container" @mousemove="handleMouseMove" @mouseup="handleMouseUp" @mouseleave="handleMouseUp">
+    <div class="home-container" @mousemove="handleMouseMove" @mouseup="handleMouseUp" @mouseleave="handleMouseUp">
         <SideBar />
 
         <!-- Left Pane -->
@@ -69,6 +69,11 @@ import { useChatNavigation } from '@/src/composables/useChatNavigation';
 import { generateGroupSessionId } from '@/src/utils/sessionUtils';
 import { sessionService } from '@/src/services/sessionService';
 import { syncOfflineActiveSessions, cancelOfflineSync } from '@/src/composables/offlineSync';
+import {
+    hydrateFromStartupWarmup,
+    warmupTopSessionsFromLocal,
+    clearSessionWarmupState,
+} from '@/src/composables/sessionWarmup';
 import { useUpdatePrompt } from '@/src/composables/useUpdatePrompt';
 
 const router = useRouter();
@@ -177,15 +182,21 @@ onMounted(async () => {
     websocketService.connect()
 
     // 会话列表来自本地 SQLite，快且是首屏必需；同时是后续两步的前置：
-    // initRelationStore 要遍历 sessionList 收集对端 id，离线同步要比较本地 max_seq
+    // initRelationStore 要遍历 sessionList 收集对端 id，离线同步要比较本地 max_seq。
+    // 优先消费主进程在登录过渡期并行预读的启动快照（含 sessions + Top K 消息 + 首屏本地 user/group/friend 缓存），
+    // 未命中快照时优雅降级走常规加载并在窗口显示后后台补热
+    let hydratedFromWarmup = false;
     try {
-        const sessions = await sessionService.loadAll();
-        sessionStore.hydrateFromStorage(sessions as any);
+        hydratedFromWarmup = await hydrateFromStartupWarmup();
+        if (!hydratedFromWarmup) {
+            const sessions = await sessionService.loadAll();
+            sessionStore.hydrateFromStorage(sessions as any);
+        }
     } catch (e) {
         console.error('[Home] load local sessions failed:', e);
     }
 
-        // 预热联系人面板的懒加载 chunk，首次切换 tab 不再等待加载
+    // 预热联系人面板的懒加载 chunk，首次切换 tab 不再等待加载
     void import('@/src/views/home/contact/components/ContactSidebar.vue');
     void import('@/src/views/home/contact/ValidationMessages.vue');
     void import('@/src/views/home/contact/FriendDetail.vue');
@@ -194,6 +205,10 @@ onMounted(async () => {
 
     // 本地数据就绪即显示窗口，不阻塞在远端资源上
     signalWindowReady()
+
+    if (!hydratedFromWarmup) {
+        void warmupTopSessionsFromLocal();
+    }
 
     // 好友/群组等关系资源后台拉取：主进程有请求合并 + 双层缓存，
     // 消费端全部经 store 响应式读取、组件对缺失用户有按需补拉，无需 await
@@ -209,6 +224,7 @@ onUnmounted(() => {
     // 会话变更已在各自发生处即时落盘，退出无需再全量保存，此处仅做清理。
     // storeOfflineTimestamp 记录离线时刻，供下次上线的离线同步作为拉取起点。
     cancelOfflineSync()
+    clearSessionWarmupState()
     storeOfflineTimestamp()
     sessionStore.clearAllDrafts()
     messageStore.clearMessageCache();
@@ -217,7 +233,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-.main-container {
+.home-container {
     position: fixed;
     display: flex;
     top: 0;
@@ -236,9 +252,8 @@ onUnmounted(() => {
         display: flex;
         flex-direction: column;
         flex-shrink: 0;
-        background-color: $bg-list;
+        @include themed-bg-layer(list);
         border-right: 1px solid $color-border;
-        position: relative;
         z-index: 2;
 
         .filter-column {
@@ -280,7 +295,7 @@ onUnmounted(() => {
             top: 0;
             left: 0;
             right: 0;
-            background-color: transparent;
+            background: transparent;
             height: 35px;
             flex-shrink: 0;
             z-index: 1;

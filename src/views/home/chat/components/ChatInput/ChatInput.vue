@@ -223,7 +223,8 @@ defineExpose({
     height: 100%;
     display: flex;
     flex-direction: column;
-    background-color: var(--surface-default, #ffffff);
+    // 底色与毛玻璃由外层 .input-area 统一承载，避免半透明主题下双重叠加
+    background-color: transparent;
     padding: 8px 16px;
     box-sizing: border-box;
     position: relative;
@@ -231,7 +232,7 @@ defineExpose({
     .disabled-overlay {
         position: absolute;
         inset: 0;
-        background-color: rgba(255, 255, 255, 0.8);
+        background-color: color-mix(in srgb, var(--surface-default) 82%, transparent);
         z-index: 10;
         display: flex;
         align-items: center;
@@ -239,10 +240,6 @@ defineExpose({
         color: $color-error;
         font-size: 14px;
         backdrop-filter: blur(2px);
-
-        [data-color-scheme='dark'] & {
-            background-color: rgba(30, 41, 59, 0.8);
-        }
     }
 
     .toolbar {
@@ -299,14 +296,10 @@ defineExpose({
             min-width: 0;
             padding: 4px 8px;
             border-radius: 6px;
-            background: rgba(0, 0, 0, 0.045);
+            background: var(--chat-quote-bg);
             color: var(--text-secondary, #64748b);
             font-size: 12px;
             line-height: 1.4;
-
-            [data-color-scheme='dark'] & {
-                background: rgba(255, 255, 255, 0.08);
-            }
 
             .quote-sender {
                 white-space: nowrap;

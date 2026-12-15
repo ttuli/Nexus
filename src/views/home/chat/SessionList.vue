@@ -3,6 +3,7 @@
         <div class="scroll-container scroll-bar-thin">
             <SessionCard v-for="chat in filteredSessionList" :key="chat.session_id || chat.session_key" :data="chat"
                  :isActive="currentSessionKey === chat.session_key" @click="navigateToChat(chat.session_key)"
+                 @mousedown.left="prefetchSessionOnIntent(chat.session_key)"
                  @contextmenu.prevent="handleSessionContextMenu($event, chat)" />
             <div v-if="filteredSessionList.length === 0" class="empty-state">
                  <span>{{ isFiltering ? '没有找到相关聊天' : '暂无聊天' }}</span>
@@ -22,6 +23,7 @@ import { useGroupStore } from '@/src/store/group';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { useChatNavigation } from '@/src/composables/useChatNavigation';
 import { useSessionContextMenu } from '@/src/composables/useSessionContextMenu';
+import { prefetchSessionOnIntent } from '@/src/composables/sessionWarmup';
 import SessionCard from './components/SessionCard.vue';
 import { ImTypes } from '@shared/types';
 
@@ -85,7 +87,8 @@ onActivated(() => {
     width: 100%;
     display: flex;
     flex-direction: column;
-    background-color: $bg-list;
+    // 透出外层 .left-pane 的主题列表背景层（含底色 / 图片 / 遮罩）
+    background-color: transparent;
     overflow: hidden;
 
     .scroll-container {

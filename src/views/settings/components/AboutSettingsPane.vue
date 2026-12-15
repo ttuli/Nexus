@@ -181,7 +181,7 @@ const viewLicense = () => {
             font-variant-numeric: tabular-nums;
             color: $color-primary;
             background: $color-primary-bg;
-            border: 1px solid rgba(24, 144, 255, 0.22);
+            border: 1px solid rgba(var(--color-primary-rgb), 0.22);
         }
 
         .brand-tagline {

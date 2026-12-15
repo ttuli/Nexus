@@ -481,18 +481,13 @@ defineExpose({
             padding: 0 5px;
             margin: 0 3px 0 1px;
             border-radius: 4px;
-            background: rgba(24, 144, 255, 0.12);
-            color: $color-primary;
+            background: var(--chat-mention-bg);
+            color: var(--chat-mention-color);
             font-weight: $font-weight-medium;
             line-height: 1.45;
             vertical-align: baseline;
             user-select: none;
             cursor: default;
-
-            [data-color-scheme='dark'] & {
-                background: rgba(60, 154, 232, 0.24);
-                color: $color-primary-light;
-            }
         }
 
         :deep(.rich-editor-image) {

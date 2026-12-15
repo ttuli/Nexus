@@ -2,13 +2,49 @@
 @use 'sass:map';
 
 // ------------------------------
-// 跨主题共享的基础结构变量（各主题默认继承，也可在主题 $tokens 中同名覆写）
+// 跨主题共享的基础结构与可选覆写变量（各主题默认继承，也可在主题 $tokens 中同名覆写）
 // ------------------------------
 $base-tokens: (
+    // Border Radius
     radius-sm: 4px,
     radius-md: 8px,
     radius-lg: 12px,
     radius-full: 9999px,
+
+    // BlankPage（空白页默认沿用全局底色与原色图标，主题可按需覆写）
+    bg-blank: var(--bg-body),
+    blank-icon-opacity: 1,
+    blank-icon-filter: none,
+
+    // Sidebar Navigation Rail（左侧导航条图标与激活态，深色/彩色侧边栏主题可按需覆写）
+    sidebar-icon-color: var(--text-secondary),
+    sidebar-icon-hover-color: var(--text-title),
+    sidebar-active-bg: var(--color-primary),
+    sidebar-active-color: #ffffff,
+
+    // Left Pane / Chat List Chrome（带壁纸的列表主题可覆写为半透明/毛玻璃）
+    list-header-bg: var(--bg-card),
+    list-header-blur: none,
+    list-search-bg: var(--bg-body),
+    list-item-top-bg: var(--bg-body),
+    list-item-hover-bg: var(--bg-hover),
+    list-item-active-bg: var(--bg-active),
+
+    // Chat Chrome（顶栏 / 输入区 / 右侧详情抽屉，带壁纸的聊天主题可覆写为半透明/毛玻璃）
+    chat-header-bg: var(--surface-default),
+    chat-header-blur: none,
+    chat-input-bg: var(--surface-default),
+    chat-input-border: var(--border-color),
+    chat-input-blur: none,
+    chat-sidebar-bg: var(--bg-card),
+
+    // Chat Message Auxiliaries（时间戳 / 发送者名 / 自己气泡内 @ 提及，图片壁纸主题可按需覆写对比度）
+    chat-time-color: var(--text-placeholder),
+    chat-time-bg: transparent,
+    chat-time-padding: 0,
+    chat-sender-color: var(--text-secondary),
+    chat-mention-self-bg: rgba(255, 255, 255, 0.22),
+    chat-mention-self-color: var(--bubble-self-text),
 );
 
 /// 将 Sass Map 输出为同名 CSS 自定义属性（--key: value）

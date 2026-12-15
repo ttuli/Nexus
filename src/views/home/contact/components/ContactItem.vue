@@ -53,11 +53,11 @@ const handleClick = () => {
     transition: background-color 0.15s ease;
 
     &:hover {
-        background-color: var(--bg-hover);
+        background-color: var(--list-item-hover-bg);
     }
 
     &.active {
-        background-color: var(--bg-active);
+        background-color: var(--list-item-active-bg);
 
         .info .name-row .name {
             color: $color-primary;

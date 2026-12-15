@@ -1,6 +1,7 @@
 import { authManager } from './authManager';
 import { tokenManager } from './tokenManager';
 import { cacheManager } from './cacheManager';
+import { startupWarmupManager } from './startupWarmupManager';
 import { setupIpcHandlers } from './ipcHandlers';
 import { wsManager, setupWsIpcHandlers, setupWsEventForwarding } from '@/electron/websocket';
 import { closePrivateDB, closeAllDb, checkpointAllDb } from '@/electron/db';
@@ -70,6 +71,7 @@ class ResourceManager {
         if (isUpdateTakeover()) return;
 
         tokenManager.cleanout();
+        startupWarmupManager.clear();
         // 清理纯内存缓存，保留磁盘缓存供下次加速
         cacheManager.clearMemory();
         
@@ -98,6 +100,7 @@ class ResourceManager {
             wsManager.closeWs();
             // 窗口都关完再重置凭证：关窗期间渲染层迟到的请求若触发刷新，不会把凭证又写回内存
             tokenManager.endSession();
+            startupWarmupManager.clear();
             cacheManager.clearMemory();
             closePrivateDB()
                 .catch(err => console.error('[ResourceManager] closePrivateDB error:', err))
@@ -113,6 +116,7 @@ class ResourceManager {
      */
     public destroy(onQuit: () => void = () => app.quit()): void {
         console.log('[ResourceManager] Destroying all resources...');
+        startupWarmupManager.clear();
         // 先关闭所有窗口（等待退出清理及会话保存操作完成）
         windowManager.closeAllWindows().finally(() => {
             wsManager.closeWs();

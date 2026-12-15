@@ -21,13 +21,15 @@ defineOptions({ name: 'BlankPage' })
     align-items: center;
     height: 100%;
     width: 100%;
-    background-color: $bg-body;
+    background: var(--bg-blank);
     color: $color-text-placeholder;
     -webkit-app-region: no-drag;
 
     .icon {
         width: 200px;
         height: 200px;
+        opacity: var(--blank-icon-opacity);
+        filter: var(--blank-icon-filter);
         pointer-events: none;
     }
 }

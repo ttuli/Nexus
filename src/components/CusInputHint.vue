@@ -68,25 +68,25 @@ watch(() => props.visible, (newVal) => {
 
 .hint-content {
   position: relative;
-  background: #ffffff;
+  background: $bg-card;
   padding: 12px 16px;
   border-radius: 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid $color-border;
   font-size: 13px;
-  color: #64748b;
+  color: $color-text-secondary;
   line-height: 1.6;
   font-weight: 500;
-  box-shadow: 0 10px 25px -5px rgba(24, 144, 255, 0.1), 0 8px 10px -6px rgba(24, 144, 255, 0.1);
+  box-shadow: 0 10px 25px -5px rgba(var(--color-primary-rgb), 0.1), 0 8px 10px -6px rgba(var(--color-primary-rgb), 0.1);
   max-width: 280px;
   pointer-events: auto;
   
   /* 为了让 p 标签没有默认的多余边距 */
   :deep(p) {
     margin: 0 0 4px 0;
-    color: #475569;
+    color: $color-text-secondary;
     &:first-child {
       font-weight: 600;
-      color: #1e293b;
+      color: $color-text-primary;
       margin-bottom: 6px;
     }
   }
@@ -98,9 +98,9 @@ watch(() => props.visible, (newVal) => {
   left: 20px;
   width: 10px;
   height: 10px;
-  background: #ffffff;
-  border-top: 1px solid #e2e8f0;
-  border-left: 1px solid #e2e8f0;
+  background: $bg-card;
+  border-top: 1px solid $color-border;
+  border-left: 1px solid $color-border;
   transform: rotate(45deg);
   border-radius: 2px;
 }

@@ -24,9 +24,7 @@ $tokens: (
 
     // Background Colors
     bg-body: #0f172a,
-    bg-chat: #0b1120,
     bg-card: #1e293b,
-    bg-list: #1e293b,
     bg-overlay: rgba(0, 0, 0, 0.7),
     bg-auth: #0f172a,
     bg-sidebar: #0f172a,
@@ -36,6 +34,42 @@ $tokens: (
     surface-default: #1e293b,
     surface-subtle: #0f172a,
     icon-filter: invert(1),
+
+    // Chat Background（聊天背景：黑白主题采用 BlankPage 同款底色与居中去色水印）
+    bg-chat: #0f172a,
+    chat-bg-image: url('@/src/assets/themes/default-chat-watermark.png'),
+    chat-bg-size: 200px 200px,
+    chat-bg-position: center var(--chat-message-center-y, 50%),
+    chat-bg-repeat: no-repeat,
+    chat-bg-opacity: 0.22,
+    chat-bg-filter: none,
+    chat-bg-overlay: transparent,
+    chat-header-border: var(--border-color),
+
+    // Chat List Background（聊天列表背景：黑白主题暂不设背景图，保留纯色）
+    bg-list: #1e293b,
+    list-bg-image: none,
+    list-bg-size: cover,
+    list-bg-position: center,
+    list-bg-repeat: no-repeat,
+    list-bg-opacity: 1,
+    list-bg-filter: none,
+    list-bg-overlay: transparent,
+
+    // Chat Bubbles & In-Chat Elements（聊天气泡与消息辅助色）
+    bubble-self-bg: var(--color-primary),
+    bubble-self-text: #ffffff,
+    bubble-self-shadow: 0 2px 10px rgba(0, 0, 0, 0.24),
+    bubble-other-bg: #1e293b,
+    bubble-other-text: #e2e8f0,
+    bubble-other-border: rgba(255, 255, 255, 0.06),
+    bubble-other-shadow: 0 2px 10px rgba(0, 0, 0, 0.25),
+    bubble-system-bg: rgba(255, 255, 255, 0.08),
+    bubble-system-text: var(--text-secondary),
+    chat-quote-bg: rgba(255, 255, 255, 0.08),
+    chat-quote-hover-bg: rgba(255, 255, 255, 0.13),
+    chat-mention-bg: rgba(var(--color-primary-rgb), 0.24),
+    chat-mention-color: var(--color-primary-light),
 
     // Interactive Backgrounds
     bg-hover: #334155,

@@ -39,7 +39,7 @@ defineEmits(['close']);
     right: 0;
     bottom: -1px;
     width: 280px;
-    background: $bg-card;
+    background: var(--chat-sidebar-bg);
     border-left: 1px solid $color-border;
     z-index: 100;
     overflow: hidden;

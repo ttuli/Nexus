@@ -319,17 +319,19 @@ const handleQuoteClick = () => {
             align-items: flex-end;
 
             .bubble {
-                background-color: $color-primary;
-                color: white;
+                background: var(--bubble-self-bg);
+                color: var(--bubble-self-text);
+                border-color: transparent;
+                box-shadow: var(--bubble-self-shadow);
                 border-top-left-radius: 12px;
                 border-top-right-radius: 2px;
                 border-bottom-right-radius: 12px;
                 border-bottom-left-radius: 12px;
 
                 .text .at-mention {
-                    color: #ffffff;
+                    color: var(--chat-mention-self-color);
                     font-weight: $font-weight-semibold;
-                    background: rgba(255, 255, 255, 0.22);
+                    background: var(--chat-mention-self-bg);
                     border-radius: 4px;
                     padding: 0 3px;
                 }
@@ -364,7 +366,7 @@ const handleQuoteClick = () => {
 
             .name {
                 font-size: 12px;
-                color: $color-text-secondary;
+                color: var(--chat-sender-color);
             }
         }
 
@@ -440,28 +442,29 @@ const handleQuoteClick = () => {
 
         .bubble {
             padding: 10px 14px;
-            background-color: white;
+            background: var(--bubble-other-bg);
+            border: 1px solid var(--bubble-other-border);
             border-top-left-radius: 2px;
             border-top-right-radius: 12px;
             border-bottom-right-radius: 12px;
             border-bottom-left-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            box-shadow: var(--bubble-other-shadow);
             position: relative;
             word-break: break-all;
             line-height: 1.5;
             font-size: 14px;
-            color: #1e293b;
+            color: var(--bubble-other-text);
             transition: all 0.2s;
 
             .text {
                 white-space: pre-wrap;
 
                 .at-mention {
-                    color: $color-primary;
+                    color: var(--chat-mention-color);
                     font-weight: $font-weight-medium;
 
                     &.is-me {
-                        background: rgba(24, 144, 255, 0.12);
+                        background: var(--chat-mention-bg);
                         border-radius: 4px;
                         padding: 0 3px;
                     }
@@ -474,7 +477,8 @@ const handleQuoteClick = () => {
             &.is-call,
             &.is-forward {
                 padding: 0; // 图片、视频、文件、通话或聊天记录气泡不需要外层 padding
-                background-color: transparent !important; // 不需要外层背景色
+                background: transparent !important; // 不需要外层背景色/渐变
+                border: none !important; // 不需要外层边框
                 box-shadow: none !important; // 阴影移交到内层
             }
 
@@ -495,7 +499,7 @@ const handleQuoteClick = () => {
             gap: 6px;
             padding: 5px 10px;
             border-radius: 6px;
-            background-color: rgba(0, 0, 0, 0.045);
+            background-color: var(--chat-quote-bg);
             color: $color-text-secondary;
             font-size: 12px;
             line-height: 1.45;
@@ -503,16 +507,8 @@ const handleQuoteClick = () => {
             transition: background-color 0.15s ease;
             box-sizing: border-box;
 
-            [data-color-scheme='dark'] & {
-                background-color: rgba(255, 255, 255, 0.08);
-            }
-
             &:hover:not(.is-recalled) {
-                background-color: rgba(0, 0, 0, 0.08);
-
-                [data-color-scheme='dark'] & {
-                    background-color: rgba(255, 255, 255, 0.13);
-                }
+                background-color: var(--chat-quote-hover-bg);
             }
 
             &.is-recalled {

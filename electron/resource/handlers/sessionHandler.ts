@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron';
 import { sessionStore } from '@/electron/db/sessionStore';
+import { tokenManager } from '@/electron/resource/tokenManager';
+import { startupWarmupManager } from '@/electron/resource/startupWarmupManager';
 import { IpcChannels } from '@shared/types/ipc';
 import type { ImTypes } from '@shared/types';
 
@@ -44,6 +46,31 @@ export function setupSessionHandlers(): void {
             return { success: true };
         } catch (err: any) {
             console.error('[sessionHandler] SESSION_DELETE error:', err);
+            return { success: false, error: String(err?.message ?? err) };
+        }
+    });
+
+    /** 一次性消费登录过渡期并行预读的启动快照 */
+    ipcMain.handle(IpcChannels.SESSION_CONSUME_WARMUP, async () => {
+        try {
+            const userId = tokenManager.getCurrentUserID();
+            const data = await startupWarmupManager.consumeSnapshot(userId);
+            return { success: true, data };
+        } catch (err: any) {
+            console.error('[sessionHandler] SESSION_CONSUME_WARMUP error:', err);
+            return { success: false, error: String(err?.message ?? err) };
+        }
+    });
+
+    /** 记录当前账号最近打开的会话 key（供下次启动预热优先命中） */
+    ipcMain.handle(IpcChannels.SESSION_SET_LAST_ACTIVE, async (_event, sessionKey: string) => {
+        try {
+            if (typeof sessionKey === 'string' && sessionKey.trim()) {
+                await startupWarmupManager.saveLastActiveSessionKey(sessionKey);
+            }
+            return { success: true };
+        } catch (err: any) {
+            console.error('[sessionHandler] SESSION_SET_LAST_ACTIVE error:', err);
             return { success: false, error: String(err?.message ?? err) };
         }
     });

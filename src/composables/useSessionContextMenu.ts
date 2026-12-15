@@ -54,6 +54,7 @@ export function useSessionContextMenu() {
                 dividerBefore: true,
                 onClick: () => {
                     sessionStore.removeSession(chat.session_key);
+                    messageStore.invalidateMessageCache(chat.session_key);
                     void sessionService.deleteOne(chat.session_key);
                     if (currentSessionKey.value === chat.session_key) {
                         // 如果删除的是当前会话，需要清空当前会话

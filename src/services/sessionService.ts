@@ -6,7 +6,7 @@
 
 import { ipcService } from './ipcService';
 import { IpcChannels } from '@shared/types/ipc';
-import type { ImTypes } from '@shared/types';
+import type { ImTypes, StartupWarmupSnapshot } from '@shared/types';
 
 class SessionService {
     /**
@@ -72,6 +72,34 @@ class SessionService {
         } catch (e) {
             console.error('[SessionService] deleteOne error:', e);
             return false;
+        }
+    }
+
+    /**
+     * 一次性消费主进程登录过渡期并行预读的启动快照（未命中或异常返回 null）
+     */
+    async consumeStartupWarmup(): Promise<StartupWarmupSnapshot | null> {
+        try {
+            const res = await ipcService.invoke<StartupWarmupSnapshot | null>(IpcChannels.SESSION_CONSUME_WARMUP);
+            if (res.success && res.data) {
+                return res.data;
+            }
+            return null;
+        } catch (e) {
+            console.error('[SessionService] consumeStartupWarmup error:', e);
+            return null;
+        }
+    }
+
+    /**
+     * 记录当前账号最近打开的会话 key，供下次冷启动预热优先命中
+     */
+    async setLastActiveSession(sessionKey: string): Promise<void> {
+        if (!sessionKey) return;
+        try {
+            await ipcService.invoke(IpcChannels.SESSION_SET_LAST_ACTIVE, sessionKey);
+        } catch (e) {
+            console.error('[SessionService] setLastActiveSession error:', e);
         }
     }
 }
