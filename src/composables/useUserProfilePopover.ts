@@ -44,6 +44,44 @@ export function useUserProfilePopover(options: UseUserProfilePopoverOptions = {}
         applyingUser.value = null;
     };
 
+    const openPrivateChat = (targetUid: number) => {
+        const myId = userStore.getUserID();
+        if (!targetUid || !myId) return;
+        const sessionKey = generateSessionId(targetUid, myId);
+        if (sessionKey === sessionStore.currentSessionKey) {
+            options.onFocusCurrentChat?.();
+            return;
+        }
+        if (!sessionStore.getSession(sessionKey)) {
+            sessionStore.upsertSession({
+                session_key: sessionKey,
+                type: ImTypes.SessionType.SESSION_TYPE_PRIVATE,
+                max_seq: '0',
+                update_time: Date.now(),
+                last_content: '',
+                last_sender: 0,
+            });
+        }
+        navigateToChat(sessionKey, { toggle: false });
+    };
+
+    const openAddFriendModal = async (targetUid: number, groupIdOverride?: number) => {
+        let target = userStore.getUser(targetUid);
+        if (!target) {
+            target = await loadUserInfo(targetUid);
+        }
+        if (!target) {
+            ElMessage.error('获取用户信息失败');
+            return;
+        }
+        const effectiveGroupId = groupIdOverride ?? toValue(options.groupId);
+        applySource.value = effectiveGroupId
+            ? ImTypes.ApplySource.APPLY_SOURCE_FROM_GROUP
+            : ImTypes.ApplySource.APPLY_SOURCE_SEARCH_ACCOUNT;
+        applyingUser.value = target;
+        showApplyModal.value = true;
+    };
+
     const openUserPopover = ({ uid, rect }: { uid: number; rect: DOMRect }) => {
         if (!uid) return;
         const currentGroupId = toValue(options.groupId);
@@ -56,46 +94,13 @@ export function useUserProfilePopover(options: UseUserProfilePopoverOptions = {}
             // 仅群聊场景显示「@TA」入口，私聊不启用 @ 功能
             showMention: Boolean(options.onMention && currentGroupId),
             disableMention: Boolean(disableReason),
-            onMessage: (targetUid) => {
-                const myId = userStore.getUserID();
-                if (!targetUid || !myId) return;
-                const sessionKey = generateSessionId(targetUid, myId);
-                if (sessionKey === sessionStore.currentSessionKey) {
-                    options.onFocusCurrentChat?.();
-                    return;
-                }
-                if (!sessionStore.getSession(sessionKey)) {
-                    sessionStore.upsertSession({
-                        session_key: sessionKey,
-                        type: ImTypes.SessionType.SESSION_TYPE_PRIVATE,
-                        max_seq: '0',
-                        update_time: Date.now(),
-                        last_content: '',
-                        last_sender: 0,
-                    });
-                }
-                navigateToChat(sessionKey, { toggle: false });
-            },
+            onMessage: openPrivateChat,
             onCall: (targetUid) => {
                 const myId = userStore.getUserID();
                 if (!targetUid || !myId) return;
                 openAudioCallWindow(targetUid, generateSessionId(targetUid, myId));
             },
-            onAddFriend: async (targetUid) => {
-                let target = userStore.getUser(targetUid);
-                if (!target) {
-                    target = await loadUserInfo(targetUid);
-                }
-                if (!target) {
-                    ElMessage.error('获取用户信息失败');
-                    return;
-                }
-                applySource.value = currentGroupId
-                    ? ImTypes.ApplySource.APPLY_SOURCE_FROM_GROUP
-                    : ImTypes.ApplySource.APPLY_SOURCE_SEARCH_ACCOUNT;
-                applyingUser.value = target;
-                showApplyModal.value = true;
-            },
+            onAddFriend: (targetUid) => openAddFriendModal(targetUid, currentGroupId),
             onMention: options.onMention
                 ? (payload) => {
                     const reason = toValue(options.disableMentionReason);
@@ -136,6 +141,8 @@ export function useUserProfilePopover(options: UseUserProfilePopoverOptions = {}
         showApplyModal,
         applyingUser,
         openUserPopover,
+        openPrivateChat,
+        openAddFriendModal,
         closeUserPopover,
         isUserPopoverOpen,
         closeApplyModal,

@@ -54,12 +54,14 @@
                                 <MessageBubble
                                     :message="messages[virtualRow.index]"
                                     :is-self="isSelf(messages[virtualRow.index].fromUserId)"
+                                    :group-id="currentGroupId"
                                     :selecting="selecting"
                                     @contextmenu="(e, msg) => emit('message-contextmenu', e, msg)"
                                     @resend="(msg) => emit('resend', msg)"
                                     @jump-quote="(quote) => emit('jump-quote', quote)"
                                     @open-forward="(msg) => emit('open-forward', msg)"
                                     @avatar-click="(payload) => emit('avatar-click', payload)"
+                                    @avatar-contextmenu="(e, uid) => emit('avatar-contextmenu', e, uid)"
                                 />
                             </div>
                         </div>
@@ -101,6 +103,7 @@ import { loadNewerMessages, returnToLatest } from '@/src/composables/messageJump
 import { useToday } from '@/src/composables/useToday';
 import { formatMessageTime, startsTimeGroup } from '@/src/utils/messageTime';
 import { canSelectMessage, getMessageSelectionKey } from '@/src/utils/messageForward';
+import { isGroupSession } from '@/src/utils/sessionUtils';
 import MessageBubble from '@/src/views/home/chat/components/Bubble/MessageBubble.vue';
 import SystemMessageBubble from '@/src/views/home/chat/components/Bubble/SystemMessageBubble.vue';
 
@@ -124,6 +127,7 @@ const emit = defineEmits<{
     (e: 'open-forward', message: ILocalForwardMessage): void;
     (e: 'toggle-select', message: IChatMessage, shiftKey: boolean): void;
     (e: 'avatar-click', payload: { uid: number; rect: DOMRect }): void;
+    (e: 'avatar-contextmenu', event: MouseEvent, uid: number): void;
 }>();
 
 const isMessageSelected = (msg: IChatMessage): boolean => {
@@ -146,6 +150,11 @@ const { messages, isLoading, hasMore, hasNewer, jumpRequest } = storeToRefs(mess
 const { loadMore } = useChatPage();
 
 const isSelf = (uid: number) => uid === userStore.userID;
+const currentGroupId = computed(() =>
+    currentSessionKey.value && isGroupSession(currentSessionKey.value)
+        ? Number(currentSessionKey.value)
+        : undefined,
+);
 
 // ─── 时间分组 ───────────────────────────────────────────────────────────────
 

@@ -10,6 +10,11 @@
             <Avatar class="avatar" :uid="message.fromUserId" type="user" width="34px" height="34px" disable-click />
             <div class="main">
                 <div class="meta">
+                    <span
+                        v-if="senderRoleBadge"
+                        class="role-badge"
+                        :class="senderRoleBadge.variant"
+                    >{{ senderRoleBadge.label }}</span>
                     <span class="name" :class="{ 'is-self': isSelf }">{{ senderName }}</span>
                     <span class="time">{{ timeText }}</span>
                 </div>
@@ -85,7 +90,7 @@ import type {
 import { CacheOptionType, ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
 import { useHistoryStore } from '@/src/store/history';
-import { createGroupNameResolver } from '@/src/utils/displayName';
+import { createGroupNameResolver, getGroupMemberRoleBadge } from '@/src/utils/displayName';
 import { formatCallDuration, formatCallMessage, getLastContent } from '@/src/utils/messageConverter';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import { openPhotoViewer, openVideoViewer } from '@/src/utils/window';
@@ -125,6 +130,10 @@ const senderName = computed(() => {
     if (isSelf.value) return '我';
     return resolveName.value(props.message.fromUserId) || `用户${props.message.fromUserId}`;
 });
+
+const senderRoleBadge = computed(() =>
+    getGroupMemberRoleBadge(props.groupId, props.message.fromUserId)
+);
 
 const kind = computed<'text' | 'image' | 'video' | 'file' | 'audio' | 'call' | 'forward' | 'other'>(() => {
     switch (props.message.type) {
@@ -331,8 +340,28 @@ const fallbackText = computed(() => getLastContent(props.message, userStore.user
     .meta {
         width: 100%;
         display: flex;
-        align-items: baseline;
-        gap: 8px;
+        align-items: center;
+        gap: 6px;
+
+        .role-badge {
+            flex-shrink: 0;
+            font-size: 10px;
+            font-weight: $font-weight-medium;
+            line-height: 1;
+            padding: 2px 5px;
+            border-radius: 4px;
+            color: #ffffff;
+            letter-spacing: 0.02em;
+            user-select: none;
+
+            &.owner {
+                background-color: $color-owner;
+            }
+
+            &.admin {
+                background-color: $color-admin;
+            }
+        }
 
         .name {
             min-width: 0;

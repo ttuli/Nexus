@@ -11,4 +11,8 @@ export function initHistoryListener(): void {
     ipcService.on(IpcChannels.MSG_RECALLED, (_event, msgIds: unknown) => {
         if (Array.isArray(msgIds)) useHistoryStore().removeRecalled(msgIds)
     })
+
+    ipcService.on(IpcChannels.MSG_ALL_CLEARED, () => {
+        useHistoryStore().replaceWithLatest([], false)
+    })
 }

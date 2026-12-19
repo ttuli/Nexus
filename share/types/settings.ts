@@ -15,6 +15,20 @@ export interface StorageInfo {
     fileCount: number;
 }
 
+/**
+ * 聊天记录加密数据库目录详情（固定于应用安装目录 db 子目录，无写权限时回退至 userData/db）
+ */
+export interface ChatDatabaseInfo {
+    /** 当前生效的数据库根目录绝对路径 */
+    dbPath: string;
+    /** 当前数据库文件总占用字节数（含当前账号库、共享库及活跃 WAL） */
+    totalBytes: number;
+    /** 当前登录账号本地已缓存的聊天消息总条数 */
+    messageCount: number;
+    /** 安装目录无写权限时是否已回退至系统应用数据目录 */
+    isFallback: boolean;
+}
+
 export type StorageMigrationPhase = 'scanning' | 'copying' | 'finalizing' | 'done' | 'error';
 
 export interface StorageMigrationProgress {

@@ -5,6 +5,9 @@
 // 跨主题共享的基础结构与可选覆写变量（各主题默认继承，也可在主题 $tokens 中同名覆写）
 // ------------------------------
 $base-tokens: (
+    // 季节壁纸避开可拖动的输入区，普通主题仍铺满窗口。
+    chat-bg-above-input: 0,
+
     // Border Radius
     radius-sm: 4px,
     radius-md: 8px,
@@ -37,6 +40,7 @@ $base-tokens: (
     chat-input-border: var(--border-color),
     chat-input-blur: none,
     chat-sidebar-bg: var(--bg-card),
+    chat-sidebar-blur: none,
 
     // Chat Message Auxiliaries（时间戳 / 发送者名 / 自己气泡内 @ 提及，图片壁纸主题可按需覆写对比度）
     chat-time-color: var(--text-placeholder),

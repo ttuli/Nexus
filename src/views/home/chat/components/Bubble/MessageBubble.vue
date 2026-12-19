@@ -1,6 +1,6 @@
 <template>
     <div class="message-bubble" :class="{ 'is-self': isSelf, 'is-recalling': recalling }">
-        <div class="avatar-wrapper">
+        <div class="avatar-wrapper" @contextmenu="handleAvatarContextMenu">
             <Avatar
                 :uid="message.fromUserId"
                 type="user"
@@ -10,7 +10,12 @@
         </div>
 
         <div class="content-wrapper">
-            <div class="header" v-if="!isSelf">
+            <div class="header" v-if="showHeader" :class="{ 'is-self': isSelf }">
+                <span
+                    v-if="senderRoleBadge"
+                    class="role-badge"
+                    :class="senderRoleBadge.variant"
+                >{{ senderRoleBadge.label }}</span>
                 <span class="name">{{ senderName }}</span>
             </div>
 
@@ -110,6 +115,7 @@ import ForwardMessageBubble from './ForwardMessageBubble.vue';
 import VideoMessageBubble from './VideoMessageBubble.vue';
 import { parseQuoteFromMessage } from '@/src/utils/messageQuote';
 import { splitTextWithMentions } from '@/src/utils/messageMention';
+import { createGroupNameResolver, getGroupMemberRoleBadge } from '@/src/utils/displayName';
 import { toResourceUrl } from '@/src/utils/resourceUrl';
 import type { AvatarClickPayload } from '@/src/components/Avatar.vue';
 
@@ -125,6 +131,8 @@ const MessageStatus = ImTypes.MessageStatus;
 interface Props {
     message: IChatMessage;
     isSelf: boolean;
+    /** 群会话的群 ID：用于展示群主/管理员身份标识与群昵称 */
+    groupId?: number;
     selecting?: boolean;
 }
 
@@ -193,9 +201,17 @@ onBeforeUnmount(() => {
     clearSendingSpinnerTimer();
 });
 
+const resolveGroupName = computed(() => createGroupNameResolver(props.groupId));
+
 const senderName = computed(() =>
-    userStore.getDisplayName(props.message.fromUserId) || `用户${props.message.fromUserId}`
+    resolveGroupName.value(props.message.fromUserId) || `用户${props.message.fromUserId}`
 );
+
+const senderRoleBadge = computed(() =>
+    getGroupMemberRoleBadge(props.groupId, props.message.fromUserId)
+);
+
+const showHeader = computed(() => !props.isSelf || Boolean(senderRoleBadge.value));
 
 const isImageMessage = computed(() => {
     return props.message.type === MessageType.CHAT_IMAGE || props.message.type === MessageType.GROUP_IMAGE;
@@ -246,7 +262,7 @@ const isQuotedRecalled = computed(() => {
 const quoteSenderName = computed(() => {
     const q = quote.value;
     if (!q) return '';
-    return (q.fromUserId ? userStore.getDisplayName(q.fromUserId) : '') || q.senderName || `用户${q.fromUserId}`;
+    return (q.fromUserId ? resolveGroupName.value(q.fromUserId) : '') || q.senderName || `用户${q.fromUserId}`;
 });
 
 const quoteThumbUrl = computed(() => {
@@ -272,11 +288,19 @@ const emit = defineEmits<{
     (e: 'jumpQuote', quote: QuotePayload): void;
     (e: 'openForward', message: ILocalForwardMessage): void;
     (e: 'avatarClick', payload: { uid: number; rect: DOMRect }): void;
+    (e: 'avatarContextmenu', event: MouseEvent, uid: number): void;
 }>();
 
 const handleAvatarClick = (payload: AvatarClickPayload) => {
     if (props.selecting) return;
     emit('avatarClick', { uid: payload.uid, rect: payload.rect });
+};
+
+const handleAvatarContextMenu = (event: MouseEvent) => {
+    if (props.selecting || !props.groupId || props.isSelf) return;
+    event.preventDefault();
+    event.stopPropagation();
+    emit('avatarContextmenu', event, props.message.fromUserId);
 };
 
 const handleContextMenu = (event: MouseEvent) => {
@@ -361,12 +385,40 @@ const handleQuoteClick = () => {
 
         .header {
             display: flex;
-            align-items: baseline;
+            align-items: center;
+            gap: 6px;
             margin-bottom: 4px;
+            max-width: 100%;
+
+            &.is-self {
+                flex-direction: row-reverse;
+            }
+
+            .role-badge {
+                flex-shrink: 0;
+                font-size: 10px;
+                font-weight: $font-weight-medium;
+                line-height: 1;
+                padding: 2px 5px;
+                border-radius: 4px;
+                color: #ffffff;
+                letter-spacing: 0.02em;
+                user-select: none;
+
+                &.owner {
+                    background-color: $color-owner;
+                }
+
+                &.admin {
+                    background-color: $color-admin;
+                }
+            }
 
             .name {
                 font-size: 12px;
+                line-height: 1.3;
                 color: var(--chat-sender-color);
+                @include ellipsis;
             }
         }
 

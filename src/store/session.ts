@@ -393,6 +393,22 @@ export const useSessionStore = defineStore('session', {
             if (meta.is_disturb) local.is_disturb = meta.is_disturb;
             return local;
         },
+
+        /**
+         * 清空全部本地聊天消息后重置所有会话的最后消息预览与未读计数（保留会话列表及置顶/免打扰设置），
+         * 同时退出当前选中会话，再次点击任意会话即可重新触发从云端拉取历史消息。
+         */
+        clearAllSessionSummaries() {
+            this.currentSessionKey = '';
+            for (const session of this.sessionList) {
+                session.last_content = '';
+                session.last_sender = 0;
+                session.last_message_time = 0;
+                session.unread_count = 0;
+                session.has_at_me = 0;
+            }
+            this.sortSessionList();
+        },
     },
     getters: {
         /**

@@ -67,6 +67,11 @@
             background: linear-gradient(135deg, rgba(82, 196, 26, 0.14), rgba(var(--color-primary-rgb), 0.2));
             color: $color-success;
         }
+
+        &.database-icon {
+            background: linear-gradient(135deg, rgba(14, 165, 164, 0.14), rgba(var(--color-primary-rgb), 0.22));
+            color: $color-primary;
+        }
     }
 
     .setting-text {
@@ -164,6 +169,19 @@
             background: $bg-hover;
             color: $color-primary;
             border-color: var(--color-primary-light);
+        }
+    }
+
+    &.danger {
+        background: rgba(var(--color-error-rgb, 239, 68, 68), 0.09);
+        color: $color-error;
+        border: 1px solid rgba(var(--color-error-rgb, 239, 68, 68), 0.34);
+
+        &:hover:not(:disabled) {
+            background: $color-error;
+            color: #ffffff;
+            border-color: $color-error;
+            box-shadow: 0 4px 12px rgba(var(--color-error-rgb, 239, 68, 68), 0.24);
         }
     }
 }

@@ -33,3 +33,5 @@ package-lock.json
 /doc/
 /release/
 tip/
+/skills/nexus-backend-k8s/
+AGENTS.md

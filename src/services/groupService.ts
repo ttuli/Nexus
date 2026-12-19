@@ -1,7 +1,5 @@
+import { toRaw } from 'vue'
 import { ImTypes } from '@shared/types';
-/**
- * 群组服务
- * 处理群组信息的获取和管理
 /**
  * 群组服务
  * 处理群组信息的获取和管理
@@ -10,7 +8,7 @@ import { ImTypes } from '@shared/types';
 
 import { ipcService } from './ipcService'
 import { ResourceType, IpcChannels, UpdateAction } from '@shared/types'
-import { updateGroup, setMemberNickname, joinGroup, createGroup, leaveGroup, handleGroupApply as apiHandleGroupApply, dismissGroup, getPendingInvites as apiGetPendingInvites, handleGroupInvite as apiHandleGroupInvite, inviteMembers as apiInviteMembers, removeMember as apiRemoveMember } from '@/src/apis/group'
+import { updateGroup, setMemberNickname, setMemberRole as apiSetMemberRole, joinGroup, createGroup, leaveGroup, handleGroupApply as apiHandleGroupApply, dismissGroup, getPendingInvites as apiGetPendingInvites, handleGroupInvite as apiHandleGroupInvite, inviteMembers as apiInviteMembers, removeMember as apiRemoveMember } from '@/src/apis/group'
 import { ApiTypes } from '@shared/types'
 import cacheService from './cacheService'
 
@@ -243,6 +241,33 @@ class GroupService {
             user_ids: userIds,
         } as ApiTypes.group.RemoveMemberReq)
         return res?.code === 200
+    }
+
+    /**
+     * 设置群成员职位（仅群主可用：管理员 / 普通成员），成功后同步更新本地成员缓存
+     */
+    async setMemberRole(
+        groupId: number,
+        userId: number,
+        role: ImTypes.GroupRole,
+        operatorId: number,
+        currentMembers: ImTypes.GroupMember[],
+    ): Promise<boolean> {
+        const res = await apiSetMemberRole({
+            group_id: groupId,
+            user_id: userId,
+            role,
+            operator_id: operatorId,
+        } as ApiTypes.group.SetMemberRoleReq)
+        if (res?.code !== 200) return false
+
+        const target = currentMembers.find(m => m.user_id === userId)
+        if (target) {
+            await cacheService.updateItems(UpdateAction.Update, ResourceType.GROUP_MEMBER, [
+                { group_id: groupId, members: [{ ...toRaw(target), role }] },
+            ])
+        }
+        return true
     }
 
     /**

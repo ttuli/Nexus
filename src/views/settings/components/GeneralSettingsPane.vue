@@ -2,7 +2,7 @@
     <div class="tab-pane">
         <header class="pane-header">
             <h2 class="section-title">通用设置</h2>
-            <p class="section-subtitle">管理客户端外观主题与本地资源文件的存储位置</p>
+            <p class="section-subtitle">管理客户端外观主题、媒体资源缓存位置与本地聊天记录数据库</p>
         </header>
 
         <!-- 外观与显示 -->
@@ -51,50 +51,33 @@
                         <div class="setting-text">
                             <span class="label">资源存储位置</span>
                             <span class="description">
-                                接收的文件、图片缓存与本地加密数据库均保存在此目录下
+                                {{ statsLoading ? '统计中…' : formatFileSize(storageInfo.totalBytes) }}
                             </span>
                         </div>
                     </div>
-
-                    <div class="usage-meta">
-                        <span class="usage-pill">
-                            {{ statsLoading ? '统计中…' : `${formatFileSize(storageInfo.totalBytes)} · ${storageInfo.fileCount} 个文件` }}
-                        </span>
-                        <CusTooltip content="刷新目录占用统计" placement="top">
-                            <button
-                                type="button"
-                                class="icon-btn"
-                                :class="{ spinning: statsLoading }"
-                                :disabled="statsLoading"
-                                aria-label="刷新目录占用统计"
-                                @click="fetchStorageInfo"
-                            >
-                                <Refresh class="small-icon" />
-                            </button>
-                        </CusTooltip>
+                    <div class="card-right">
+                        <button
+                            type="button"
+                            class="action-btn secondary"
+                            :disabled="!canOperatePath"
+                            @click="handleOpenStorageFolder"
+                        >
+                            <FolderOpen class="btn-icon" />
+                            <span>打开文件夹</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="action-btn primary"
+                            :disabled="isChangingStorage"
+                            @click="handleChangeStoragePath"
+                        >
+                            <Folder class="btn-icon" />
+                            <span>{{ isChangingStorage ? '迁移中…' : '更改位置' }}</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- 路径展示条 -->
-                <div class="path-box" @click="copyPath(displayStoragePath)">
-                    <Folder class="path-folder-icon" />
-                    <span class="path-value" :title="displayStoragePath">{{ displayStoragePath }}</span>
-                    <CusTooltip :content="pathCopied ? '已复制' : '复制路径'" placement="top">
-                        <button
-                            type="button"
-                            class="copy-btn"
-                            :class="{ copied: pathCopied }"
-                            aria-label="复制存储路径"
-                            @click.stop="copyPath(displayStoragePath)"
-                        >
-                            <Check v-if="pathCopied" class="small-icon" />
-                            <Copy v-else class="small-icon" />
-                            <span>{{ pathCopied ? '已复制' : '复制' }}</span>
-                        </button>
-                    </CusTooltip>
-                </div>
-
-                <!-- 已迁移待重启提示条 -->
+                <!-- 已迁移待重启提示条（仅迁移后未重启时出现） -->
                 <div v-if="storageInfo.pendingRestart" class="pending-banner">
                     <AlertTriangle class="banner-icon" />
                     <div class="banner-body">
@@ -113,28 +96,31 @@
                         <span>{{ restarting ? '正在重启…' : '立即重启' }}</span>
                     </button>
                 </div>
+            </div>
 
-                <!-- 底部操作栏 -->
-                <div class="storage-footer">
-                    <span class="storage-hint">更改位置时将自动拷贝已有数据，不会丢失消息与缓存</span>
-                    <div class="storage-actions">
+            <!-- 聊天记录数据库（固定于应用安装目录，与媒体资源缓存分离） -->
+            <div class="setting-card chat-db-card">
+                <div class="card-row">
+                    <div class="card-left">
+                        <div class="icon-wrapper database-icon">
+                            <Database class="card-icon" />
+                        </div>
+                        <div class="setting-text">
+                            <span class="label">聊天记录存储</span>
+                            <span class="description">
+                                {{ dbStatsLoading ? '统计中…' : formatFileSize(chatDbInfo.totalBytes) }}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="card-right">
                         <button
                             type="button"
-                            class="action-btn secondary"
-                            :disabled="!canOperatePath"
-                            @click="handleOpenStorageFolder"
+                            class="action-btn danger"
+                            :disabled="isClearingChat"
+                            @click="handleClearAllChatMessages"
                         >
-                            <FolderOpen class="btn-icon" />
-                            <span>打开文件夹</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="action-btn primary"
-                            :disabled="isChangingStorage"
-                            @click="handleChangeStoragePath"
-                        >
-                            <Folder class="btn-icon" />
-                            <span>{{ isChangingStorage ? '迁移中…' : '更改位置' }}</span>
+                            <Trash class="btn-icon" />
+                            <span>{{ isClearingChat ? '清空中…' : '清空全部聊天记录' }}</span>
                         </button>
                     </div>
                 </div>
@@ -161,17 +147,17 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
     AlertTriangle,
-    Check,
-    Copy,
+    Database,
     Folder,
     FolderOpen,
     HardDrive,
     Moon,
     Palette,
-    Refresh,
     Rocket,
     Sun,
+    Trash,
 } from 'reicon-vue';
+import CusDialog, { DialogResult } from '@/src/components/CusDialog';
 import CusDropdown, { type DropdownOption } from '@/src/components/CusDropdown.vue';
 import StorageMigrationModal from './StorageMigrationModal.vue';
 import {
@@ -183,9 +169,10 @@ import {
     theme,
     type Theme,
 } from '@/src/composables/useTheme';
-import { settingService } from '@/src/services';
+import { messageService, settingService } from '@/src/services';
 import { formatFileSize } from '@/src/utils/fileFormat';
 import type {
+    ChatDatabaseInfo,
     StorageInfo,
     StorageMigrationProgress,
     StorageMigrationResult,
@@ -209,8 +196,16 @@ const storageInfo = ref<StorageInfo>({
     fileCount: 0,
 });
 const statsLoading = ref(false);
-const pathCopied = ref(false);
-let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+// 聊天记录数据库状态
+const chatDbInfo = ref<ChatDatabaseInfo>({
+    dbPath: '加载中...',
+    totalBytes: 0,
+    messageCount: 0,
+    isFallback: false,
+});
+const dbStatsLoading = ref(false);
+const isClearingChat = ref(false);
 
 // 迁移状态与弹窗控制
 const isChangingStorage = ref(false);
@@ -260,6 +255,47 @@ const handleOpenStorageFolder = async () => {
     const res = await settingService.openFile(displayStoragePath.value);
     if (!res.success) {
         ElMessage.error(res.error || '无法打开文件夹');
+    }
+};
+
+const fetchChatDbInfo = async () => {
+    dbStatsLoading.value = true;
+    try {
+        chatDbInfo.value = await settingService.getChatDatabaseInfo();
+    } catch {
+        // 统计失败时保持上次数值，不打断设置页
+    } finally {
+        dbStatsLoading.value = false;
+    }
+};
+
+const handleClearAllChatMessages = async () => {
+    if (isClearingChat.value) return;
+
+    const confirmRes = await CusDialog.open({
+        title: '清空全部聊天记录',
+        content: '确定要清空当前账号在本地缓存的全部聊天消息吗？会话列表与置顶/免打扰设置将保留，后续点开会话仍可从云端拉取历史消息。',
+        status: 'danger',
+        showCancel: true,
+        confirmText: '确认清空',
+        cancelText: '取消',
+    });
+
+    if (confirmRes !== DialogResult.Confirm) return;
+
+    isClearingChat.value = true;
+    try {
+        const res = await messageService.clearAllMessages();
+        if (res.success) {
+            await fetchChatDbInfo();
+            ElMessage.success('已清空全部本地聊天记录');
+        } else {
+            ElMessage.error(res.error || '清空聊天记录失败');
+        }
+    } catch (e: any) {
+        ElMessage.error(e?.message || '清空聊天记录失败');
+    } finally {
+        isClearingChat.value = false;
     }
 };
 
@@ -331,22 +367,6 @@ const handleRestartLater = async () => {
     ElMessage.info('旧位置文件将在下次启动客户端时自动清理');
 };
 
-const copyPath = (targetPath: string) => {
-    if (!canOperatePath.value || !targetPath) return;
-    navigator.clipboard.writeText(targetPath)
-        .then(() => {
-            pathCopied.value = true;
-            if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
-            copyFeedbackTimer = setTimeout(() => {
-                pathCopied.value = false;
-            }, 1800);
-            ElMessage.success('路径已复制到剪贴板');
-        })
-        .catch(() => {
-            ElMessage.error('复制失败');
-        });
-};
-
 onMounted(() => {
     settingService.onStorageMigrateProgress((progress) => {
         migrationProgress.value = progress;
@@ -356,14 +376,11 @@ onMounted(() => {
         }
     });
     void fetchStorageInfo();
+    void fetchChatDbInfo();
 });
 
 onUnmounted(() => {
     settingService.offStorageMigrateProgress();
-    if (copyFeedbackTimer) {
-        clearTimeout(copyFeedbackTimer);
-        copyFeedbackTimer = null;
-    }
 });
 </script>
 

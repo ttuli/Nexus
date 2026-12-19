@@ -709,9 +709,12 @@ class ChatService {
                         }
                         break;
 
-                    // 禁言截止时间（mute_until）通知不携带，刷新已有的成员缓存
+                    // 禁言截止时间（mute_until）与成员职位变更（设为/取消管理员）：
+                    // 刷新已有的成员缓存并广播至全部窗口，确保所有端实时同步角色与权限
                     case ImTypes.GroupOperationType.GROUP_OP_MUTE:
                     case ImTypes.GroupOperationType.GROUP_OP_UNMUTE:
+                    case ImTypes.GroupOperationType.GROUP_OP_SET_ADMIN:
+                    case ImTypes.GroupOperationType.GROUP_OP_REMOVE_ADMIN:
                         groupsToSync.add(groupId);
                         break;
                 }

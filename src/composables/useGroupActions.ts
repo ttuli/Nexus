@@ -178,6 +178,18 @@ export function useGroupActions() {
     };
 
     /**
+     * 设置群成员职位（仅群主可设为管理员或取消管理员）。
+     */
+    const setGroupMemberRole = async (
+        groupId: number,
+        userId: number,
+        role: ImTypes.GroupRole,
+    ): Promise<boolean> => {
+        const currentMembers = groupStore.getGroupMembers(groupId) || [];
+        return groupService.setMemberRole(groupId, userId, role, userStore.getUserID(), currentMembers);
+    };
+
+    /**
      * 退出或解散群聊（包含确认弹窗、接口调用、本地数据清理及消息提示）
      */
     const quitOrDismissGroup = async (
@@ -285,6 +297,7 @@ export function useGroupActions() {
         handleInvite,
         inviteGroupMembers,
         removeGroupMembers,
+        setGroupMemberRole,
         handleGroupApply,
         joinGroup,
     };

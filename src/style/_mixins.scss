@@ -152,6 +152,9 @@
 
   &::before {
     z-index: -2;
+    @if $name == chat {
+      bottom: calc(var(--chat-input-height, 0px) * var(--chat-bg-above-input, 0));
+    }
     background-image: var(--#{$name}-bg-image, none);
     background-size: var(--#{$name}-bg-size, cover);
     background-position: var(--#{$name}-bg-position, center);

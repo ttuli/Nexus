@@ -200,6 +200,15 @@ parentPort.on('message', (msg: WorkerMessage) => {
                 break;
             }
 
+            case 'vacuum_user': {
+                if (userDb) {
+                    userDb.exec('VACUUM');
+                    userDb.pragma('wal_checkpoint(TRUNCATE)');
+                }
+                reply(id, null);
+                break;
+            }
+
             // ── 查询（返回所有行） ────────────────────────────────────────────
 
             case 'query': {

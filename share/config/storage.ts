@@ -28,6 +28,8 @@ export const DB_CONFIG = {
     keyBytes: 32,
     /** SQLite 单次 IN 子句绑定参数的安全分块上限 */
     sqliteInChunkSize: 900,
+    /** 应用安装目录（或回退数据目录）下的本地加密数据库专属子目录名 */
+    dbDirName: 'db',
     /** 跨账号共享库文件名 */
     sharedDbFileName: 'shared.db',
 } as const;

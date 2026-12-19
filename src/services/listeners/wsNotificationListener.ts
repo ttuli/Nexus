@@ -157,6 +157,26 @@ export function initWsNotificationListener(): void {
                 }
 
                 if (notify.group_notify) {
+                    // 职位变更通知：先行更新内存 store 中已加载成员的角色，保证 0ms 响应与主进程缓存 TTL 过期兜底；
+                    // 随后 parseGroupNotification 内仍会触发 syncGroupMembers 对齐服务端真值与本地 SQLite 缓存
+                    if (
+                        notify.group_notify.op_type === ImTypes.GroupOperationType.GROUP_OP_SET_ADMIN
+                        || notify.group_notify.op_type === ImTypes.GroupOperationType.GROUP_OP_REMOVE_ADMIN
+                    ) {
+                        const targetRole = notify.group_notify.op_type === ImTypes.GroupOperationType.GROUP_OP_SET_ADMIN
+                            ? ImTypes.GroupRole.GROUP_ROLE_ADMIN
+                            : ImTypes.GroupRole.GROUP_ROLE_MEMBER
+                        const cachedMembers = groupStore.getGroupMembers(notify.group_notify.group_id)
+                        if (cachedMembers.length > 0 && notify.group_notify.target_ids?.length) {
+                            const targetSet = new Set(notify.group_notify.target_ids)
+                            for (const member of cachedMembers) {
+                                if (targetSet.has(member.user_id)) {
+                                    member.role = targetRole
+                                }
+                            }
+                        }
+                    }
+
                     const result = await chatService.parseGroupNotification(notify.group_notify, userStore.getUserID(), envelope)
                     if (result.msg) {
                         // session_key 由 group_id 派生恒有值；base.session_key 可能缺失，不可依赖

@@ -30,13 +30,13 @@
                 </div>
                 <span class="member-name">邀请</span>
             </div>
-            <div v-if="canRemove" class="member-item" @click="$emit('remove')">
+            <div v-if="canManage" class="member-item" @click="$emit('manage')">
                 <div class="avatar-wrapper">
-                    <div class="action-btn remove">
-                        <el-icon><Minus /></el-icon>
+                    <div class="action-btn manage">
+                        <UserEdit class="app-icon app-icon--md" />
                     </div>
                 </div>
-                <span class="member-name">移除</span>
+                <span class="member-name">管理</span>
             </div>
         </div>
     </div>
@@ -44,7 +44,8 @@
 
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import { Plus, Minus } from '@element-plus/icons-vue';
+import { Plus } from '@element-plus/icons-vue';
+import { UserEdit } from 'reicon-vue';
 import { ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
 import { userService } from '@/src/services';
@@ -56,13 +57,13 @@ const props = withDefaults(defineProps<{
     totalCount: number;
     maxWidth?: number; // Max width in pixels
     canInvite?: boolean;
-    canRemove?: boolean;
+    canManage?: boolean;
 }>(), {
     canInvite: false,
-    canRemove: false,
+    canManage: false,
 });
 
-defineEmits(['view-all', 'invite', 'remove']);
+defineEmits(['view-all', 'invite', 'manage']);
 
 const sortedMembers = computed(() => sortGroupMembersByRole(props.members));
 
@@ -71,7 +72,7 @@ const getMemberDisplayName = (member: ImTypes.GroupMember) => {
 };
 
 const previewMembers = computed(() => {
-    const buttonCount = (props.canInvite ? 1 : 0) + (props.canRemove ? 1 : 0);
+    const buttonCount = (props.canInvite ? 1 : 0) + (props.canManage ? 1 : 0);
     if (!props.maxWidth) {
         return sortedMembers.value.slice(0, Math.max(0, 10 - buttonCount));
     }
@@ -193,10 +194,10 @@ watch(() => props.members, async (newMembers) => {
                     border-color: $color-text-secondary;
                 }
 
-                &.remove:hover {
-                    background-color: rgba(255, 77, 79, 0.08);
-                    color: $color-error;
-                    border-color: rgba(255, 77, 79, 0.4);
+                &.manage:hover {
+                    background-color: var(--color-primary-bg);
+                    color: $color-primary;
+                    border-color: rgba(var(--color-primary-rgb), 0.45);
                 }
             }
         }

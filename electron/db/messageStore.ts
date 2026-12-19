@@ -594,6 +594,44 @@ class MessageStore {
             [sessionKey, sessionKey]
         );
     }
+
+    /**
+     * 统计当前登录账号本地已缓存的聊天消息总条数（未打开用户库时安全返回 0）
+     */
+    async getMessageCount(): Promise<number> {
+        try {
+            const row = await dbBridge.get<{ cnt: number }>(
+                'user',
+                'SELECT count(*) AS cnt FROM chat_messages'
+            );
+            return Number(row?.cnt) || 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    /**
+     * 清空当前登录账号的全部本地聊天消息缓存，并同步重置所有会话的最后消息摘要与未读标记（保留会话列表与置顶/免打扰设置）。
+     * 事务提交后执行 VACUUM + WAL TRUNCATE 立即回收数据库文件磁盘空间。
+     */
+    async clearAllMessages(): Promise<void> {
+        await dbBridge.transaction('user', [
+            { sql: 'DELETE FROM chat_messages' },
+            {
+                sql: `UPDATE sessions
+                      SET last_content = '',
+                          last_sender = 0,
+                          last_message_time = 0,
+                          unread_count = 0,
+                          has_at_me = 0`,
+            },
+        ]);
+        try {
+            await dbBridge.vacuumUserDb();
+        } catch (err) {
+            console.warn('[messageStore] vacuumUserDb after clearAllMessages warning:', err);
+        }
+    }
 }
 
 export const messageStore = new MessageStore();

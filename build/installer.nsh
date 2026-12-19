@@ -8,6 +8,36 @@
   !searchparse /noerrors "${APP_INSTALLER_STORE_FILE}" "" UPDATER_CACHE_DIR "\"
 !endif
 
+; 自动更新 / 覆盖升级（带 --updated，即 ${isUpdated} 为真）时保留安装目录下的 db 聊天数据库子目录：
+; electron-builder 默认卸载步骤会对整个 $INSTDIR 执行 RMDir /r，若不跳过 db 会把固定在安装目录下的聊天记录清掉。
+; 更新流程中 un.onInit 已先确认应用完全退出（数据库连接已关闭），此处仅清理旧版程序文件与其它子目录；
+; 用户主动卸载客户端（非更新）时则正常完整移除 $INSTDIR。
+!macro customRemoveFiles
+  ${if} ${isUpdated}
+    FindFirst $R1 $R2 "$INSTDIR\*.*"
+    nexus_clean_loop:
+      StrCmp $R2 "" nexus_clean_done
+      StrCmp $R2 "." nexus_clean_next
+      StrCmp $R2 ".." nexus_clean_next
+      StrCmp $R2 "db" nexus_clean_next
+
+      IfFileExists "$INSTDIR\$R2\*.*" nexus_clean_dir nexus_clean_file
+      nexus_clean_dir:
+        RMDir /r "$INSTDIR\$R2"
+        Goto nexus_clean_next
+      nexus_clean_file:
+        Delete "$INSTDIR\$R2"
+
+      nexus_clean_next:
+        FindNext $R1 $R2
+        Goto nexus_clean_loop
+    nexus_clean_done:
+      FindClose $R1
+  ${else}
+    RMDir /r $INSTDIR
+  ${endIf}
+!macroend
+
 ; 卸载时删除自动更新缓存 %LOCALAPPDATA%\nexus-updater（当前版本安装包副本、下载的更新包），约 90~180 MB。
 ; 安装新版本（自动更新、手动重装都一样）时会先静默卸载旧版本，并总带 --updated（isUpdated 为真）：
 ; 那时缓存里可能正是要装的安装包，不能删，只在用户真正卸载时删。

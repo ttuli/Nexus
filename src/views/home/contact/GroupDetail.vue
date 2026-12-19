@@ -41,10 +41,10 @@
                     :total-count="members.length || groupInfo.member_count"
                     :max-width="600"
                     :can-invite="isMember"
-                    :can-remove="isMember && isOwnerOrAdmin"
+                    :can-manage="isMember && isOwnerOrAdmin"
                     @view-all="viewAllMembers"
                     @invite="inviteMembers"
-                    @remove="removeMembers"
+                    @manage="manageMembers"
                 />
 
                 <!-- Group Announcement -->
@@ -130,14 +130,17 @@
             @close="allMembersModalVisible = false"
         />
 
-        <!-- 移除群成员弹窗 -->
+        <!-- 管理群成员弹窗 -->
         <GroupMembersModal
-            mode="remove"
-            :visible="removeDialogVisible"
+            mode="manage"
+            :visible="manageDialogVisible"
             :members="members"
-            :submit-loading="removeSubmitLoading"
-            @close="removeDialogVisible = false"
-            @submit="handleRemoveMembers"
+            :submit-loading="manageSubmitLoading"
+            :pending-role-user-id="pendingRoleUserId"
+            :pending-kick-user-id="pendingKickUserId"
+            @close="manageDialogVisible = false"
+            @kick="handleRemoveMembers"
+            @set-role="handleSetMemberRole"
         />
     </div>
 </template>
@@ -193,10 +196,13 @@ const {
     inviteSubmitLoading,
     inviteMembers,
     handleInviteMembers,
-    removeDialogVisible,
-    removeSubmitLoading,
-    removeMembers,
+    manageDialogVisible,
+    manageSubmitLoading,
+    pendingRoleUserId,
+    pendingKickUserId,
+    manageMembers,
     handleRemoveMembers,
+    handleSetMemberRole,
 } = useGroupManagement(groupId);
 
 watch(groupId, (newId) => {

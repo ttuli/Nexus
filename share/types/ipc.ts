@@ -150,6 +150,7 @@ export const IpcChannels = {
     // 设置相关
     SETTINGS_GET_STORAGE_PATH: 'settings:get-storage-path',
     SETTINGS_GET_STORAGE_INFO: 'settings:get-storage-info',
+    SETTINGS_GET_CHAT_DB_INFO: 'settings:get-chat-db-info',
     SETTINGS_SELECT_STORAGE_PATH: 'settings:select-storage-path',
     SETTINGS_STORAGE_MIGRATE_PROGRESS: 'settings:storage-migrate-progress',
     SETTINGS_RESTART_APP: 'settings:restart-app',
@@ -175,6 +176,10 @@ export const IpcChannels = {
     /** 主进程 → 历史消息窗口：这些消息已撤回并落库（载荷为 msgId 数组），从列表里移除 */
     MSG_RECALLED: 'msg:recalled',
     MSG_CLEAR_SESSION: 'msg:clear-session',
+    /** 清空当前登录账号的全部本地聊天消息并重置会话摘要（设置页触发） */
+    MSG_CLEAR_ALL: 'msg:clear-all',
+    /** 主进程 → 主窗口 / 历史消息窗口：全部本地聊天消息已清空，同步清理内存状态 */
+    MSG_ALL_CLEARED: 'msg:all-cleared',
     MSG_DELETE: 'msg:delete',
     MSG_GET_LATEST: 'msg:get-latest',
     /** 批量只读查询多个会话的最新一页本地消息（用于离线同步后补热 / 交互期按需预热） */

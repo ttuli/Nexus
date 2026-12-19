@@ -380,6 +380,10 @@ export function formatSystemMessage(
             return `${operatorName} 禁言了 ${targetsDesc}${reason ? ' (' + reason + ')' : ''}`;
         case ImTypes.GroupOperationType.GROUP_OP_UNMUTE:
             return `${operatorName} 解除了 ${targetsDesc} 的禁言`;
+        case ImTypes.GroupOperationType.GROUP_OP_SET_ADMIN:
+            return `${operatorName} 将 ${formatTargetNames()} 设为管理员`;
+        case ImTypes.GroupOperationType.GROUP_OP_REMOVE_ADMIN:
+            return `${operatorName} 取消了 ${formatTargetNames()} 的管理员`;
         default:
             return '系统消息';
     }

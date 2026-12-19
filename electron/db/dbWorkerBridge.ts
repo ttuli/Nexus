@@ -116,7 +116,7 @@ class DbWorkerBridge {
     async openSharedDb(): Promise<void> {
         await this.send({
             type: 'open_shared',
-            dbDir: settingManager.getStoragePath(),
+            dbDir: settingManager.getDbPath(),
             sharedSql: this.sharedSql,
             key: dbKeyManager.getSharedKey(),
         });
@@ -126,7 +126,7 @@ class DbWorkerBridge {
         if (!userId) throw new Error('[DbWorkerBridge] openDb requires a valid userId');
         await this.send({
             type: 'open_user',
-            dbDir: settingManager.getStoragePath(),
+            dbDir: settingManager.getDbPath(),
             userId,
             userSql: this.userSql,
             key: dbKeyManager.getUserKey(userId),
@@ -137,6 +137,14 @@ class DbWorkerBridge {
     async checkpointAllDb(): Promise<void> {
         if (!this.worker) return;
         await this.send({ type: 'checkpoint_all' });
+    }
+
+    /**
+     * 对当前打开的用户私有库执行 VACUUM 与 WAL TRUNCATE，立即回收清空聊天记录后的磁盘空间
+     */
+    async vacuumUserDb(): Promise<void> {
+        if (!this.worker) return;
+        await this.send({ type: 'vacuum_user' });
     }
 
     /**

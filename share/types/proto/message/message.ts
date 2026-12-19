@@ -367,6 +367,10 @@ export enum GroupOperationType {
   GROUP_OP_INFO_UPDATE_NAME = 9,
   /** GROUP_OP_INFO_UPDATE_NOTICE - 群公告更新 */
   GROUP_OP_INFO_UPDATE_NOTICE = 10,
+  /** GROUP_OP_SET_ADMIN - 设为管理员 */
+  GROUP_OP_SET_ADMIN = 11,
+  /** GROUP_OP_REMOVE_ADMIN - 取消管理员 */
+  GROUP_OP_REMOVE_ADMIN = 12,
   UNRECOGNIZED = -1,
 }
 
@@ -405,6 +409,12 @@ export function groupOperationTypeFromJSON(object: any): GroupOperationType {
     case 10:
     case "GROUP_OP_INFO_UPDATE_NOTICE":
       return GroupOperationType.GROUP_OP_INFO_UPDATE_NOTICE;
+    case 11:
+    case "GROUP_OP_SET_ADMIN":
+      return GroupOperationType.GROUP_OP_SET_ADMIN;
+    case 12:
+    case "GROUP_OP_REMOVE_ADMIN":
+      return GroupOperationType.GROUP_OP_REMOVE_ADMIN;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -436,6 +446,10 @@ export function groupOperationTypeToJSON(object: GroupOperationType): string {
       return "GROUP_OP_INFO_UPDATE_NAME";
     case GroupOperationType.GROUP_OP_INFO_UPDATE_NOTICE:
       return "GROUP_OP_INFO_UPDATE_NOTICE";
+    case GroupOperationType.GROUP_OP_SET_ADMIN:
+      return "GROUP_OP_SET_ADMIN";
+    case GroupOperationType.GROUP_OP_REMOVE_ADMIN:
+      return "GROUP_OP_REMOVE_ADMIN";
     case GroupOperationType.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";

@@ -38,6 +38,7 @@
                 @open-forward="viewingForwardMessage = $event"
                 @toggle-select="toggleSelect"
                 @avatar-click="handleAvatarClick"
+                @avatar-contextmenu="handleAvatarContextMenu"
             />
 
             <!-- Chat Sidebar -->
@@ -122,6 +123,7 @@ import { useGroupStore } from '@/src/store/group';
 import { windowService } from '@/src/services';
 import { useChatPage } from '@/src/composables/useChatPage';
 import { useMessageContextMenu } from '@/src/composables/useMessageContextMenu';
+import { useGroupAvatarContextMenu } from '@/src/composables/useGroupAvatarContextMenu';
 import { useMessageSelection } from '@/src/composables/useMessageSelection';
 import { useForwardFlow } from '@/src/composables/useForwardFlow';
 import { useGroupMentionCandidates } from '@/src/composables/useGroupMentionCandidates';
@@ -282,10 +284,20 @@ const {
     mergeForwardMessages,
 });
 
+const insertMemberMention = ({ uid, name }: { uid: number; name: string }) => {
+    if (!isGroupSession.value) return;
+    void nextTick(() => {
+        chatInputRef.value?.focus();
+        chatInputRef.value?.insertMention(uid, name);
+    });
+};
+
 const {
     showApplyModal,
     applyingUser,
     openUserPopover,
+    openPrivateChat,
+    openAddFriendModal,
     closeUserPopover,
     isUserPopoverOpen,
     closeApplyModal,
@@ -293,16 +305,18 @@ const {
 } = useUserProfilePopover({
     groupId: currentGroupId,
     disableMentionReason: chatDisableReason,
-    onMention: ({ uid, name }) => {
-        if (!isGroupSession.value) return;
-        void nextTick(() => {
-            chatInputRef.value?.focus();
-            chatInputRef.value?.insertMention(uid, name);
-        });
-    },
+    onMention: insertMemberMention,
     onFocusCurrentChat: () => {
         void nextTick(() => chatInputRef.value?.focus());
     },
+});
+
+const { handleAvatarContextMenu } = useGroupAvatarContextMenu({
+    groupId: currentGroupId,
+    disableMentionReason: chatDisableReason,
+    onMessage: openPrivateChat,
+    onAddFriend: (uid) => openAddFriendModal(uid, currentGroupId.value),
+    onMention: insertMemberMention,
 });
 
 const handleAvatarClick = (payload: { uid: number; rect: DOMRect }) => {

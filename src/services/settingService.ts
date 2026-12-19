@@ -5,6 +5,7 @@
 import { ipcService, type IpcResponse } from './ipcService';
 import { IpcChannels } from '@shared/types/ipc';
 import type {
+    ChatDatabaseInfo,
     StorageInfo,
     StorageMigrationProgress,
     StorageMigrationResult,
@@ -32,6 +33,17 @@ class SettingService {
             return res.data;
         }
         throw new Error(res?.error ?? '获取存储信息失败');
+    }
+
+    /**
+     * 获取固定聊天数据库目录详情（数据库路径、磁盘占用与本地已缓存消息条数）
+     */
+    async getChatDatabaseInfo(): Promise<ChatDatabaseInfo> {
+        const res = await ipcService.invoke<ChatDatabaseInfo>(IpcChannels.SETTINGS_GET_CHAT_DB_INFO);
+        if (res?.success && res.data) {
+            return res.data;
+        }
+        throw new Error(res?.error ?? '获取聊天数据库信息失败');
     }
 
     /**

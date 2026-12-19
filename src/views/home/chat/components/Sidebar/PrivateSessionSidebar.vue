@@ -226,7 +226,7 @@ const confirmDeleteFriend = async () => {
     display: flex;
     flex-direction: column;
     width: 100%;
-    background: var(--chat-sidebar-bg);
+    background: transparent;
 
     .sidebar-content {
         flex: 1;

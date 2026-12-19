@@ -26,7 +26,7 @@
             <!-- 群成员列表 -->
             <GroupMembersCard :members="groupMembers" :max-display="14" 
             :can-invite="true" @view-all="viewAllMembers"
-            @invite="inviteMembers" @remove="removeMembers" />
+            @invite="inviteMembers" @manage="manageMembers" />
 
             <!-- 我在本群的昵称 -->
             <div class="detail-group mt-15">
@@ -108,14 +108,17 @@
             @close="allMembersModalVisible = false"
         />
 
-        <!-- 移除群成员弹窗 -->
+        <!-- 管理群成员弹窗 -->
         <GroupMembersModal
-            mode="remove"
-            :visible="removeDialogVisible"
+            mode="manage"
+            :visible="manageDialogVisible"
             :members="groupMembers"
-            :submit-loading="removeSubmitLoading"
-            @close="removeDialogVisible = false"
-            @submit="handleRemoveMembers"
+            :submit-loading="manageSubmitLoading"
+            :pending-role-user-id="pendingRoleUserId"
+            :pending-kick-user-id="pendingKickUserId"
+            @close="manageDialogVisible = false"
+            @kick="handleRemoveMembers"
+            @set-role="handleSetMemberRole"
         />
     </div>
 </template>
@@ -176,10 +179,13 @@ const {
     inviteSubmitLoading,
     inviteMembers,
     handleInviteMembers,
-    removeDialogVisible,
-    removeSubmitLoading,
-    removeMembers,
+    manageDialogVisible,
+    manageSubmitLoading,
+    pendingRoleUserId,
+    pendingKickUserId,
+    manageMembers,
     handleRemoveMembers,
+    handleSetMemberRole,
 } = useGroupSessionSidebar(() => props.chat);
 
 const confirmQuitGroup = async () => {

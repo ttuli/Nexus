@@ -141,6 +141,17 @@ class MessageService {
         }
     }
 
+    /**
+     * 清空当前登录账号的全部本地聊天消息缓存并重置会话摘要（保留会话列表本身）
+     */
+    async clearAllMessages(): Promise<{ success: boolean; error?: string }> {
+        const res = await ipcService.invoke(IpcChannels.MSG_CLEAR_ALL);
+        return {
+            success: res?.success === true,
+            error: res?.error,
+        };
+    }
+
 }
 
 export const messageService = new MessageService();

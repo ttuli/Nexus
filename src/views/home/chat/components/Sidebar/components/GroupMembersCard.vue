@@ -24,12 +24,16 @@
                 </CusTooltip>
             </div>
             <div class="member-item" @click="$emit('invite')" v-if="canInvite">
-                <div class="invite-btn">+</div>
+                <div class="invite-btn">
+                    <Add class="app-icon app-icon--sm" />
+                </div>
                 <div class="name">邀请</div>
             </div>
-            <div class="member-item" @click="$emit('remove')" v-if="canRemove">
-                <div class="invite-btn remove">__</div>
-                <div class="name">移除</div>
+            <div class="member-item" @click="$emit('manage')" v-if="canManage">
+                <div class="invite-btn manage">
+                    <UserEdit class="app-icon app-icon--xs" />
+                </div>
+                <div class="name">管理</div>
             </div>
         </div>
     </div>
@@ -37,6 +41,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Add, UserEdit } from 'reicon-vue';
 import { ImTypes } from '@shared/types';
 import { useUserStore } from '@/src/store/user';
 import { sortGroupMembersByRole } from '@/src/utils/displayName';
@@ -53,22 +58,22 @@ const props = withDefaults(defineProps<{
     canInvite: true
 });
 
-defineEmits(['view-all', 'invite', 'remove']);
+defineEmits(['view-all', 'invite', 'manage']);
 
 const currentUserMember = computed(() => {
     return props.members.find(member => member.user_id === userStore.getUserID());
 });
 
-const canRemove = computed(() => {
+const canManage = computed(() => {
     if (!currentUserMember.value) return false;
-    return currentUserMember.value.role === ImTypes.GroupRole.GROUP_ROLE_OWNER || 
+    return currentUserMember.value.role === ImTypes.GroupRole.GROUP_ROLE_OWNER ||
            currentUserMember.value.role === ImTypes.GroupRole.GROUP_ROLE_ADMIN;
 });
 
 const sortedMembers = computed(() => sortGroupMembersByRole(props.members));
 
 const displayMembers = computed(() => {
-    const buttonCount = (props.canInvite ? 1 : 0) + (canRemove.value ? 1 : 0);
+    const buttonCount = (props.canInvite ? 1 : 0) + (canManage.value ? 1 : 0);
     const maxMembers = 15 - buttonCount;
     return sortedMembers.value.slice(0, Math.min(props.maxDisplay, maxMembers));
 });
@@ -178,14 +183,13 @@ const displayMembers = computed(() => {
             border-radius: 50%;
             width: 32px;
             height: 32px;
+            box-sizing: border-box;
             display: flex;
-            align-items: top;
+            align-items: center;
             justify-content: center;
             background-color: $bg-hover;
             color: $color-text-secondary;
             border: 1px dashed $color-border;
-            font-size: 20px;
-            font-weight: 300;
             transition: all 0.2s ease;
 
             &:hover {
@@ -194,12 +198,11 @@ const displayMembers = computed(() => {
                 border-color: $color-text-secondary;
             }
 
-            &.remove {
-                font-size: small;
+            &.manage {
                 &:hover {
-                    background-color: rgba(255, 77, 79, 0.08);
-                    color: $color-error;
-                    border-color: rgba(255, 77, 79, 0.4);
+                    background-color: var(--color-primary-bg);
+                    color: $color-primary;
+                    border-color: rgba(var(--color-primary-rgb), 0.45);
                 }
             }
         }

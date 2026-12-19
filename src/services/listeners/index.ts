@@ -9,6 +9,7 @@ import { initWsCallListener } from './wsCallListener'
 import { initWindowListener } from './windowListener'
 import { initHistoryListener } from './historyListener'
 import { initChatJumpListener } from './chatJumpListener'
+import { initChatClearListener } from './chatClearListener'
 import { currentWindowKey } from '@/src/utils/window'
 import { WindowKey } from '@shared/config/windowKeys'
 
@@ -26,7 +27,13 @@ const COMMON_LISTENERS: ListenerInit[] = [initResourceListener, initWindowListen
  * 通话窗自己的信令由 useCallState 直接监听，不依赖这里
  */
 const WINDOW_LISTENERS: Partial<Record<WindowKey, ListenerInit[]>> = {
-    [WindowKey.Home]: [initWsMessageListener, initWsNotificationListener, initWsCallListener, initChatJumpListener],
+    [WindowKey.Home]: [
+        initWsMessageListener,
+        initWsNotificationListener,
+        initWsCallListener,
+        initChatJumpListener,
+        initChatClearListener,
+    ],
     [WindowKey.History]: [initHistoryListener],
 }
 

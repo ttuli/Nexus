@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow } from 'electron';
 import { IpcChannels } from '@shared/types';
 import { settingManager } from '@/electron/resource/settingManager';
 import { fileCacheManager } from '@/electron/resource/fileCacheManager';
+import { messageStore } from '@/electron/db/messageStore';
 
 export function setupSettingsHandlers(): void {
     // 获取当前存储路径
@@ -20,6 +21,18 @@ export function setupSettingsHandlers(): void {
             return { success: true, data: info };
         } catch (error: any) {
             console.error('[SettingsHandler] Get storage info error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // 获取固定的聊天数据库目录详情（路径、磁盘占用与本地消息条数）
+    ipcMain.handle(IpcChannels.SETTINGS_GET_CHAT_DB_INFO, async () => {
+        try {
+            const messageCount = await messageStore.getMessageCount();
+            const info = await settingManager.getChatDatabaseInfo(messageCount);
+            return { success: true, data: info };
+        } catch (error: any) {
+            console.error('[SettingsHandler] Get chat db info error:', error);
             return { success: false, error: error.message };
         }
     });

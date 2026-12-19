@@ -91,7 +91,7 @@
                 <div class="choice-item">
                     <Rocket class="choice-icon primary" />
                     <div class="choice-text">
-                        <strong>立即重启</strong>：安全关闭数据库连接、删除旧目录中的原文件并立即重启客户端，新路径即刻生效。
+                        <strong>立即重启</strong>：清理旧目录中的原资源与媒体缓存文件并立即重启客户端，新路径即刻生效。
                     </div>
                 </div>
                 <div class="choice-item">
@@ -212,7 +212,7 @@ const phaseTitle = computed(() => {
         case 'scanning':
             return '正在扫描源目录文件…';
         case 'finalizing':
-            return '正在同步本地数据库并写入配置…';
+            return '正在校验文件并写入存储配置…';
         case 'done':
             return '拷贝完成';
         default:
@@ -225,7 +225,7 @@ const phaseSubtitle = computed(() => {
         case 'scanning':
             return '统计文件数量与所需磁盘空间';
         case 'finalizing':
-            return '确保加密数据库事务完整写入';
+            return '确保新资源存储路径配置完整写入';
         default:
             return '按目录结构完整复制缓存与下载文件';
     }

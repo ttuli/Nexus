@@ -5,8 +5,9 @@ import { APP_CONSTANTS } from '@shared/config/constants';
 import * as https from 'https';
 import * as http from 'http';
 import { storage } from '@/electron/utils/storage';
-import { StorageKeys } from '@shared/config/storage';
+import { DB_CONFIG, StorageKeys } from '@shared/config/storage';
 import type {
+    ChatDatabaseInfo,
     PendingStorageCleanupItem,
     StorageInfo,
     StorageMigrationProgress,
@@ -17,9 +18,12 @@ import { tokenManager } from './tokenManager';
 import {
     assertDirectoryWritable,
     cleanupMigratedStorageSync,
+    isDirectoryWritableSync,
     isSamePath,
     isSubPath,
+    migrateLegacyDatabasesSync,
     migrateStorageFiles,
+    scanDatabaseDirectoryBytes,
     scanStorageDirectory,
     validateTargetDirectory,
 } from './storageMigrator';
@@ -34,41 +38,73 @@ class SettingManager {
     // 跟踪正在进行的下载请求以便取消
     private activeDownloads = new Map<string, http.ClientRequest>();
     private storagePath = '';
+    private dbPath = '';
+    private dbPathFallback = false;
     private pendingStoragePath: string | null = null;
     private pendingDestRecord: PendingStorageCleanupItem | null = null;
     private isMigrating = false;
     private restartHandler: ((beforeRelaunch?: () => void) => void) | null = null;
-    private checkpointHandler: (() => Promise<void>) | null = null;
 
     setRestartHandler(handler: (beforeRelaunch?: () => void) => void): void {
         this.restartHandler = handler;
-    }
-
-    setCheckpointHandler(handler: () => Promise<void>): void {
-        this.checkpointHandler = handler;
     }
 
     init(): void {
         this.pendingStoragePath = null;
         this.pendingDestRecord = null;
 
+        // 1. 解析固定的聊天加密数据库目录：
+        //    - 打包环境优先固定在 Nexus.exe 所在应用安装目录下的 db 文件夹（如 D:\Nexus\db）；
+        //      若安装在受保护目录（如 C:\Program Files）无写权限，则自动回退到 %APPDATA%\Nexus\db。
+        //    - 开发环境 exe 指向 node_modules/electron/dist/electron.exe，统一落于 userData/db 避免被依赖重装清掉。
+        const fallbackDbDir = path.join(app.getPath('userData'), DB_CONFIG.dbDirName);
+        if (app.isPackaged) {
+            const installDbDir = path.join(path.dirname(app.getPath('exe')), DB_CONFIG.dbDirName);
+            if (isDirectoryWritableSync(installDbDir)) {
+                this.dbPath = installDbDir;
+                this.dbPathFallback = false;
+            } else {
+                console.warn('[SettingManager] Install directory is not writable for DB, falling back to userData/db:', installDbDir);
+                fs.mkdirSync(fallbackDbDir, { recursive: true });
+                this.dbPath = fallbackDbDir;
+                this.dbPathFallback = true;
+            }
+        } else {
+            fs.mkdirSync(fallbackDbDir, { recursive: true });
+            this.dbPath = fallbackDbDir;
+            this.dbPathFallback = false;
+        }
+
+        // 2. 解析可配置的媒体资源（接收文件、视频、图片缓存）存储目录
+        const defaultResourceDir = path.join(app.getPath('userData'), `${APP_CONSTANTS.ApplicationName}Resources`);
         const customPath = storage.get<string>(StorageKeys.CUSTOM_RESOURCE_PATH);
-        if (customPath && fs.existsSync(customPath)) {
+        if (
+            customPath
+            && fs.existsSync(customPath)
+            && !isSamePath(customPath, this.dbPath)
+            && !isSubPath(this.dbPath, customPath)
+        ) {
             try {
                 // 测试是否可写
                 fs.accessSync(customPath, fs.constants.R_OK | fs.constants.W_OK);
                 this.storagePath = customPath;
             } catch (err) {
                 console.error('[SettingManager] Custom resource path has no read/write access, falling back to default:', err);
-                this.storagePath = path.join(app.getPath('userData'), `${APP_CONSTANTS.ApplicationName}Resources`);
+                this.storagePath = defaultResourceDir;
             }
         } else {
             // 回退默认路径：用户数据目录下
-            this.storagePath = path.join(app.getPath('userData'), `${APP_CONSTANTS.ApplicationName}Resources`);
+            this.storagePath = defaultResourceDir;
         }
 
-        // 在打开数据库及文件缓存之前执行挂起的旧目录清理（适用于用户选择「稍后重启」）
+        // 3. 在打开数据库及文件缓存之前执行挂起的旧资源目录清理（适用于用户选择「稍后重启」）
         this.runPendingStorageCleanup();
+
+        // 4. 自动迁移旧版混放在资源目录中的本地数据库文件至固定 db 目录（打开任何 SQLite 连接前执行）
+        const migratedDbs = migrateLegacyDatabasesSync(this.storagePath, this.dbPath, DB_CONFIG.sharedDbFileName);
+        if (migratedDbs > 0) {
+            console.log(`[SettingManager] Automatically migrated ${migratedDbs} database(s) from resource folder to ${this.dbPath}`);
+        }
     }
 
     /**
@@ -81,8 +117,8 @@ class SettingManager {
 
         const configuredPath = storage.get<string>(StorageKeys.CUSTOM_RESOURCE_PATH);
         const protectedPaths = targetProtectedPath
-            ? [targetProtectedPath]
-            : [this.storagePath, ...(configuredPath ? [configuredPath] : [])];
+            ? [targetProtectedPath, this.dbPath]
+            : [this.storagePath, this.dbPath, ...(configuredPath ? [configuredPath] : [])];
 
         const remaining: PendingStorageCleanupItem[] = [];
         for (const item of items) {
@@ -105,14 +141,34 @@ class SettingManager {
     }
 
     /**
-     * 获取当前资源存储根路径
+     * 获取当前媒体资源存储根路径（接收文件、视频与图片缓存）
      */
     getStoragePath(): string {
         return this.storagePath;
     }
 
     /**
-     * 获取当前存储目录详情（路径、待重启状态与占用统计）
+     * 获取固定的本地聊天数据库根路径
+     */
+    getDbPath(): string {
+        return this.dbPath;
+    }
+
+    /**
+     * 获取固定聊天数据库目录详情（路径、磁盘占用、当前账号消息条数及是否回退路径）
+     */
+    async getChatDatabaseInfo(messageCount: number): Promise<ChatDatabaseInfo> {
+        const totalBytes = await scanDatabaseDirectoryBytes(this.dbPath);
+        return {
+            dbPath: this.dbPath,
+            totalBytes,
+            messageCount,
+            isFallback: this.dbPathFallback,
+        };
+    }
+
+    /**
+     * 获取当前存储目录详情（路径、待重启状态与占用统计，不含数据库文件）
      */
     async getStorageInfo(): Promise<StorageInfo> {
         const activePath = this.storagePath;
@@ -120,7 +176,7 @@ class SettingManager {
             || storage.get<string>(StorageKeys.CUSTOM_RESOURCE_PATH)
             || activePath;
         const pendingRestart = !isSamePath(activePath, configuredPath);
-        const stats = await scanStorageDirectory(activePath);
+        const stats = await scanStorageDirectory(activePath, { excludeDirs: [this.dbPath] });
 
         return {
             activePath,
@@ -213,6 +269,16 @@ class SettingManager {
 
         validateTargetDirectory(this.storagePath, selectedPath);
         if (
+            this.dbPath
+            && (
+                isSamePath(selectedPath, this.dbPath)
+                || isSubPath(selectedPath, this.dbPath)
+                || isSubPath(this.dbPath, selectedPath)
+            )
+        ) {
+            throw new Error('所选目录与聊天数据库固定目录存在重叠，请选择其他文件夹');
+        }
+        if (
             this.pendingStoragePath
             && (isSubPath(this.pendingStoragePath, selectedPath) || isSubPath(selectedPath, this.pendingStoragePath))
         ) {
@@ -226,7 +292,7 @@ class SettingManager {
             const migrateResult = await migrateStorageFiles({
                 sourceDir: this.storagePath,
                 targetDir: selectedPath,
-                checkpointDb: this.checkpointHandler ?? undefined,
+                excludeDirs: [this.dbPath],
                 onProgress,
             });
 

@@ -47,10 +47,13 @@ export function useGroupSessionSidebar(
         inviteSubmitLoading,
         inviteMembers,
         handleInviteMembers,
-        removeDialogVisible,
-        removeSubmitLoading,
-        removeMembers,
+        manageDialogVisible,
+        manageSubmitLoading,
+        pendingRoleUserId,
+        pendingKickUserId,
+        manageMembers,
         handleRemoveMembers,
+        handleSetMemberRole,
     } = useGroupManagement(targetIdVal);
 
     onMounted(() => {
@@ -124,9 +127,12 @@ export function useGroupSessionSidebar(
         inviteSubmitLoading,
         inviteMembers,
         handleInviteMembers,
-        removeDialogVisible,
-        removeSubmitLoading,
-        removeMembers,
+        manageDialogVisible,
+        manageSubmitLoading,
+        pendingRoleUserId,
+        pendingKickUserId,
+        manageMembers,
         handleRemoveMembers,
+        handleSetMemberRole,
     };
 }

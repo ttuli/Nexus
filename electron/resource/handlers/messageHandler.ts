@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { messageStore } from '@/electron/db/messageStore';
+import { startupWarmupManager } from '@/electron/resource/startupWarmupManager';
 import { windowManager } from '@/electron/windows/windowManager';
 import { WindowKey } from '@shared/config/windowKeys';
 import { IpcChannels } from '@shared/types/ipc';
@@ -171,6 +172,20 @@ export function setupMessageHandlers(): void {
             return { success: true };
         } catch (err: any) {
             console.error('[messageHandler] MSG_CLEAR_SESSION error:', err);
+            return { success: false, error: String(err?.message ?? err) };
+        }
+    });
+
+    /** 清空当前登录账号的全部本地聊天消息缓存并重置会话摘要，同步通知主窗口与历史消息窗口 */
+    ipcMain.handle(IpcChannels.MSG_CLEAR_ALL, async () => {
+        try {
+            await messageStore.clearAllMessages();
+            startupWarmupManager.clear();
+            windowManager.sendMessage(WindowKey.Home, IpcChannels.MSG_ALL_CLEARED);
+            windowManager.sendMessage(WindowKey.History, IpcChannels.MSG_ALL_CLEARED);
+            return { success: true };
+        } catch (err: any) {
+            console.error('[messageHandler] MSG_CLEAR_ALL error:', err);
             return { success: false, error: String(err?.message ?? err) };
         }
     });

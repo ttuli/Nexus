@@ -36,6 +36,36 @@ export function getSessionTitle(session: ImTypes.Session | null | undefined): st
     return groupStore.getGroup(targetId)?.name || `群组${targetId}`;
 }
 
+/** 群成员特殊身份标签元数据（仅群主与管理员） */
+export interface GroupRoleBadgeMeta {
+    role: ImTypes.GroupRole.GROUP_ROLE_OWNER | ImTypes.GroupRole.GROUP_ROLE_ADMIN;
+    label: '群主' | '管理员';
+    variant: 'owner' | 'admin';
+}
+
+/**
+ * 解析群成员特殊身份标识（群主 / 管理员）；普通成员或非群聊返回 null。
+ * 成员列表尚未拉取时兜底比对 GroupInfo.owner_id，保证「群主」首帧即显示。
+ */
+export function getGroupMemberRoleBadge(
+    groupId: number | undefined,
+    userId: number,
+): GroupRoleBadgeMeta | null {
+    if (!groupId || !userId) return null;
+    const groupStore = useGroupStore();
+    const member = groupStore.getGroupMembers(groupId).find(m => m.user_id === userId);
+    if (member?.role === ImTypes.GroupRole.GROUP_ROLE_OWNER) {
+        return { role: ImTypes.GroupRole.GROUP_ROLE_OWNER, label: '群主', variant: 'owner' };
+    }
+    if (member?.role === ImTypes.GroupRole.GROUP_ROLE_ADMIN) {
+        return { role: ImTypes.GroupRole.GROUP_ROLE_ADMIN, label: '管理员', variant: 'admin' };
+    }
+    if (!member && groupStore.getGroup(groupId)?.owner_id === userId) {
+        return { role: ImTypes.GroupRole.GROUP_ROLE_OWNER, label: '群主', variant: 'owner' };
+    }
+    return null;
+}
+
 /** 群角色排序权重：群主 (0) < 管理员 (1) < 普通成员 (2) */
 export function getGroupRoleWeight(role: ImTypes.GroupRole): number {
     if (role === ImTypes.GroupRole.GROUP_ROLE_OWNER) return 0;

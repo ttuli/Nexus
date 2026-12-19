@@ -40,6 +40,8 @@ defineEmits(['close']);
     bottom: -1px;
     width: 280px;
     background: var(--chat-sidebar-bg);
+    -webkit-backdrop-filter: var(--chat-sidebar-blur);
+    backdrop-filter: var(--chat-sidebar-blur);
     border-left: 1px solid $color-border;
     z-index: 100;
     overflow: hidden;
