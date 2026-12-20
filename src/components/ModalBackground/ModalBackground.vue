@@ -1,5 +1,5 @@
 <template>
-    <Transition name="fade-scale">
+    <Transition name="dialog" @after-leave="emit('closed')">
         <div v-if="visible" class="modal-background-overlay" :style="{
             zIndex: zIndex,
             background: maskColor,
@@ -26,13 +26,14 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
     visible: false,
     zIndex: 1000,
-    maskColor: 'rgba(0, 0, 0, 0.4)',
-    blur: '8px',
+    maskColor: 'var(--dialog-mask-color)',
+    blur: 'var(--dialog-mask-blur)',
     closeOnBackdrop: true
 });
 
 const emit = defineEmits<{
     (e: 'close'): void;
+    (e: 'closed'): void;
 }>();
 
 const handleBackdropClick = () => {
@@ -45,7 +46,7 @@ const handleBackdropClick = () => {
 <style lang="scss" scoped>
 .modal-background-overlay {
     position: fixed;
-    top: 0px;
+    top: 0;
     left: 0;
     right: 0;
     bottom: 0;
@@ -63,21 +64,22 @@ const handleBackdropClick = () => {
 }
 
 /* Animations */
-.fade-scale-enter-active,
-.fade-scale-leave-active {
-    transition: opacity 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+.dialog-enter-active,
+.dialog-leave-active {
+    transition: opacity var(--dialog-transition);
 
     .modal-content-wrapper {
-        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        transition: transform var(--dialog-transition);
     }
 }
 
-.fade-scale-enter-from,
-.fade-scale-leave-to {
+.dialog-enter-from,
+.dialog-leave-to {
     opacity: 0;
 
     .modal-content-wrapper {
-        transform: scale(0.95);
+        transform: scale(var(--dialog-scale));
     }
 }
+
 </style>

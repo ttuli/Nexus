@@ -5,7 +5,7 @@
         </div>
 
         <!-- 顶部工具栏 -->
-        <div class="toolbar">
+        <div v-show="!voiceMode" class="toolbar">
             <CusTooltip content="表情" placement="top">
                 <div class="icon-wrapper" ref="emojiBtnRef" @click="toggleEmojiPicker()">
                     <Smileys class="app-icon app-icon--md app-icon--btn" />
@@ -24,6 +24,12 @@
                 </div>
             </CusTooltip>
 
+            <CusTooltip content="录制语音" placement="top">
+                <button class="icon-wrapper mic-tool" type="button" aria-label="录制语音" @click="startVoice">
+                    <Mic class="app-icon app-icon--md app-icon--btn" />
+                </button>
+            </CusTooltip>
+
             <CusTooltip content="历史消息" placement="top">
                 <div class="icon-wrapper history-btn" @click="emit('openHistory')">
                     <History class="app-icon app-icon--md app-icon--btn" />
@@ -36,7 +42,7 @@
         </div>
 
         <!-- 独立封装的富文本输入组件 -->
-        <div class="input-wrapper" @keydown.esc="handleEsc">
+        <div v-show="!voiceMode" class="input-wrapper" @keydown.esc="handleEsc">
             <RichEditor 
                 ref="richEditorRef" 
                 :external-drop="externalDrop"
@@ -50,7 +56,7 @@
         </div>
 
         <!-- 底部操作栏（左侧引用预览条 + 右侧提示与发送按钮） -->
-        <div class="actions">
+        <div v-show="!voiceMode" class="actions">
             <div v-if="quote" class="quote-preview">
                 <template v-if="showQuoteThumb">
                     <span class="quote-sender">{{ quote.senderName }}：</span>
@@ -70,6 +76,40 @@
                 </CusButton>
             </div>
         </div>
+
+        <div v-if="voiceMode" class="voice-composer" :class="{ recording: phase !== 'idle' }">
+            <template v-if="phase !== 'idle'">
+                <div class="record-status">
+                    <span class="record-label" role="status">
+                        <i />{{ phase === 'requesting' ? '正在打开麦克风…' : phase === 'finishing' ? '正在处理录音…' : '正在录音' }}
+                    </span>
+                    <span><strong>{{ formatVoiceTime(elapsed) }}</strong> / {{ formatVoiceTime(VOICE_CONFIG.maxSeconds) }}</span>
+                </div>
+                <VoiceWaveform :levels="levels" live />
+                <div class="voice-actions">
+                    <button type="button" class="discard" :disabled="phase === 'finishing'" @click="stop(true)">
+                        <Trash class="app-icon app-icon--sm" /> 取消
+                    </button>
+                    <button type="button" class="primary stop" :disabled="phase !== 'recording'" @click="stop()">
+                        <i /> 停止录音
+                    </button>
+                </div>
+            </template>
+            <template v-else-if="draft">
+                <VoicePlayer :draft="draft" />
+                <div class="voice-actions">
+                    <button type="button" class="discard" :disabled="savingVoice" @click="discardDraft">
+                        <Trash class="app-icon app-icon--sm" /> 删除
+                    </button>
+                    <button type="button" :disabled="savingVoice" @click="startVoice">
+                        <Mic class="app-icon app-icon--sm" /> 重录
+                    </button>
+                    <button type="button" class="primary" :disabled="savingVoice" @click="emit('sendAudio', draft)">
+                        <Send class="app-icon app-icon--sm" /> {{ savingVoice ? '保存中…' : '发送' }}
+                    </button>
+                </div>
+            </template>
+        </div>
     </div>
 </template>
 
@@ -78,7 +118,12 @@ import { computed, ref, watch } from 'vue';
 import RichEditor from './components/RichEditor.vue';
 import { useEmojiPicker } from '@/src/composables/useEmojiPicker';
 import { ElMessage } from 'element-plus';
-import { Smileys, Image, Document, History } from 'reicon-vue';
+import { Smileys, Image, Document, History, Mic, Trash, Send } from 'reicon-vue';
+import { VOICE_CONFIG } from '@shared/config/message';
+import { formatVoiceTime, type VoiceDraft } from '@/src/utils/voice';
+import { useVoiceRecorder } from '@/src/composables/useVoiceRecorder';
+import VoicePlayer from '@/src/components/VoicePlayer.vue';
+import VoiceWaveform from '@/src/components/VoiceWaveform.vue';
 import { ALLOWED_IMAGE_EXTS } from '@/src/utils/fileFormat';
 import type { QuotePayload } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
@@ -87,6 +132,8 @@ import type { MentionCandidate, TextWithMentionsPayload } from '@/src/utils/mess
 
 const props = withDefaults(defineProps<{
     disableReason?: string;
+    selecting?: boolean;
+    savingVoice?: boolean;
     quote?: QuotePayload | null;
     externalDrop?: boolean;
     mentionEnabled?: boolean;
@@ -103,6 +150,7 @@ const emit = defineEmits<{
     (e: 'send', payload: TextWithMentionsPayload): void;
     (e: 'sendImage', file: File): void;
     (e: 'sendFile', file: File): void;
+    (e: 'sendAudio', draft: VoiceDraft): void;
     (e: 'openHistory'): void;
     (e: 'clearQuote'): void;
     (e: 'mentionTrigger'): void;
@@ -132,6 +180,15 @@ const handleEsc = () => {
 };
 
 const richEditorRef = ref<InstanceType<typeof RichEditor> | null>(null);
+const { draft, phase, elapsed, levels, start, stop, discardDraft } = useVoiceRecorder(
+    () => !!props.disableReason || !!props.selecting,
+);
+const voiceMode = computed(() => !props.disableReason && (phase.value !== 'idle' || !!draft.value));
+function startVoice() {
+    closeEmojiPicker();
+    richEditorRef.value?.closeMentionPicker();
+    void start();
+}
 
 // 表情选择（全局单例弹层 + composable，避免首次点击卡顿）
 const emojiBtnRef = ref<HTMLElement | null>(null);
@@ -203,6 +260,8 @@ const handleFileSelect = (event: Event) => {
 };
 
 defineExpose({
+    voiceMode,
+    stopRecording: () => stop(),
     insertText: (text: string) => richEditorRef.value?.insertText(text),
     insertMention: (userId: number, userName: string) => richEditorRef.value?.insertMention(userId, userName),
     insertImage: (file: File) => richEditorRef.value?.insertImage(file),
@@ -213,7 +272,7 @@ defineExpose({
         richEditorRef.value?.restoreDraft(draft),
     closeMentionPicker: () => richEditorRef.value?.closeMentionPicker(),
     clear: () => richEditorRef.value?.clear(),
-    focus: () => richEditorRef.value?.focus()
+    focus: () => { if (!voiceMode.value) richEditorRef.value?.focus(); }
 });
 </script>
 
@@ -279,6 +338,89 @@ defineExpose({
         flex: 1;
         overflow: hidden;
     }
+
+    button.mic-tool, .voice-actions button {
+        font: inherit;
+        font-size: $font-size-compact;
+        display: inline-flex;
+        align-items: center;
+        gap: $spacing-tight;
+        border: none;
+        border-radius: var(--radius-full);
+        background: transparent;
+        color: var(--text-secondary);
+        padding: 0;
+        cursor: pointer;
+        &:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+        &:disabled { opacity: .55; cursor: default; }
+    }
+
+    .voice-composer {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: $spacing-base;
+        margin: auto 0;
+        font-size: $font-size-compact;
+        &.recording { gap: $spacing-roomy; }
+    }
+
+    .record-status, .record-label, .voice-actions {
+        display: flex;
+        align-items: center;
+        gap: $spacing-compact;
+    }
+
+    .record-status {
+        justify-content: space-between;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+        strong {
+            color: var(--text-primary);
+            font-size: $font-size-lg;
+            font-weight: $font-weight-semibold;
+        }
+    }
+
+    .record-label {
+        color: var(--text-primary);
+        i {
+            width: $spacing-sm;
+            height: $spacing-sm;
+            background: var(--color-error);
+            border-radius: var(--radius-full);
+            animation: voice-pulse $pulse-cycle ease-in-out infinite;
+        }
+    }
+
+    .voice-actions {
+        gap: $spacing-md;
+        button {
+            padding: 0 $spacing-tight;
+            height: $voice-action-height;
+            &:hover:enabled { color: var(--color-primary); }
+            &.discard:hover:enabled { color: var(--button-danger-text); }
+            &.primary {
+                margin-left: auto;
+                padding: 0 $spacing-md;
+                background: var(--button-primary-bg);
+                color: var(--button-solid-text);
+                &:hover:enabled { filter: var(--button-hover-filter); color: var(--button-solid-text); }
+            }
+            &.stop {
+                background: var(--button-danger-bg);
+                i {
+                    width: $spacing-compact;
+                    height: $spacing-compact;
+                    border-radius: $spacing-xxs;
+                    background: currentColor;
+                }
+            }
+        }
+    }
+
+    @keyframes voice-pulse { 50% { opacity: .4; } }
+    @media (prefers-reduced-motion: reduce) { .record-label i { animation: none; } }
 
     .actions {
         display: flex;

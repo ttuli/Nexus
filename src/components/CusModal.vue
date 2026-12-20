@@ -1,7 +1,8 @@
 <template>
     <Teleport to="body">
-        <ModalBackground :visible="visible" :z-index="zIndex" :close-on-backdrop="closeOnBackdrop" @close="handleClose">
-            <div class="cus-modal-card" :style="{ width: width }">
+        <ModalBackground :visible="visible" :z-index="zIndex" :close-on-backdrop="closeOnBackdrop"
+            @close="handleClose" @closed="emit('closed')">
+            <div class="cus-modal-card" role="dialog" aria-modal="true" :aria-label="title" :style="{ width: width }">
                 <button
                     v-if="showClose && closeVariant === 'window'"
                     type="button"
@@ -9,17 +10,15 @@
                     aria-label="关闭"
                     @click="handleClose"
                 >
-                    <X class="app-icon app-icon--xs" />
+                    <X class="app-icon app-icon--sm" />
                 </button>
                 <div class="modal-header" :class="{ 'has-window-close': showClose && closeVariant === 'window' }">
-                    <h3>{{ title }}</h3>
+                    <slot name="header">
+                        <h3>{{ title }}</h3>
+                    </slot>
                     <CusTooltip v-if="showClose && closeVariant !== 'window'" content="关闭" placement="bottom">
-                        <button class="close-btn" @click="handleClose">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M18 6 6 18" />
-                                <path d="m6 6 12 12" />
-                            </svg>
+                        <button type="button" class="close-btn" aria-label="关闭" @click="handleClose">
+                            <X class="app-icon app-icon--sm" />
                         </button>
                     </CusTooltip>
                 </div>
@@ -43,7 +42,7 @@ interface Props {
     width?: string;
     zIndex?: number;
     showClose?: boolean;
-    /** 关闭按钮风格：default 为标题栏圆角图标；window 为贴右上角窗口同款关闭按钮 */
+    /** default 在标题栏内显示提示，window 固定在卡片右上角 */
     closeVariant?: 'default' | 'window';
     /** 是否允许点击遮罩空白处关闭（复用场景保持默认 true，防误触弹窗传 false） */
     closeOnBackdrop?: boolean;
@@ -51,7 +50,7 @@ interface Props {
 
 withDefaults(defineProps<Props>(), {
     title: '',
-    width: '400px',
+    width: 'var(--dialog-width)',
     zIndex: 1000,
     showClose: true,
     closeVariant: 'window',
@@ -60,6 +59,7 @@ withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
     (e: 'close'): void;
+    (e: 'closed'): void;
 }>();
 
 const handleClose = () => {
@@ -70,77 +70,71 @@ const handleClose = () => {
 <style lang="scss" scoped>
 .cus-modal-card {
     position: relative;
-    background: var(--surface-default, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 14px;
+    background: var(--surface-default);
+    border: 1px solid $color-border;
+    border-radius: var(--radius-md);
     overflow: hidden;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-shadow: var(--shadow-card);
     display: flex;
     flex-direction: column;
-    max-width: calc(100vw - 32px);
-    max-height: 84vh;
+    max-width: calc(100vw - $spacing-xl);
+    max-height: var(--modal-max-height);
     box-sizing: border-box;
-    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: width var(--dialog-transition), height var(--dialog-transition);
+}
 
-    [data-color-scheme='dark'] & {
-        background: var(--bg-card, #1e293b);
-        border-color: var(--border-color, #334155);
-        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
+.window-close-btn, .close-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--dialog-close-size);
+    height: var(--dialog-close-size);
+    border: none;
+    background: transparent;
+    color: $color-text-secondary;
+    cursor: pointer;
+    padding: 0;
+    border-radius: var(--radius-md);
+    transition: background-color var(--dialog-transition), color var(--dialog-transition);
+
+    &:hover {
+        background: $bg-hover;
+        color: $color-text-title;
     }
+    &:active { background: $bg-active; }
 }
 
 .window-close-btn {
-    @include window-close-button;
+    position: absolute;
+    top: $spacing-sm;
+    right: $spacing-sm;
+}
+
+.modal-header, .modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: $spacing-base $spacing-roomy;
+    gap: var(--dialog-button-gap);
+    box-sizing: border-box;
 }
 
 .modal-header {
-    padding: 16px 20px 14px;
-    border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.14));
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    box-sizing: border-box;
-
-    &.has-window-close {
-        padding-right: 48px;
-    }
+    border-bottom: 1px solid $color-border-divider;
+    &.has-window-close { padding-right: calc(var(--dialog-close-size) + $spacing-md); }
 
     h3 {
         margin: 0;
-        font-size: 15px;
-        font-weight: 600;
-        color: var(--text-title, #1d2129);
-        letter-spacing: 0.01em;
-    }
-
-    .close-btn {
-        width: 28px;
-        height: 28px;
-        background: transparent;
-        border: none;
-        color: var(--text-secondary, #64748b);
-        cursor: pointer;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        transition: background-color 0.18s ease, color 0.18s ease;
-
-        &:hover {
-            background-color: var(--bg-hover, rgba(128, 128, 128, 0.1));
-            color: var(--text-primary, #1d2129);
-        }
-
-        &:active {
-            background-color: var(--bg-active, rgba(128, 128, 128, 0.16));
-        }
+        font-size: var(--dialog-title-size);
+        font-weight: $font-weight-semibold;
+        line-height: $line-height-normal;
+        color: $color-text-title;
+        @include ellipsis;
     }
 }
 
 .modal-body {
-    padding: 18px 20px;
-    flex: 1;
+    padding: $spacing-md $spacing-roomy;
     min-height: 0;
     overflow-y: auto;
     display: flex;
@@ -149,11 +143,44 @@ const handleClose = () => {
 }
 
 .modal-footer {
-    padding: 14px 20px 16px;
-    border-top: 1px solid var(--border-divider, rgba(128, 128, 128, 0.14));
-    display: flex;
+    border-top: 1px solid $color-border-divider;
     justify-content: flex-end;
-    gap: 10px;
-    box-sizing: border-box;
+    flex-wrap: wrap;
+
+    // 只覆盖弹窗底栏中的 CusButton，保留登录、注册页的渐变按钮。
+    :deep(button.custom-button) {
+        width: auto;
+        min-width: var(--modal-action-min-width);
+        height: var(--dialog-button-height);
+        padding: 0 $spacing-base;
+        border-radius: var(--radius-md);
+        font-size: $font-size-base;
+        font-weight: $font-weight-medium;
+        transition: background-color var(--dialog-transition), filter var(--dialog-transition);
+
+        &:focus-visible { outline: 2px solid $color-primary; outline-offset: 2px; }
+        &:hover:not(:disabled) { opacity: 1; }
+        &:active:not(:disabled) { transform: none; }
+
+        &.primary {
+            background: var(--button-primary-bg);
+            color: var(--button-solid-text);
+            box-shadow: none;
+            &:hover:not(:disabled) { filter: var(--button-hover-filter); box-shadow: none; }
+            &:active:not(:disabled) { filter: var(--button-active-filter); }
+            &:disabled:not(.loading) { background: $bg-disabled; color: $color-text-secondary; }
+        }
+
+        &.normal {
+            background: transparent;
+            border-color: $color-border;
+            color: $color-text-title;
+            &:hover:not(:disabled) {
+                background: $bg-hover;
+                border-color: $color-border;
+                color: $color-text-title;
+            }
+        }
+    }
 }
 </style>

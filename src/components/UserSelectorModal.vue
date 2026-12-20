@@ -1,5 +1,5 @@
 <template>
-    <CusModal :visible="visible" :title="title" width="400px" @close="handleClose">
+    <CusModal :visible="visible" :title="title" @close="handleClose">
         <!-- Group Name Input -->
         <div v-if="showGroupNameInput" class="form-group">
             <label>群聊名称</label>
@@ -55,8 +55,8 @@
         </div>
 
         <template #footer>
-            <CusButton class="dialog-btn" type="normal" :show-icon="false" @click="handleClose">取消</CusButton>
-            <CusButton class="dialog-btn" type="primary" :show-icon="false" :disabled="!isValid"
+            <CusButton type="normal" :show-icon="false" @click="handleClose">取消</CusButton>
+            <CusButton type="primary" :show-icon="false" :disabled="!isValid"
                 :loading="submitLoading" @click="handleSubmit">
                 {{ confirmText }}
             </CusButton>
@@ -212,29 +212,25 @@ watch(() => props.visible, (val) => {
 </script>
 
 <style lang="scss" scoped>
-$primary-color: var(--color-primary, #3370ff);
-$text-color: var(--text-primary, #1d2129);
-$border-color: var(--border-divider, #e5e6eb);
-
 .form-group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: $spacing-sm;
     align-items: flex-start;
     width: 100%;
 
     label {
-        font-size: 14px;
-        color: var(--text-secondary, #86909c);
+        font-size: $font-size-base;
+        color: var(--text-secondary);
         user-select: none;
         -webkit-user-select: none;
     }
 
     .input-wrapper {
         width: 100%;
-        background: var(--bg-body, #f8fafc);
-        border-radius: 6px;
-        padding: 8px 12px;
+        background: var(--bg-body);
+        border-radius: var(--radius-md);
+        padding: $spacing-sm $spacing-base;
         box-sizing: border-box;
 
         .group-name-input {
@@ -242,8 +238,8 @@ $border-color: var(--border-divider, #e5e6eb);
             border: none;
             background: transparent;
             outline: none;
-            font-size: 14px;
-            color: $text-color;
+            font-size: $font-size-base;
+            color: $color-text-primary;
             padding: 0;
         }
     }
@@ -251,9 +247,9 @@ $border-color: var(--border-divider, #e5e6eb);
 
 .source-selector {
     display: flex;
-    border-bottom: 1px solid $border-color;
+    border-bottom: 1px solid $color-border-divider;
     width: 100%;
-    margin-top: 15px;
+    margin-top: $spacing-md;
     user-select: none;
     -webkit-user-select: none;
     position: relative;
@@ -261,21 +257,21 @@ $border-color: var(--border-divider, #e5e6eb);
     .selector-item {
         flex: 1;
         text-align: center;
-        padding: 10px 0;
-        font-size: 14px;
+        padding: $spacing-compact 0;
+        font-size: $font-size-base;
         cursor: pointer;
-        color: var(--text-secondary, #86909c);
+        color: var(--text-secondary);
         position: relative;
-        transition: color 0.25s ease;
+        transition: color var(--dialog-transition);
         z-index: 1;
 
         &:hover {
-            color: var(--text-primary, #1d2129);
+            color: var(--text-primary);
         }
 
         &.active {
-            color: $primary-color;
-            font-weight: 500;
+            color: $color-primary;
+            font-weight: $font-weight-medium;
         }
     }
 
@@ -285,9 +281,9 @@ $border-color: var(--border-divider, #e5e6eb);
         left: 0;
         width: 50%;
         height: 2px;
-        background-color: $primary-color;
-        border-radius: 2px;
-        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        background-color: $color-primary;
+        border-radius: var(--radius-full);
+        transition: transform var(--dialog-transition);
 
         &.is-right {
             transform: translateX(100%);
@@ -296,39 +292,39 @@ $border-color: var(--border-divider, #e5e6eb);
 }
 
 .search-bar-wrapper {
-    margin-top: 15px;
+    margin-top: $spacing-md;
     width: 100%;
 
     :deep(.chat-input-wrapper) {
-        height: 38px;
-        padding-left: 12px;
-        border-radius: 6px;
-        background-color: var(--bg-body, #f8fafc);
+        height: var(--dialog-button-height);
+        padding-left: $spacing-base;
+        border-radius: var(--radius-md);
+        background-color: var(--bg-body);
 
         &:focus-within {
-            background-color: var(--surface-default, #ffffff);
+            background-color: var(--surface-default);
         }
 
         .chat-input-field {
-            font-size: 14px;
-            padding: 8px 0;
+            font-size: $font-size-base;
+            padding: $spacing-sm 0;
         }
     }
 
     .search-icon {
-        width: 16px;
-        height: 16px;
+        width: $icon-size-sm;
+        height: $icon-size-sm;
         opacity: 0.5;
     }
 }
 
 .user-list-container {
     width: 100%;
-    height: 300px;
+    height: var(--modal-user-list-height);
     overflow-y: auto;
-    border: 1px solid $border-color;
-    border-radius: 6px;
-    margin-top: 15px;
+    border: 1px solid $color-border-divider;
+    border-radius: var(--radius-md);
+    margin-top: $spacing-md;
     box-sizing: border-box;
     user-select: none;
     -webkit-user-select: none;
@@ -340,21 +336,21 @@ $border-color: var(--border-divider, #e5e6eb);
         justify-content: center;
         align-items: center;
         height: 100%;
-        color: var(--text-placeholder, #86909c);
-        font-size: 14px;
+        color: var(--text-placeholder);
+        font-size: $font-size-base;
     }
 
     .user-list {
         .user-item {
             display: flex;
             align-items: center;
-            padding: 10px 12px;
+            padding: $spacing-compact $spacing-base;
             cursor: pointer;
-            transition: background-color 0.2s;
-            gap: 12px;
+            transition: background-color var(--dialog-transition);
+            gap: $spacing-base;
 
             &:hover {
-                background-color: var(--bg-hover, #f2f3f5);
+                background-color: var(--bg-hover);
             }
 
             &.disabled {
@@ -367,42 +363,43 @@ $border-color: var(--border-divider, #e5e6eb);
             }
 
             .checkbox {
-                width: 18px;
-                height: 18px;
-                border: 1px solid var(--border-color, #c9cdd4);
-                border-radius: 4px;
+                width: $modal-checkbox-size;
+                height: $modal-checkbox-size;
+                border: 1px solid var(--border-color);
+                border-radius: var(--radius-sm);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                transition: all 0.2s;
+                transition: all var(--dialog-transition);
 
                 &.checked {
-                    background-color: $primary-color;
-                    border-color: $primary-color;
+                    background-color: $color-primary;
+                    border-color: $color-primary;
                 }
 
                 &.disabled {
-                    background-color: var(--bg-disabled, #f3f4f6);
-                    border-color: var(--border-divider, #e5e6eb);
+                    background-color: var(--bg-disabled);
+                    border-color: var(--border-divider);
                     cursor: not-allowed;
                 }
 
                 &.checked.disabled {
-                    background-color: var(--bg-hover, #e5e7eb);
-                    border-color: var(--border-color, #d1d5db);
+                    background-color: var(--bg-hover);
+                    border-color: var(--border-color);
+                    .check-icon { color: $color-text-secondary; }
                 }
 
                 .check-icon {
-                    width: 12px;
-                    height: 12px;
-                    filter: brightness(0) invert(1);
+                    width: $icon-size-xxs;
+                    height: $icon-size-xxs;
+                    color: var(--button-solid-text);
                 }
             }
 
             .avatar {
-                width: 36px;
-                height: 36px;
-                border-radius: 50%;
+                width: var(--modal-avatar-size);
+                height: var(--modal-avatar-size);
+                border-radius: var(--radius-full);
                 object-fit: cover;
             }
 
@@ -415,50 +412,44 @@ $border-color: var(--border-divider, #e5e6eb);
                 justify-content: space-between;
 
                 .name {
-                    font-size: 14px;
-                    color: $text-color;
+                    font-size: $font-size-base;
+                    color: $color-text-primary;
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
 
                     :deep(.highlight) {
-                        color: $primary-color;
-                        font-weight: 600;
+                        color: $color-primary;
+                        font-weight: $font-weight-semibold;
                     }
                 }
 
                 .status-tag {
-                    font-size: 12px;
-                    color: var(--text-placeholder, #999);
-                    background-color: var(--bg-hover, #f3f4f6);
-                    padding: 2px 6px;
-                    border-radius: 4px;
+                    font-size: $font-size-sm;
+                    color: var(--text-placeholder);
+                    background-color: var(--bg-hover);
+                    padding: $spacing-xxs $spacing-tight;
+                    border-radius: var(--radius-sm);
                     flex-shrink: 0;
-                    margin-left: 8px;
+                    margin-left: $spacing-sm;
                 }
             }
         }
     }
 }
 
-.dialog-btn {
-    width: 80px;
-    user-select: none;
-    -webkit-user-select: none;
-}
-
 .tab-fade-enter-active,
 .tab-fade-leave-active {
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition: opacity var(--dialog-transition), transform var(--dialog-transition);
 }
 
 .tab-fade-enter-from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY($modal-indicator-inset);
 }
 
 .tab-fade-leave-to {
     opacity: 0;
-    transform: translateY(-3px);
+    transform: translateY(-$modal-indicator-inset);
 }
 </style>

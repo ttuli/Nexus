@@ -168,7 +168,7 @@ export function useEditorAttachments(options: UseEditorAttachmentsOptions) {
             let localPath = imgInfo.previewPath || window.webUtils.getPathForFile(imgInfo.file);
             if (!localPath) {
                 const buffer = new Uint8Array(await imgInfo.file.arrayBuffer());
-                localPath = await settingService.saveImageBuffer(buffer, imgInfo.file.name);
+                localPath = await settingService.saveMediaBuffer(buffer, imgInfo.file.name);
             }
             imgInfo.previewPath = localPath;
 

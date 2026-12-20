@@ -2,7 +2,7 @@
   <CusModal
     :visible="visible"
     :title="modalTitle"
-    :width="isManageMode ? '500px' : '460px'"
+    :width="isManageMode ? 'var(--modal-manage-members-width)' : 'var(--modal-members-width)'"
     :close-on-backdrop="!isBusy"
     @close="handleClose"
   >
@@ -63,7 +63,7 @@
             @change="toggleSelect(member.user_id)"
           />
 
-          <Avatar :uid="member.user_id" width="36px" height="36px" disable-click class="member-avatar" />
+          <Avatar :uid="member.user_id" width="var(--modal-avatar-size)" height="var(--modal-avatar-size)" disable-click class="member-avatar" />
 
           <div class="member-info">
             <div class="name-row">
@@ -388,66 +388,65 @@ watch(kickableMembers, (list) => {
 .members-modal-container {
   display: flex;
   flex-direction: column;
-  height: 52vh;
-  max-height: 520px;
+  height: var(--modal-members-height);
   overflow: hidden;
 }
 
 .toolbar {
   display: flex;
   align-items: stretch;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: $spacing-compact;
+  margin-bottom: $spacing-base;
 
   .search-box {
     flex: 1;
     min-width: 0;
 
     .search-icon {
-      width: 15px;
-      height: 15px;
-      color: var(--text-placeholder, #86909c);
+      width: $icon-size-sm;
+      height: $icon-size-sm;
+      color: var(--text-placeholder);
       flex-shrink: 0;
     }
 
     .search-input {
-      height: 38px;
+      height: var(--dialog-button-height);
       box-sizing: border-box;
-      background-color: var(--bg-body, #f8fafc);
+      background-color: var(--bg-body);
 
       &:focus-within {
-        background-color: var(--surface-default, #ffffff);
+        background-color: var(--surface-default);
       }
     }
   }
 
   .batch-toggle-btn {
     flex-shrink: 0;
-    height: 38px;
-    padding: 0 14px;
+    height: var(--dialog-button-height);
+    padding: 0 $spacing-md;
     box-sizing: border-box;
-    border-radius: var(--radius-md, 8px);
-    border: 1px solid var(--border-color, #e2e8f0);
-    background-color: var(--bg-body, #f8fafc);
-    color: var(--text-secondary, #64748b);
-    font-size: 13px;
-    font-weight: 500;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-body);
+    color: var(--text-secondary);
+    font-size: $font-size-compact;
+    font-weight: $font-weight-medium;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all var(--dialog-transition);
 
     &:hover:not(:disabled) {
-      background-color: var(--bg-hover, #f2f3f5);
-      color: var(--text-primary, #1d2129);
-      border-color: var(--border-hover, #cbd5e1);
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--border-hover);
     }
 
     &.active {
       background-color: var(--color-primary-bg);
       color: var(--color-primary);
-      border-color: rgba(var(--color-primary-rgb), 0.35);
+      border-color: var(--modal-selection-border);
     }
 
     &:disabled {
@@ -458,41 +457,42 @@ watch(kickableMembers, (list) => {
 }
 
 .filter-bar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: $spacing-tight;
+  margin-bottom: $spacing-compact;
 
   .filter-chip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: 999px;
+    gap: $spacing-xs;
+    height: $modal-chip-height;
+    padding: 0 $spacing-compact;
+    border-radius: var(--radius-full);
     border: 1px solid transparent;
-    background-color: var(--bg-body, #f8fafc);
-    color: var(--text-secondary, #64748b);
-    font-size: 12px;
+    background-color: var(--bg-body);
+    color: var(--text-secondary);
+    font-size: $font-size-sm;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: all var(--dialog-transition);
 
     .chip-count {
-      font-size: 11px;
+      font-size: $font-size-xs;
       font-variant-numeric: tabular-nums;
       opacity: 0.78;
     }
 
     &:hover {
-      background-color: var(--bg-hover, #f2f3f5);
-      color: var(--text-primary, #1d2129);
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
     }
 
     &.active {
       background-color: var(--color-primary-bg);
       color: var(--color-primary);
-      border-color: rgba(var(--color-primary-rgb), 0.25);
-      font-weight: 500;
+      border-color: var(--modal-selection-border);
+      font-weight: $font-weight-medium;
     }
   }
 }
@@ -500,16 +500,16 @@ watch(kickableMembers, (list) => {
 .member-list {
   flex: 1;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: $spacing-xs;
 
   .member-item {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 9px 10px;
-    border-radius: 9px;
-    margin-bottom: 4px;
-    transition: background-color 0.18s ease;
+    gap: $spacing-base;
+    padding: $spacing-compact $spacing-compact;
+    border-radius: var(--radius-md);
+    margin-bottom: $spacing-xs;
+    transition: background-color var(--dialog-transition);
 
     &.selectable {
       cursor: pointer;
@@ -521,7 +521,7 @@ watch(kickableMembers, (list) => {
 
     &:hover,
     &.is-menu-open {
-      background-color: var(--bg-hover, #f2f3f5);
+      background-color: var(--bg-hover);
     }
 
     .member-checkbox {
@@ -541,47 +541,47 @@ watch(kickableMembers, (list) => {
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: $spacing-xxs;
 
       .name-row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: $spacing-tight;
         min-width: 0;
 
         .name {
-          font-size: 13.5px;
-          font-weight: 500;
-          color: var(--text-title, #1d2129);
+          font-size: $font-size-base;
+          font-weight: $font-weight-medium;
+          color: var(--text-title);
           @include ellipsis;
         }
       }
 
       .user-id {
-        font-size: 11px;
-        color: var(--text-secondary, #86909c);
+        font-size: $font-size-xs;
+        color: var(--text-secondary);
       }
     }
 
     .role-badge {
       flex-shrink: 0;
-      font-size: 10.5px;
-      line-height: 1.4;
-      padding: 1px 6px;
-      border-radius: 4px;
-      color: #ffffff;
-      font-weight: 500;
+      font-size: $font-size-xs;
+      line-height: $line-height-normal;
+      padding: 1px $spacing-tight;
+      border-radius: var(--radius-sm);
+      color: var(--button-solid-text);
+      font-weight: $font-weight-medium;
 
       &.me {
-        background-color: #10b981;
+        background-color: var(--member-self-bg);
       }
 
       &.owner {
-        background-color: $color-owner;
+        background-color: var(--member-owner-bg);
       }
 
       &.admin {
-        background-color: $color-admin;
+        background-color: var(--member-admin-bg);
       }
     }
 
@@ -591,22 +591,22 @@ watch(kickableMembers, (list) => {
       align-items: center;
 
       .action-menu-trigger {
-        width: 28px;
-        height: 28px;
+        width: $modal-icon-button-size;
+        height: $modal-icon-button-size;
         padding: 0;
-        border-radius: 7px;
-        border: 1px solid var(--border-color, #e2e8f0);
-        background-color: var(--bg-body, #f8fafc);
-        color: var(--text-secondary, #64748b);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        background-color: var(--bg-body);
+        color: var(--text-secondary);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+        transition: background-color var(--dialog-transition), border-color var(--dialog-transition), color var(--dialog-transition);
 
         .triangle-icon {
           display: block;
-          transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+          transition: transform var(--dialog-transition);
 
           &.is-open {
             transform: rotate(180deg);
@@ -614,23 +614,23 @@ watch(kickableMembers, (list) => {
         }
 
         .trigger-spinner {
-          width: 12px;
-          height: 12px;
-          border-radius: 50%;
-          border: 2px solid var(--border-color, #cbd5e1);
+          width: $icon-size-xxs;
+          height: $icon-size-xxs;
+          border-radius: var(--radius-full);
+          border: 2px solid var(--border-color);
           border-top-color: var(--color-primary);
-          animation: trigger-spin 0.7s linear infinite;
+          animation: trigger-spin $loading-cycle linear infinite;
         }
 
         &:hover:not(:disabled) {
-          background-color: var(--surface-default, #ffffff);
-          border-color: var(--border-hover, #cbd5e1);
-          color: var(--text-primary, #1d2129);
+          background-color: var(--surface-default);
+          border-color: var(--border-hover);
+          color: var(--text-primary);
         }
 
         &.is-open {
           background-color: var(--color-primary-bg);
-          border-color: rgba(var(--color-primary-rgb), 0.45);
+          border-color: var(--modal-selection-border);
           color: var(--color-primary);
         }
 
@@ -645,9 +645,9 @@ watch(kickableMembers, (list) => {
 
 .empty-search {
   text-align: center;
-  color: var(--text-placeholder, #86909c);
-  margin-top: 40px;
-  font-size: 13.5px;
+  color: var(--text-placeholder);
+  margin-top: $modal-empty-inset;
+  font-size: $font-size-base;
 }
 
 .dialog-footer {
@@ -657,20 +657,20 @@ watch(kickableMembers, (list) => {
 
   .batch-remove-btn {
     width: 100%;
-    height: 38px;
-    padding: 0 16px;
-    border-radius: var(--radius-md, 8px);
+    height: var(--dialog-button-height);
+    padding: 0 $spacing-md;
+    border-radius: var(--radius-md);
     border: none;
-    background-color: $color-error;
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: 500;
+    background-color: var(--button-danger-bg);
+    color: var(--button-solid-text);
+    font-size: $font-size-base;
+    font-weight: $font-weight-medium;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    transition: filter 0.18s ease, opacity 0.18s ease, transform 0.15s ease;
+    transition: filter var(--dialog-transition), opacity var(--dialog-transition);
 
     .btn-label {
       width: 100%;
@@ -678,11 +678,11 @@ watch(kickableMembers, (list) => {
     }
 
     &:hover:not(:disabled) {
-      filter: brightness(0.92);
+      filter: var(--button-hover-filter);
     }
 
     &:active:not(:disabled) {
-      transform: scale(0.99);
+      filter: var(--button-active-filter);
     }
 
     &:disabled {
@@ -694,21 +694,21 @@ watch(kickableMembers, (list) => {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: $spacing-xs;
 
       span {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
+        width: $modal-spinner-dot;
+        height: $modal-spinner-dot;
+        border-radius: var(--radius-full);
         background-color: currentColor;
-        animation: batch-pulse 1.4s infinite;
+        animation: batch-pulse $pulse-cycle infinite;
 
         &:nth-child(2) {
-          animation-delay: 0.2s;
+          animation-delay: $pulse-delay;
         }
 
         &:nth-child(3) {
-          animation-delay: 0.4s;
+          animation-delay: 2 * $pulse-delay;
         }
       }
     }

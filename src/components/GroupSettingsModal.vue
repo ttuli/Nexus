@@ -1,5 +1,5 @@
 <template>
-    <CusModal :visible="visible" title="修改群设置" width="380px" :close-on-backdrop="!submitLoading" @close="emit('close')">
+    <CusModal :visible="visible" title="修改群设置" width="var(--modal-group-settings-width)" :close-on-backdrop="!submitLoading" @close="emit('close')">
         <div class="group-settings-form">
             <div class="avatar-setting-card">
                 <AvatarUpload
@@ -10,7 +10,7 @@
                     :defer-upload="true"
                     :preview-src="pendingAvatarPreview"
                     class="settings-group-avatar"
-                    style="width: 56px; height: 56px;"
+                    style="width: var(--modal-profile-size); height: var(--modal-profile-size);"
                     @select="emit('avatar-select', $event)"
                 />
                 <div class="avatar-setting-text">
@@ -60,8 +60,8 @@
             </div>
         </div>
         <template #footer>
-            <CusButton class="dialog-btn" type="normal" :show-icon="false" :disabled="submitLoading" @click="emit('close')">取消</CusButton>
-            <CusButton class="dialog-btn" type="primary" :show-icon="false" :loading="submitLoading" @click="emit('save')">保存</CusButton>
+            <CusButton type="normal" :show-icon="false" :disabled="submitLoading" @click="emit('close')">取消</CusButton>
+            <CusButton type="primary" :show-icon="false" :loading="submitLoading" @click="emit('save')">保存</CusButton>
         </template>
     </CusModal>
 </template>
@@ -97,14 +97,14 @@ const emit = defineEmits<{
 .group-settings-form {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: $spacing-md;
 
     .avatar-setting-card {
         display: flex;
         align-items: center;
-        gap: 14px;
-        padding: 10px 12px;
-        border-radius: 10px;
+        gap: $spacing-md;
+        padding: $spacing-compact $spacing-base;
+        border-radius: var(--radius-md);
         background: $bg-body;
         border: 1px solid $color-border;
 
@@ -115,18 +115,18 @@ const emit = defineEmits<{
         .avatar-setting-text {
             display: flex;
             flex-direction: column;
-            gap: 3px;
+            gap: $spacing-xs;
             min-width: 0;
 
             .avatar-title {
-                font-size: 13px;
-                font-weight: 500;
+                font-size: $font-size-compact;
+                font-weight: $font-weight-medium;
                 color: $color-text-primary;
             }
 
             .avatar-desc {
-                font-size: 11.5px;
-                color: $color-text-placeholder;
+                font-size: $font-size-sm;
+                color: $color-text-secondary;
             }
         }
     }
@@ -134,11 +134,11 @@ const emit = defineEmits<{
     .form-group {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: $spacing-sm;
 
         label {
-            font-size: 12.5px;
-            font-weight: 500;
+            font-size: $font-size-sm;
+            font-weight: $font-weight-medium;
             color: $color-text-secondary;
         }
 
@@ -146,16 +146,16 @@ const emit = defineEmits<{
         .modal-textarea {
             width: 100%;
             box-sizing: border-box;
-            padding: 9px 12px;
-            border-radius: 8px;
+            padding: $spacing-compact $spacing-base;
+            border-radius: var(--radius-md);
             border: 1px solid $color-border;
             background: $bg-body;
             color: $color-text-primary;
             font-family: inherit;
-            font-size: 13.5px;
-            line-height: 1.5;
+            font-size: $font-size-base;
+            line-height: $line-height-normal;
             outline: none;
-            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+            transition: border-color var(--dialog-transition), box-shadow var(--dialog-transition), background-color var(--dialog-transition);
 
             &::placeholder {
                 color: $color-text-placeholder;
@@ -164,13 +164,13 @@ const emit = defineEmits<{
             &:focus {
                 background: $bg-card;
                 border-color: $color-primary;
-                box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
+                box-shadow: var(--focus-ring);
             }
         }
 
         .modal-textarea {
             resize: none;
-            padding-bottom: 22px;
+            padding-bottom: $spacing-lg;
             display: block;
         }
     }
@@ -179,27 +179,27 @@ const emit = defineEmits<{
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 10px 12px;
-        border-radius: 10px;
+        gap: $spacing-base;
+        padding: $spacing-compact $spacing-base;
+        border-radius: var(--radius-md);
         background: $bg-body;
         border: 1px solid $color-border;
 
         .switch-text {
             display: flex;
             flex-direction: column;
-            gap: 2px;
+            gap: $spacing-xxs;
             min-width: 0;
 
             .switch-title {
-                font-size: 13px;
-                font-weight: 500;
+                font-size: $font-size-compact;
+                font-weight: $font-weight-medium;
                 color: $color-text-primary;
             }
 
             .switch-desc {
-                font-size: 11.5px;
-                color: $color-text-placeholder;
+                font-size: $font-size-sm;
+                color: $color-text-secondary;
             }
         }
     }
@@ -209,20 +209,13 @@ const emit = defineEmits<{
 
         .char-count {
             position: absolute;
-            right: 10px;
-            bottom: 6px;
-            font-size: 11px;
+            right: $spacing-compact;
+            bottom: $spacing-tight;
+            font-size: $font-size-xs;
             font-variant-numeric: tabular-nums;
             color: $color-text-placeholder;
             pointer-events: none;
         }
     }
-}
-
-.dialog-btn {
-    min-width: 84px;
-    height: 36px !important;
-    border-radius: 8px !important;
-    font-size: 13.5px !important;
 }
 </style>

@@ -16,27 +16,15 @@ const CusDialog = {
         // Create container
         const container = document.createElement('div');
 
-        // Create vnode
-        const vnode = h(CusDialogComponent, {
-            ...config,
-            // Pass props directly
-            title: config.title,
-            showCancel: config.showCancel,
-            showClose: config.showClose,
-            confirmText: config.confirmText,
-            cancelText: config.cancelText,
-            extraText: config.extraText,
-            status: config.status,
-        }, {
+        const onClosed = () => {
+            render(null, container);
+            container.remove();
+        };
+        const { content, ...props } = config;
+        const vnode = h(CusDialogComponent, { ...props, onClosed }, {
             default: () => {
-                if (!config.content) return null;
-                if (typeof config.content === 'string') {
-                    return h('p', { class: 'content' }, config.content);
-                }
-                if (typeof config.content === 'function') {
-                    return config.content();
-                }
-                return config.content;
+                if (typeof content === 'string') return h('p', { class: 'content' }, content);
+                return typeof content === 'function' ? content() : content;
             }
         });
 
@@ -51,14 +39,7 @@ const CusDialog = {
             throw new Error('CusDialog component instance not found');
         }
 
-        return instance.open().then((result: DialogResult) => {
-            // Cleanup after animations
-            setTimeout(() => {
-                render(null, container);
-                document.body.removeChild(container);
-            }, 500); // Wait for transition out
-            return result;
-        });
+        return instance.open();
     }
 };
 

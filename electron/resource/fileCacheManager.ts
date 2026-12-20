@@ -94,8 +94,7 @@ class FileCacheManager {
                     ft = ApiTypes.file.FileType.FileTypeChatImage;
                     break;
                 case CacheOptionType.VIDEO:
-                    ft = ApiTypes.file.FileType.FileTypeChatFile;
-                    break;
+                case CacheOptionType.AUDIO:
                 case CacheOptionType.FILE:
                     ft = ApiTypes.file.FileType.FileTypeChatFile;
                     break;
@@ -198,15 +197,15 @@ class FileCacheManager {
     }
 
     /**
-     * 把一段内存中的图片字节写进当前账户的私有缓存，返回本地绝对路径。
+     * 把内存中的图片或录音写进当前账户的私有缓存，返回本地绝对路径。
      *
-     * 用于渲染进程就地生成的图片（如发送视频前用 canvas 抓的首帧封面）。
+     * 用于渲染进程就地生成的媒体（录音、视频首帧封面等）。
      * 走 getLocalPath 落盘意味着：
      *   1. 文件名是 {sha256}.bin，资源管理器不会渲染缩略图预览
      *   2. 按 userId 分目录，与其它聊天缓存的隔离约定一致
      *   3. 调用方给的名字只参与哈希、不拼进路径，天然免疫路径穿越
      */
-    public saveImageBuffer(buffer: Uint8Array, fileName?: string): string {
+    public saveMediaBuffer(buffer: Uint8Array, fileName?: string): string {
         // 每次调用都要落一个新文件，因此 cacheKey 必须唯一（内容相同也不复用）
         const cacheKey = `generated:${fileName || ''}:${Date.now()}:${crypto.randomBytes(8).toString('hex')}`;
         const localPath = this.getLocalPath(cacheKey);
@@ -232,7 +231,7 @@ class FileCacheManager {
     /**
      * 读取并校验本地缓存文件：
      * - 忽略空文件；
-     * - 对图片/头像/视频缓存过滤历史误落盘的 OSS XML 错误响应（如 403/404 `<Error>`），发现损坏自动删除触发重拉。
+     * - 对图片/头像/音视频缓存过滤历史误落盘的 OSS XML 错误响应（如 403/404 `<Error>`），发现损坏自动删除触发重拉。
      */
     private readValidCacheFile(localPath: string, cacheType?: CacheOptionType) {
         if (!fs.existsSync(localPath)) return null;
@@ -259,6 +258,7 @@ class FileCacheManager {
             cacheType === CacheOptionType.AVATAR ||
             cacheType === CacheOptionType.IMAGE ||
             cacheType === CacheOptionType.IMAGE_THUMB ||
+            cacheType === CacheOptionType.AUDIO ||
             cacheType === CacheOptionType.VIDEO ||
             cacheType === CacheOptionType.VIDEO_THUMB;
         if (!isMediaType) return false;
@@ -473,6 +473,13 @@ class FileCacheManager {
     }
 
     private resolveContentType(buffer: Buffer, cacheType?: CacheOptionType, filePath?: string): string {
+        // OSS 对象名、私有缓存 .bin 都无原始扩展名。只在音频分支识别容器，避免影响视频。
+        if (cacheType === CacheOptionType.AUDIO) {
+            if (buffer.length >= 4 && buffer.readUInt32BE(0) === 0x1a45dfa3) return 'audio/webm';
+            if (buffer.toString('ascii', 0, 4) === 'OggS') return 'audio/ogg';
+            if (buffer.toString('ascii', 8, 12) === 'WAVE') return 'audio/wav';
+            if (buffer.toString('ascii', 4, 8) === 'ftyp') return 'audio/mp4';
+        }
         const shouldSniffImage =
             cacheType === undefined ||
             cacheType === CacheOptionType.AVATAR ||

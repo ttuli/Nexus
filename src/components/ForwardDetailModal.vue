@@ -1,5 +1,5 @@
 <template>
-    <CusModal :visible="visible" :title="modalTitle" width="480px" @close="emit('close')">
+    <CusModal :visible="visible" :title="modalTitle" width="var(--modal-forward-detail-width)" @close="emit('close')">
         <div class="forward-detail-list">
             <div v-if="!items.length" class="empty-detail">暂无聊天记录</div>
 
@@ -8,8 +8,8 @@
                     class="row-avatar"
                     :uid="item.senderId"
                     type="user"
-                    width="34px"
-                    height="34px"
+                    width="var(--modal-avatar-size)"
+                    height="var(--modal-avatar-size)"
                     :override-src="resolveOverrideAvatar(item)"
                     :disable-click="true"
                 />
@@ -154,9 +154,11 @@ const getMediaDimensions = (item: ForwardSnapshotItem) => {
 
 const getMediaStyle = (item: ForwardSnapshotItem) => {
     const { width, height } = getMediaDimensions(item);
-    if (width <= 0 || height <= 0) return { width: '140px', height: '140px' };
-    const ratio = Math.min(200 / width, 160 / height, 1);
-    return { width: `${Math.round(width * ratio)}px`, height: `${Math.round(height * ratio)}px` };
+    if (width <= 0 || height <= 0) return {};
+    return {
+        width: `min(100%, ${width}px, var(--forward-media-width), calc(var(--forward-media-height) * ${width / height}))`,
+        aspectRatio: `${width} / ${height}`,
+    };
 };
 
 const getThumbUrl = (item: ForwardSnapshotItem, cacheType: CacheOptionType) => {
@@ -266,21 +268,21 @@ const openFile = async (item: ForwardSnapshotItem, index: number) => {
 .forward-detail-list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: $spacing-md;
 
     .empty-detail {
-        padding: 40px 0;
+        padding: $modal-empty-inset 0;
         text-align: center;
-        font-size: 13px;
-        color: var(--text-placeholder, #86909c);
+        font-size: $font-size-compact;
+        color: var(--text-placeholder);
     }
 
     .detail-row {
         display: flex;
         align-items: flex-start;
-        gap: 10px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--border-divider, rgba(128, 128, 128, 0.12));
+        gap: $spacing-compact;
+        padding-bottom: $spacing-base;
+        border-bottom: 1px solid var(--border-divider);
 
         &:last-child {
             border-bottom: none;
@@ -289,7 +291,7 @@ const openFile = async (item: ForwardSnapshotItem, index: number) => {
 
         .row-avatar {
             flex-shrink: 0;
-            margin-top: 2px;
+            margin-top: $spacing-xxs;
         }
 
         .row-main {
@@ -297,42 +299,46 @@ const openFile = async (item: ForwardSnapshotItem, index: number) => {
             min-width: 0;
             display: flex;
             flex-direction: column;
-            gap: 5px;
+            gap: $spacing-xs;
 
             .row-meta {
+                flex-wrap: wrap;
                 display: flex;
                 align-items: baseline;
                 justify-content: space-between;
-                gap: 8px;
+                gap: $spacing-sm;
 
                 .sender-name {
-                    font-size: 12.5px;
-                    font-weight: 500;
-                    color: var(--text-secondary, #64748b);
+                    font-size: $font-size-sm;
+                    font-weight: $font-weight-medium;
+                    color: var(--text-secondary);
                     @include ellipsis;
                 }
 
                 .send-time {
-                    font-size: 11px;
-                    color: var(--text-placeholder, #94a3b8);
+                    font-size: $font-size-xs;
+                    color: var(--text-placeholder);
                     flex-shrink: 0;
                 }
             }
 
             .text-content {
-                font-size: 13.5px;
-                line-height: 1.5;
-                color: var(--text-primary, #1d2129);
+                font-size: $font-size-base;
+                line-height: $line-height-normal;
+                color: var(--text-primary);
                 white-space: pre-wrap;
                 word-break: break-word;
                 user-select: text;
             }
 
             .media-box {
+                width: min(100%, var(--forward-media-fallback));
+                aspect-ratio: 1;
+                align-self: flex-start;
                 position: relative;
-                border-radius: 8px;
+                border-radius: var(--radius-md);
                 overflow: hidden;
-                background-color: var(--bg-body, #f5f7fa);
+                background-color: var(--bg-body);
                 cursor: pointer;
 
                 img {
@@ -346,80 +352,80 @@ const openFile = async (item: ForwardSnapshotItem, index: number) => {
                     position: absolute;
                     inset: 0;
                     margin: auto;
-                    width: 36px;
-                    height: 36px;
-                    border-radius: 50%;
-                    background-color: rgba(0, 0, 0, 0.48);
-                    color: #ffffff;
+                    width: $modal-media-button-size;
+                    height: $modal-media-button-size;
+                    border-radius: var(--radius-full);
+                    background-color: var(--media-overlay-bg);
+                    color: var(--media-overlay-text);
                     display: flex;
                     align-items: center;
                     justify-content: center;
 
                     .loading-text {
-                        font-size: 14px;
+                        font-size: $font-size-base;
                     }
                 }
 
                 .duration-badge {
                     position: absolute;
-                    right: 6px;
-                    bottom: 6px;
-                    padding: 1px 6px;
-                    border-radius: 4px;
-                    background-color: rgba(0, 0, 0, 0.55);
-                    color: #ffffff;
-                    font-size: 11px;
+                    right: $spacing-tight;
+                    bottom: $spacing-tight;
+                    padding: 1px $spacing-tight;
+                    border-radius: var(--radius-sm);
+                    background-color: var(--media-overlay-bg);
+                    color: var(--media-overlay-text);
+                    font-size: $font-size-xs;
                 }
             }
 
             .file-card {
                 display: flex;
                 align-items: center;
-                gap: 10px;
-                width: 260px;
+                gap: $spacing-compact;
+                width: var(--forward-file-width);
                 max-width: 100%;
-                padding: 9px 11px;
+                padding: $spacing-compact $spacing-base;
                 box-sizing: border-box;
-                border-radius: 8px;
-                border: 1px solid var(--border-color, #e5e6eb);
-                background-color: var(--bg-body, #f8fafc);
+                border-radius: var(--radius-md);
+                border: 1px solid var(--border-color);
+                background-color: var(--bg-body);
                 cursor: pointer;
-                transition: border-color 0.15s ease;
+                transition: border-color var(--dialog-transition);
 
                 &:hover:not(.is-loading) {
-                    border-color: var(--color-primary, #3370ff);
+                    border-color: var(--color-primary);
                 }
 
                 .file-icon {
                     flex-shrink: 0;
-                    width: 32px;
-                    height: 38px;
-                    border-radius: 4px 10px 4px 4px;
+                    width: $modal-file-icon-width;
+                    height: $modal-file-icon-height;
+                    border-radius: var(--radius-sm) var(--radius-md) var(--radius-sm) var(--radius-sm);
                     display: flex;
                     align-items: flex-end;
                     justify-content: center;
-                    padding-bottom: 4px;
+                    padding-bottom: $spacing-xs;
                     box-sizing: border-box;
-                    font-size: 9px;
-                    font-weight: 600;
-                    color: #ffffff;
+                    font-size: $modal-file-label-size;
+                    font-weight: $font-weight-semibold;
+                    color: var(--media-overlay-text);
                 }
 
                 .file-info {
                     min-width: 0;
                     display: flex;
                     flex-direction: column;
-                    gap: 2px;
+                    gap: $spacing-xxs;
 
                     .file-name {
-                        font-size: 13px;
-                        color: var(--text-primary, #1d2129);
+                        font-size: $font-size-compact;
+                        color: var(--text-primary);
                         @include ellipsis;
                     }
 
                     .file-sub {
-                        font-size: 11.5px;
-                        color: var(--text-secondary, #86909c);
+                        font-size: $font-size-sm;
+                        color: var(--text-secondary);
                     }
                 }
             }

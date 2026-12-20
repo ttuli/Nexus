@@ -20,7 +20,7 @@
             </div>
 
             <!-- New wrapper for bubble and status -->
-            <div class="bubble-row" :class="{ 'is-self': isSelf }">
+            <div class="bubble-row" :class="{ 'is-self': isSelf, 'has-voice': isAudioMessage }">
                 <div class="bubble" :class="{ 'is-image': isImageMessage, 'is-video': isVideoMessage, 'is-file': isFileMessage, 'is-call': isCallMessage, 'is-forward': isForwardMessage, 'is-recalling': recalling }"
                     @contextmenu.prevent="handleContextMenu">
                     <!-- Image Messages -->
@@ -28,6 +28,9 @@
 
                     <!-- Video Messages -->
                     <VideoMessageBubble v-else-if="isVideoMessage" :message="(message as ILocalVideoMessage)" />
+
+                    <VoicePlayer v-else-if="isAudioMessage" :message="message as ILocalAudioMessage"
+                        :is-self="isSelf" :inert="selecting" />
 
                     <!-- File Messages -->
                     <FileMessageBubble v-else-if="isFileMessage" :message="(message as ILocalFileMessage)"
@@ -108,6 +111,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useUserStore } from '@/src/store/user';
 import { useMessageStore } from '@/src/store/message';
 import { isRecalling } from '@/src/composables/useChatPage';
+import VoicePlayer from '@/src/components/VoicePlayer.vue';
+import type { ILocalAudioMessage } from '@shared/types/chatMessage';
 import ImageMessageBubble from './ImageMessageBubble.vue';
 import FileMessageBubble from './FileMessageBubble.vue';
 import CallMessageBubble from './CallMessageBubble.vue';
@@ -226,6 +231,7 @@ const isFileMessage = computed(() => {
 });
 
 const isCallMessage = computed(() => props.message.type === MessageType.CHAT_CALL);
+const isAudioMessage = computed(() => props.message.type === MessageType.CHAT_AUDIO || props.message.type === MessageType.GROUP_AUDIO);
 
 const isForwardMessage = computed(() => {
     return props.message.type === MessageType.CHAT_FORWARD || props.message.type === MessageType.GROUP_FORWARD;
@@ -425,6 +431,13 @@ const handleQuoteClick = () => {
         .bubble-row {
             display: flex;
             align-items: flex-end;
+            &.has-voice {
+                max-width: 100%;
+                .bubble {
+                    padding: $spacing-sm $spacing-base;
+                    min-width: 0;
+                }
+            }
             gap: 8px;
             /* Space between status and bubble */
 

@@ -48,5 +48,7 @@ declare module 'vue' {
     UpdatePromptDialog: typeof import('./src/components/UpdatePromptDialog/UpdatePromptDialog.vue')['default']
     UserProfilePopover: typeof import('./src/components/UserProfilePopover/UserProfilePopover.vue')['default']
     UserSelectorModal: typeof import('./src/components/UserSelectorModal.vue')['default']
+    VoicePlayer: typeof import('./src/components/VoicePlayer.vue')['default']
+    VoiceWaveform: typeof import('./src/components/VoiceWaveform.vue')['default']
   }
 }

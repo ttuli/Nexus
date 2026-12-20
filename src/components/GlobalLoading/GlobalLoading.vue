@@ -1,7 +1,7 @@
 <template>
-    <ModalBackground :visible="visible" :z-index="10001" mask-color="rgba(0, 0, 0, 0.3)" blur="4px"
+    <ModalBackground :visible="visible" :z-index="10001"
         :close-on-backdrop="false">
-        <div class="loading-card">
+        <div class="loading-card scroll-bar-thin" role="status" :aria-label="text || '加载中'">
             <CusSpinner :text="text" />
         </div>
     </ModalBackground>
@@ -9,6 +9,8 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import ModalBackground from '../ModalBackground/ModalBackground.vue';
+import CusSpinner from '../CusSpinner.vue';
 
 const visible = ref(false);
 const text = ref('');
@@ -27,22 +29,18 @@ defineExpose({ open, close });
 
 <style lang="scss" scoped>
 .loading-card {
-    background: rgba(255, 255, 255, 0.85); // Glassish
-    backdrop-filter: blur(12px);
-    padding: 32px 48px;
-    border-radius: 20px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    min-width: 180px;
-
-    /* Dark mode support if applicable */
-    @media (prefers-color-scheme: dark) {
-        background: rgba(30, 30, 30, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-    }
+    box-sizing: border-box;
+    width: fit-content;
+    min-width: min(var(--loading-card-width), 90vw);
+    max-width: min(var(--dialog-width), 90vw);
+    max-height: var(--modal-max-height);
+    overflow: auto;
+    padding: $spacing-lg $spacing-xl;
+    border-radius: var(--radius-md);
+    border: 1px solid $color-border;
+    background: var(--surface-default);
+    box-shadow: var(--shadow-card);
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 </style>

@@ -97,6 +97,8 @@ export interface ILocalAudioMessage extends ILocalMessageBase {
     localPath?: string;      // 本地文件路径（发送时预览用）
     uploadProgress?: number; // 上传进度 0-100，上传完成后 undefined
     duration: number;
+    /** 当前账号在本机是否播放过，与会话已读游标无关。 */
+    isPlayed?: boolean;
     size?: number;
     format?: string;
 }
@@ -186,9 +188,9 @@ export type IChatMessage =
 // 未来可扩展其他类型
 
 /**
- * 历史消息窗口的类型筛选：文本 / 语音 / 图片 / 文件 / 视频，单聊和群聊的同类消息归为一类
+ * 历史消息窗口的类型筛选，语音消息与通话记录分开。
  */
-export type HistoryMessageCategory = 'text' | 'audio' | 'image' | 'file' | 'video';
+export type HistoryMessageCategory = 'text' | 'call' | 'image' | 'file' | 'video' | 'audio';
 
 /**
  * 本地历史消息检索条件（历史消息窗口用，只查本地 SQLite）

@@ -30,22 +30,24 @@ try {
         cancelOfflineSync()
         if (data.type === LogoutType.KICKED) {
             await CusDialog.open({
-                title: '消息',
+                title: '账号已在其他设备登录',
+                status: 'info',
                 showCancel: false,
-                content: '账号在其他设备登录，将退出登录',
-                confirmText: '确定',
+                content: '此设备将退出登录。',
+                confirmText: '我知道了',
             })
         } else if (data.type === LogoutType.LOGOUT) {
             await CusDialog.open({
-                title: '消息',
+                title: '登录已失效',
+                status: 'info',
                 showCancel: false,
-                content: '身份已失效，请重新登录',
-                confirmText: '确定',
+                content: '请重新登录以继续使用 Nexus。',
+                confirmText: '我知道了',
             })
         }
         windowService.sendLogout()
     })
-    // 托盘「退出登录」：主进程只发给主窗口。只有点「确定」才登出，取消 / 关闭弹框都不动
+    // 托盘「退出登录」：主进程只发给主窗口。取消或关闭弹框时保留登录状态
     let logoutConfirming = false
     ipcService.on(IpcChannels.LOGOUT_CONFIRM, async () => {
         // 弹框还开着时又点了一次托盘菜单：不叠第二个
@@ -53,10 +55,10 @@ try {
         logoutConfirming = true
         try {
             const result = await CusDialog.open({
-                title: '退出登录',
-                content: '确定要退出登录吗？',
+                title: '退出登录？',
+                content: '退出后需要重新登录才能继续使用 Nexus。',
                 showCancel: true,
-                confirmText: '确定',
+                confirmText: '退出登录',
                 cancelText: '取消',
             })
             if (result === DialogResult.Confirm) {

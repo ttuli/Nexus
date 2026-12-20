@@ -199,32 +199,29 @@ export function useGroupActions() {
     ): Promise<boolean> => {
         if (!groupId) return false;
         let actionType: 'leave' | 'dismiss' = 'leave';
+        const displayName = options?.groupName || groupId;
         if (isOwner && !options?.skipConfirm) {
             const res = await CusDialog.open({
-                title: '警告',
-                content: '您可选择解散群聊或仅自己退出',
-                showCancel: true,
+                title: `退出「${displayName}」？`,
+                content: '仅自己退出，其他成员仍可继续聊天。\n解散群聊会影响所有成员。',
                 confirmText: '仅自己退出',
-                cancelText: '解散群聊',
+                extraText: '解散群聊',
+                extraDanger: true,
             });
-            if (res === DialogResult.Cancel) {
+            if (res === DialogResult.Extra) {
                 actionType = 'dismiss';
-            } else if (res === DialogResult.Confirm) {
-                actionType = 'leave';
-            } else {
+            } else if (res !== DialogResult.Confirm) {
                 return false;
             }
         }
 
         if (!options?.skipConfirm) {
-            const displayName = options?.groupName || groupId;
-            const actionName = actionType === 'dismiss' ? '解散' : '退出';
+            const dismiss = actionType === 'dismiss';
             const confirmRes = await CusDialog.open({
-                title: '提示',
-                content: `确定要${actionName} ${displayName} 吗？`,
-                showCancel: true,
-                confirmText: '确定',
-                cancelText: '取消',
+                title: dismiss ? `解散「${displayName}」？` : `确认退出「${displayName}」？`,
+                content: dismiss ? '解散后，所有成员都将无法继续在此群聊中发送消息。' : '你将不再收到该群的消息。',
+                status: dismiss ? 'danger' : undefined,
+                confirmText: dismiss ? '确认解散' : '确认退出',
             });
             if (confirmRes !== DialogResult.Confirm) return false;
         }

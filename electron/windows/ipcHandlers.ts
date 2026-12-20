@@ -22,6 +22,35 @@ function getSenderWindow(manager: WindowManager, event: IpcMainEvent | IpcMainIn
  * 设置窗口相关 IPC 处理器
  */
 export function setupWindowIpcHandlers(manager: WindowManager): void {
+    // 只有主窗口可以录音。播放互斥由主进程仲裁，避免历史窗口的声音录进消息。
+    let recorder: Electron.WebContents | undefined;
+    const releaseRecorder = () => {
+        recorder?.removeListener('did-start-loading', releaseRecorder);
+        recorder?.removeListener('render-process-gone', releaseRecorder);
+        recorder = undefined;
+    };
+    ipcMain.handle(IpcChannels.VOICE_FOCUS, ({ sender }, action: 'record' | 'play' | 'release') => {
+        if (action === 'release') {
+            if (sender === recorder) releaseRecorder();
+            return 'ok';
+        }
+        if (manager.getWindow(WindowKey.Call)) return 'call';
+        if (recorder && !recorder.isDestroyed() && recorder !== sender) return 'recording';
+        if (action === 'record') {
+            if (manager.getWindow(WindowKey.Home)?.webContents !== sender) return 'denied';
+            releaseRecorder();
+            recorder = sender;
+            // 刷新页面或渲染进程退出时不会收到主动释放请求。
+            sender.once('did-start-loading', releaseRecorder);
+            sender.once('render-process-gone', releaseRecorder);
+        }
+        for (const key of [WindowKey.Home, WindowKey.History]) {
+            const target = manager.getWindow(key);
+            if (target && target.webContents !== sender) manager.sendMessage(key, IpcChannels.VOICE_INTERRUPT);
+        }
+        return 'ok';
+    });
+
     // 创建新窗口
     ipcMain.on(IpcChannels.WINDOW_NEW, (_e: IpcMainEvent, config: CreateWindowRequest) => {
         manager.CreateWindow(config);

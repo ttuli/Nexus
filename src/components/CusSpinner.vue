@@ -20,40 +20,42 @@ defineProps<{
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: $spacing-sm;
+  max-width: 100%;
 
   .spinner-wrapper {
     position: relative;
     display: flex;
-    width: 48px;  // Extra Large size
-    height: 48px; // Extra Large size
+    width: var(--spinner-size);
+    height: var(--spinner-size);
 
     .spinner-ring {
       position: absolute;
       width: 100%;
       height: 100%;
-      border-radius: 50%;
-      border: 3.5px solid transparent;
+      border-radius: var(--radius-full);
+      border: var(--spinner-stroke) solid transparent;
       border-bottom-color: $color-primary; // Using project primary color
       box-sizing: border-box;
 
       &.ring-ease {
         border-style: solid;
-        animation: spinner-spin 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        animation: spinner-spin var(--spinner-duration) var(--spinner-easing) infinite;
       }
 
       &.ring-linear {
         border-style: dotted;
-        animation: spinner-spin 0.8s linear infinite;
+        animation: spinner-spin var(--spinner-duration) linear infinite;
         opacity: 0.75;
       }
     }
   }
 
   .spinner-label {
-    font-size: 14px;
+    font-size: $font-size-base;
     color: $color-text-secondary;
-    font-weight: 500;
+    font-weight: $font-weight-medium;
+    max-width: 100%;
   }
 }
 

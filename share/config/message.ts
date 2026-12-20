@@ -4,11 +4,31 @@ import { MessageType } from '@shared/types/proto';
 /** 历史消息窗口的类型筛选映射（单聊 + 群聊） */
 export const HISTORY_CATEGORY_TYPES: Record<HistoryMessageCategory, readonly MessageType[]> = {
     text: [MessageType.CHAT_TEXT, MessageType.GROUP_TEXT],
-    audio: [MessageType.CHAT_AUDIO, MessageType.GROUP_AUDIO],
+    call: [MessageType.CHAT_CALL],
     image: [MessageType.CHAT_IMAGE, MessageType.GROUP_IMAGE],
     file: [MessageType.CHAT_FILE, MessageType.GROUP_FILE],
     video: [MessageType.CHAT_VIDEO, MessageType.GROUP_VIDEO],
+    audio: [MessageType.CHAT_AUDIO, MessageType.GROUP_AUDIO],
 };
+
+/** 语音消息。时长上限只触发停止，发送始终需要用户确认。 */
+export const VOICE_CONFIG = {
+    minSeconds: 1,
+    maxSeconds: 60,
+    /** Electron 录音使用单声道 WebM/Opus，format 记录实际 MIME。 */
+    mimeType: 'audio/webm;codecs=opus',
+    bitsPerSecond: 24_000,
+    /** 录音电平采样周期及波形保留的最大采样点数。 */
+    sampleIntervalMs: 40,
+    waveformLength: 64,
+    /** 录制中滚动展示的电平样本数，宽窗口也能覆盖完整输入区。 */
+    liveSampleCount: 384,
+    /** 本地读取、网络回源和首次解码的总等待上限（毫秒）。 */
+    loadTimeoutMs: 15_000,
+    /** BaseMessage.ext 中的波形，每个字符对应一个量化振幅。 */
+    waveformKey: 'voice_waveform',
+    playbackRates: [1, 1.5, 2],
+} as const;
 
 /** 历史消息检索过滤配置 */
 export const MESSAGE_FILTER_CONFIG = {

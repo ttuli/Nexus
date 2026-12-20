@@ -161,9 +161,13 @@ export const IpcChannels = {
     SYSTEM_FILE_EXISTS: 'system:file-exists',
     SYSTEM_DOWNLOAD_FILE: 'system:download-file',
     SYSTEM_CANCEL_DOWNLOAD: 'system:cancel-download',
-    SYSTEM_SAVE_IMAGE_BUFFER: 'system:save-image-buffer',
+    SYSTEM_SAVE_MEDIA_BUFFER: 'system:save-media-buffer',
+    /** 聊天和历史窗口共享语音播放权，通话优先于录音与播放。 */
+    VOICE_FOCUS: 'voice:focus',
+    VOICE_INTERRUPT: 'voice:interrupt',
 
     // 消息存储相关（主进程 SQLite ↔ 渲染进程 IPC）
+    MSG_VOICE_PLAYED: 'msg:voice-played',
     MSG_SAVE: 'msg:save',
     MSG_SAVE_MANY: 'msg:save-many',
     MSG_UPDATE_STATUS: 'msg:update-status',

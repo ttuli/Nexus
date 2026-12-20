@@ -239,6 +239,10 @@ class WindowManager {
         data,
         cleanup,
       });
+      if (key === WindowKey.Call) {
+        this.sendMessage(WindowKey.Home, IpcChannels.VOICE_INTERRUPT);
+        this.sendMessage(WindowKey.History, IpcChannels.VOICE_INTERRUPT);
+      }
 
 
       // 如果是开发环境，以独立窗口打开调试工具（显式关掉 devTools 的窗口除外，如托盘菜单弹层）

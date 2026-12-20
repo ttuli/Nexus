@@ -130,6 +130,17 @@ class ChatService {
             };
         }
 
+        if (type === MessageType.CHAT_AUDIO || type === MessageType.GROUP_AUDIO) {
+            return {
+                ...common,
+                type,
+                url: message.media_url || '',
+                duration: this.extraNum(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_DURATION),
+                size: this.extraNum(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_SIZE),
+                format: this.extraStr(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_FORMAT) ?? '',
+            };
+        }
+
         if (type === MessageType.CHAT_FILE || type === MessageType.GROUP_FILE) {
             return {
                 ...common,
@@ -372,8 +383,8 @@ class ChatService {
 
         if (messages.length > 0) {
             // 保存前确保每条消息携带 sessionKey，供 DB 层按 session_key 索引存储
-            const toSave = messages.map(m => (m.sessionKey ? m : { ...m, sessionKey }));
-            await messageService.saveMessages(toSave);
+            for (const message of messages) message.sessionKey ||= sessionKey;
+            await messageService.saveMessages(messages);
         }
 
         return messages;

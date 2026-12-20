@@ -1,32 +1,26 @@
 <template>
-    <ModalBackground :visible="visible" :zIndex="10000" :close-on-backdrop="false">
-        <div class="cus-dialog-card">
-            <button v-if="showClose" type="button" class="window-close-btn" aria-label="关闭" @click="handleClose">
-                <X class="app-icon app-icon--xs" />
+    <ModalBackground :visible="visible" :z-index="10000" :close-on-backdrop="false" @closed="emit('closed')">
+        <div class="dialog-card" role="dialog" :aria-label="title" aria-modal="true" tabindex="-1"
+            ref="card" @keydown.esc.stop="onEscape">
+            <button v-if="showClose" type="button" class="close" aria-label="关闭" @click="finish(DialogResult.Close)">
+                <X class="app-icon app-icon--sm" />
             </button>
-            <div class="cus-dialog-header">
-                <div v-if="status" :class="['status-icon-wrapper', status]">
-                    <svg v-if="status === 'success'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-                    <svg v-else-if="status === 'warning'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
-                    <svg v-else-if="status === 'danger'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-                    <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <div class="dialog-main">
+                <span v-if="status" class="status" :class="status" aria-hidden="true">
+                    <component :is="deleteIcon ? Trash : icons[status]" class="app-icon app-icon--md" />
+                </span>
+                <div class="copy">
+                    <h3>{{ title }}</h3>
+                    <slot />
                 </div>
-                <h3 class="title">{{ title }}</h3>
             </div>
-            <div class="cus-dialog-body">
-                <slot></slot>
-            </div>
-            <div class="cus-dialog-footer">
-                <button v-if="extraText" class="btn text" @click="handleExtra">
-                    {{ extraText }}
-                </button>
-                <div class="button-group">
-                    <button v-if="showCancel" class="btn secondary" @click="handleCancel">
-                        {{ cancelText }}
-                    </button>
-                    <button :class="['btn', 'primary', status || 'accent']" @click="handleConfirm">
-                        {{ confirmText }}
-                    </button>
+            <div class="actions">
+                <button v-if="extraText" type="button" class="extra" :class="{ danger: extraDanger }"
+                    @click="finish(DialogResult.Extra)">{{ extraText }}</button>
+                <div class="buttons">
+                    <button v-if="showCancel" type="button" class="cancel"
+                        @click="finish(DialogResult.Cancel)">{{ cancelText }}</button>
+                    <button type="button" class="primary" :class="status" @click="confirm">{{ confirmText }}</button>
                 </div>
             </div>
         </div>
@@ -34,196 +28,175 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { X } from 'reicon-vue';
-import { DialogResult, DialogStatus } from './types';
+import { ref, nextTick } from 'vue';
+import { AlertCircle, AlertTriangle, Check, InfoCircle, Trash, X } from 'reicon-vue';
+import ModalBackground from '../ModalBackground/ModalBackground.vue';
+import { DialogResult, type DialogOptions } from './types';
 
-interface Props {
-    title?: string;
-    showCancel?: boolean;
-    showClose?: boolean;
-    confirmText?: string;
-    cancelText?: string;
-    extraText?: string;
-    status?: DialogStatus;
-}
-
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Omit<DialogOptions, 'content'> & {
+    beforeConfirm?: () => boolean;
+}>(), {
     title: '提示',
     showCancel: true,
     showClose: true,
     confirmText: '确定',
     cancelText: '取消',
-    extraText: '',
-    status: undefined
 });
-
+const emit = defineEmits<{ closed: [] }>();
+const icons = { info: InfoCircle, accent: InfoCircle, success: Check, warning: AlertCircle, danger: AlertTriangle };
 const visible = ref(false);
+const card = ref<HTMLDivElement>();
 let resolvePromise: (value: DialogResult) => void;
+let previousFocus: HTMLElement | null;
 
-const open = () => {
+function open() {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     visible.value = true;
-    return new Promise<DialogResult>((resolve) => {
+    nextTick(() => card.value?.focus());
+    return new Promise<DialogResult>(resolve => {
         resolvePromise = resolve;
     });
-};
+}
 
-const handleConfirm = () => {
+function finish(result: DialogResult) {
+    if (!visible.value) return;
     visible.value = false;
-    resolvePromise(DialogResult.Confirm);
-};
+    previousFocus?.focus({ preventScroll: true });
+    resolvePromise(result);
+}
 
-const handleCancel = () => {
-    visible.value = false;
-    resolvePromise(DialogResult.Cancel);
-};
+function confirm() {
+    if (visible.value && props.beforeConfirm?.() !== false) finish(DialogResult.Confirm);
+}
 
-const handleClose = () => {
-    visible.value = false;
-    resolvePromise(DialogResult.Close);
-};
+function onEscape() {
+    if (props.showClose) finish(DialogResult.Close);
+    else if (props.showCancel) finish(DialogResult.Cancel);
+}
 
-const handleExtra = () => {
-    visible.value = false;
-    resolvePromise(DialogResult.Extra);
-};
-
-defineExpose({ open });
+defineExpose({ open, confirm });
 </script>
 
 <style lang="scss" scoped>
-.cus-dialog-card {
-    background: var(--surface-default, #ffffff);
-    width: 400px;
-    max-width: 90vw;
-    border-radius: 16px;
-    box-shadow: 0 20px 40px -8px rgba(0, 0, 0, 0.1), 0 10px 20px -8px rgba(0, 0, 0, 0.04);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    user-select: none;
+.dialog-card {
     position: relative;
-    padding: 24px;
     box-sizing: border-box;
-
-    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    width: min(var(--dialog-width), 92vw);
+    max-height: 92vh;
+    overflow: auto;
+    padding: min($spacing-lg, 5vw);
+    border: 1px solid $color-border;
+    border-radius: var(--radius-md);
+    background: var(--surface-default);
+    box-shadow: var(--shadow-card);
+    outline: none;
+    user-select: none;
 }
 
-.window-close-btn {
-    @include window-close-button(38px, 36px, 10);
-}
-
-.cus-dialog-header {
+.dialog-main {
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    padding-right: 28px;
-    margin-bottom: 10px;
-
-    .status-icon-wrapper {
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 12px;
-        flex-shrink: 0;
-
-        &.success {
-            background: rgba(23, 201, 100, 0.15);
-            color: #17c964;
-        }
-        &.danger {
-            background: rgba(243, 18, 96, 0.1);
-            color: #f31260;
-        }
-        &.warning {
-            background: rgba(245, 165, 36, 0.15);
-            color: #f5a524;
-        }
-        &.accent, &.info {
-            background: $color-primary-bg;
-            color: $color-primary;
-        }
-    }
-
-    .title {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 600;
-        color: $color-text-title;
-        line-height: 1.4;
-    }
+    gap: $spacing-md;
 }
 
-.cus-dialog-body {
-    margin-bottom: 20px;
-    .content {
+.status {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--dialog-status-size);
+    height: var(--dialog-status-size);
+    border-radius: var(--radius-full);
+    color: $color-primary;
+    background: color-mix(in srgb, currentColor var(--dialog-status-tint), transparent);
+
+    &.success { color: $color-success; }
+    &.warning { color: $color-warning; }
+    &.danger { color: var(--button-danger-text); }
+}
+
+.copy {
+    flex: 1;
+    min-width: 0;
+    font-size: $font-size-base;
+    line-height: var(--dialog-line-height);
+    color: $color-text-secondary;
+    overflow-wrap: anywhere;
+
+    h3 {
+        margin: 0 var(--dialog-close-size) $spacing-sm 0;
+        font-size: var(--dialog-title-size);
+        font-weight: $font-weight-semibold;
+        line-height: $line-height-normal;
+        color: $color-text-title;
+    }
+
+    :slotted(.content) {
         margin: 0;
-        font-size: 14px;
-        line-height: 1.5;
-        color: $color-text-primary;
         white-space: pre-wrap;
     }
 }
 
-.cus-dialog-footer {
+.actions, .buttons {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-
-    .button-group {
-        display: flex;
-        gap: 12px;
-    }
-
-    // 附加操作靠左，把主按钮组推到右侧
-    .btn.text {
-        margin-right: auto;
-    }
+    gap: var(--dialog-button-gap);
 }
 
-.btn {
-    padding: 0 16px;
-    height: 36px;
-    border-radius: var(--radius-md, 8px);
-    font-size: 14px;
-    font-weight: 500;
+.actions { margin-top: $spacing-lg; }
+
+button {
+    height: var(--dialog-button-height);
+    padding: 0 min($spacing-md, 3.5vw);
+    border: 1px solid $color-border;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: $color-text-title;
+    font: inherit;
+    font-size: $font-size-base;
+    font-weight: $font-weight-medium;
+    white-space: nowrap;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color var(--dialog-transition), filter var(--dialog-transition);
+
+    &:focus-visible { outline: 2px solid $color-primary; outline-offset: 2px; }
+}
+
+.close {
+    position: absolute;
+    top: $spacing-sm;
+    right: $spacing-sm;
+    display: grid;
+    place-items: center;
+    width: var(--dialog-close-size);
+    height: var(--dialog-close-size);
+    padding: 0;
     border: none;
-    outline: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    color: $color-text-secondary;
+}
 
-    &.secondary {
-        background: var(--bg-disabled);
-        color: $color-text-primary;
+.close, .cancel {
+    &:hover { background: $bg-hover; }
+    &:active { background: $bg-active; }
+}
 
-        &:hover {
-            background: var(--bg-hover);
-            color: $color-text-title;
-        }
-    }
+.extra {
+    margin-right: auto;
+    padding: 0 $spacing-xs;
+    border: none;
+    color: $color-text-secondary;
 
-    &.primary {
-        @include primary-button;
-        height: 36px; // Ensure height consistency
-        border-radius: var(--radius-md, 8px);
-    }
+    &.danger { color: var(--button-danger-text); }
+    &:hover { text-decoration: underline; }
+}
 
-    &.text {
-        padding: 0 4px;
-        background: transparent;
-        color: $color-text-secondary;
-        font-weight: 400;
+.primary {
+    border-color: transparent;
+    background: var(--button-primary-bg);
+    color: var(--button-solid-text);
 
-        &:hover {
-            color: $color-primary;
-        }
-    }
+    &.danger { background: var(--button-danger-bg); }
+    &:hover { filter: var(--button-hover-filter); }
+    &:active { filter: var(--button-active-filter); }
 }
 </style>

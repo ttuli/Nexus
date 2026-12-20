@@ -58,11 +58,7 @@
                     />
                 </div>
 
-                <div v-else-if="kind === 'audio'" class="voice">
-                    <Soundwave class="app-icon app-icon--sm" />
-                    <span>语音</span>
-                    <span v-if="voiceSeconds" class="voice-duration">{{ voiceSeconds }}″</span>
-                </div>
+                <VoicePlayer v-else-if="kind === 'audio'" :message="message as ILocalAudioMessage" :is-self="isSelf" history />
 
                 <div v-else-if="kind === 'call'" class="call" :class="{ missed: !callCompleted }">
                     <CallCalling class="app-icon app-icon--sm" />
@@ -82,7 +78,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CallCalling, Play, Soundwave } from 'reicon-vue';
+import { CallCalling, Play } from 'reicon-vue';
+import VoicePlayer from '@/src/components/VoicePlayer.vue';
 import type {
     IChatMessage, ILocalTextMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage,
     ILocalAudioMessage, ILocalCallMessage, ILocalForwardMessage,
@@ -273,10 +270,7 @@ const onRowContextmenu = (event: MouseEvent) => {
 
 const fileMessage = computed(() => props.message as ILocalFileMessage);
 
-// ─── 语音 / 通话 / 其他 ─────────────────────────────────────────────────────
-
-/** 语音时长（秒），没有时长信息时不显示 */
-const voiceSeconds = computed(() => Math.round((props.message as ILocalAudioMessage).duration || 0));
+// ─── 通话 / 其他 ──────────────────────────────────────────────────────────
 
 const callCompleted = computed(() =>
     (props.message as ILocalCallMessage).endReason === ImTypes.CallEndReason.CALL_END_REASON_COMPLETED,
@@ -477,8 +471,7 @@ const fallbackText = computed(() => getLastContent(props.message, userStore.user
         @include ellipsis;
     }
 
-    .call,
-    .voice {
+    .call {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -490,8 +483,5 @@ const fallbackText = computed(() => getLastContent(props.message, userStore.user
         color: $color-text-secondary;
     }
 
-    .voice .voice-duration {
-        color: $color-text-secondary;
-    }
 }
 </style>

@@ -1,7 +1,10 @@
 import { ref, toRaw, reactive } from 'vue';
 import { ulid } from 'ulid';
 import { ImTypes, ApiTypes, CacheOptionType } from '@shared/types';
-import type { IChatMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage } from '@shared/types/chatMessage';
+import type { IChatMessage, ILocalAudioMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage } from '@shared/types/chatMessage';
+import type { VoiceDraft } from '@/src/utils/voice';
+import { VOICE_CONFIG } from '@shared/config/message';
+import { settingService } from '@/src/services/settingService';
 import { APP_CONSTANTS } from '@shared/config/constants';
 import { ElMessage } from 'element-plus';
 import { useSessionStore } from '@/src/store/session';
@@ -14,6 +17,7 @@ import {
     buildImageLocalMsg,
     buildFileLocalMsg,
     buildVideoLocalMsg,
+    buildAudioLocalMsg,
     buildWsPayloadFromLocalMsg,
 } from '@/src/utils/messageBuilder';
 import {
@@ -79,6 +83,7 @@ interface MediaMessageSpec {
     file: File;
     /** 文件上传接口所需的媒体类型标识 */
     fileType: ApiTypes.file.FileType;
+    onEnqueued?: () => void;
     /** 构建本地占位消息（元数据已由调用方预处理） */
     buildLocalMsg(
         sessionId: string,
@@ -205,8 +210,8 @@ export function useChatPage() {
     async function sendMediaMessage(
         spec: MediaMessageSpec,
         logTag: string,
+        sessionKey = sessionStore.currentSessionKey,
     ): Promise<IChatMessage | undefined> {
-        const sessionKey = sessionStore.currentSessionKey;
         const session = sessionStore.getSession(sessionKey);
         if (!session) {
             ElMessage.error('获取会话失败');
@@ -217,9 +222,11 @@ export function useChatPage() {
         const userId = userStore.getUserID();
 
         // 跳转窗口里发消息：先回到最新（同 sendTextMessage）
-        if (messageStore.hasNewer) await returnToLatest();
+        if (messageStore.hasNewer && sessionKey === sessionStore.currentSessionKey) await returnToLatest();
+        if (userStore.getUserID() !== userId || !sessionStore.getSession(sessionKey)) return;
         const { localMsg } = spec.buildLocalMsg(sessionId, sessionKey, chatType, userId);
         const storedMsg = messageStore.upsertMessage(localMsg);
+        spec.onEnqueued?.();
 
         await deliverMessage(
             storedMsg,
@@ -253,13 +260,14 @@ export function useChatPage() {
         const isImage = storedMsg.type === ImTypes.MessageType.CHAT_IMAGE || storedMsg.type === ImTypes.MessageType.GROUP_IMAGE;
         const isVideo = storedMsg.type === ImTypes.MessageType.CHAT_VIDEO || storedMsg.type === ImTypes.MessageType.GROUP_VIDEO;
         const isFile = storedMsg.type === ImTypes.MessageType.CHAT_FILE || storedMsg.type === ImTypes.MessageType.GROUP_FILE;
-        const isMedia = isImage || isVideo || isFile;
+        const isAudio = storedMsg.type === ImTypes.MessageType.CHAT_AUDIO || storedMsg.type === ImTypes.MessageType.GROUP_AUDIO;
+        const isMedia = isImage || isVideo || isFile || isAudio;
 
         storedMsg.status = ImTypes.MessageStatus.MESSAGE_STATUS_SENDING;
 
         let uploadTask: { file: File; fileType: ApiTypes.file.FileType } | undefined;
         if (isMedia) {
-            const mediaMsg = storedMsg as ILocalImageMessage | ILocalVideoMessage | ILocalFileMessage;
+            const mediaMsg = storedMsg as ILocalImageMessage | ILocalVideoMessage | ILocalFileMessage | ILocalAudioMessage;
             if (!mediaMsg.url) {
                 if (!mediaMsg.localPath || !(await fileService.checkLocalFileExists(mediaMsg.localPath))) {
                     storedMsg.status = ImTypes.MessageStatus.MESSAGE_STATUS_FAILED;
@@ -267,10 +275,13 @@ export function useChatPage() {
                     return;
                 }
                 try {
-                    const res = await fetch(toResourceUrl(mediaMsg.localPath, {} as any));
+                    const cacheType = isAudio ? CacheOptionType.AUDIO : isImage ? CacheOptionType.IMAGE
+                        : isVideo ? CacheOptionType.VIDEO : CacheOptionType.FILE;
+                    const res = await fetch(toResourceUrl(mediaMsg.localPath, { cacheType }));
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const blob = await res.blob();
-                    const file = new File([blob], mediaMsg.fileName || 'file', { type: mediaMsg.format || blob.type });
+                    const name = 'fileName' in mediaMsg ? mediaMsg.fileName || 'file' : 'voice.webm';
+                    const file = new File([blob], name, { type: mediaMsg.format || blob.type });
                     const fileType = isImage
                         ? ApiTypes.file.FileType.FileTypeChatImage
                         : ApiTypes.file.FileType.FileTypeChatFile;
@@ -296,6 +307,41 @@ export function useChatPage() {
         }
 
         await deliverMessage(storedMsg, sessionId, sessionKey, chatType, userId, uploadTask, 'resendMessage');
+    }
+
+    // 先把浏览器录音写入本地缓存。只有乐观消息入列后才消费草稿，上传失败仍可重试。
+    const savingVoice = ref(false);
+    async function sendAudioMessage(draft: VoiceDraft) {
+        const key = sessionStore.currentSessionKey;
+        const owner = userStore.getUserID();
+        if (savingVoice.value || sessionStore.voiceDrafts[key] !== draft) return;
+        savingVoice.value = true;
+        let enqueued = false;
+        try {
+            const { file, duration, waveform } = draft;
+            const localPath = await settingService.saveMediaBuffer(new Uint8Array(await file.arrayBuffer()), file.name);
+            if (userStore.getUserID() !== owner || sessionStore.voiceDrafts[key] !== draft) return;
+            if (!localPath) throw new Error('录音缓存写入失败');
+            const message = await sendMediaMessage({
+                file,
+                fileType: ApiTypes.file.FileType.FileTypeChatFile,
+                buildLocalMsg: (sessionId, sessionKey, chatType, userId) => buildAudioLocalMsg({
+                    url: '', localPath, uploadProgress: 0, duration: Math.round(duration),
+                    size: file.size, format: file.type, ext: { [VOICE_CONFIG.waveformKey]: waveform },
+                }, sessionId, sessionKey, chatType, userId),
+                onEnqueued: () => {
+                    enqueued = true;
+                    savingVoice.value = false;
+                    if (sessionStore.voiceDrafts[key] === draft) sessionStore.setVoiceDraft(key, null);
+                },
+            }, 'sendAudioMessage', key);
+            if (message && userStore.getUserID() === owner) refreshSessionSummary(key, message);
+        } catch (error) {
+            console.error('[useChatPage] sendAudioMessage failed:', error);
+            ElMessage.error(enqueued ? '语音消息保存失败' : '无法保存录音，已保留语音草稿');
+        } finally {
+            if (!enqueued) savingVoice.value = false;
+        }
     }
 
     /**
@@ -747,6 +793,8 @@ export function useChatPage() {
         isSending,
         sendTextMessage,
         sendImageMessage,
+        sendAudioMessage,
+        savingVoice,
         sendFileMessage,
         sendVideoMessage,
         resendMessage,

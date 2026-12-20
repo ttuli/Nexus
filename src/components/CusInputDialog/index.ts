@@ -11,10 +11,11 @@ const CusInputDialog = {
         // Create container
         const container = document.createElement('div');
 
-        // Create vnode
-        const vnode = h(CusInputDialogComponent, {
-            ...options
-        });
+        const onClosed = () => {
+            render(null, container);
+            container.remove();
+        };
+        const vnode = h(CusInputDialogComponent, { ...options, onClosed });
 
         // Mount to DOM
         render(vnode, container);
@@ -27,14 +28,7 @@ const CusInputDialog = {
             throw new Error('CusInputDialog component instance not found');
         }
 
-        return instance.open().then((result: string | undefined) => {
-            // Cleanup after animations
-            setTimeout(() => {
-                render(null, container);
-                document.body.removeChild(container);
-            }, 300); // Wait for transition out
-            return result;
-        });
+        return instance.open();
     }
 };
 

@@ -69,8 +69,8 @@
                     <span>加载失败</span>
                     <span class="retry" @click="showLatestPage">重试</span>
                 </template>
-                <template v-else-if="filter.category === 'audio' && filter.keyword">
-                    <span>语音消息不支持关键词搜索</span>
+                <template v-else-if="(filter.category === 'call' || filter.category === 'audio') && filter.keyword">
+                    <span>{{ filter.category === 'audio' ? '语音消息' : '通话记录' }}不支持关键词搜索</span>
                     <span class="retry" @click="clearKeyword">清空关键词</span>
                 </template>
                 <span v-else>{{ isFiltering ? '没有找到相关消息' : '暂无消息' }}</span>
@@ -91,6 +91,7 @@ import type { IChatMessage, HistoryMessageCategory, HistoryWindowConfig } from '
 import { windowService } from '@/src/services';
 import { useHistoryStore, historyMessageKey } from '@/src/store/history';
 import { useMessageHistory } from '@/src/composables/useMessageHistory';
+import { useVoiceSession, stopVoice } from '@/src/composables/useVoicePlayer';
 import { signalWindowReady } from '@/src/utils/window';
 import { isGroupSession } from '@/src/utils/sessionUtils';
 import { startOfDay, formatDateDivider } from '@/src/utils/messageTime';
@@ -106,10 +107,11 @@ const KEYWORD_DEBOUNCE_MS = 300;
 const CATEGORY_TABS: { label: string; value?: HistoryMessageCategory }[] = [
     { label: '全部' },
     { label: '文本', value: 'text' },
-    { label: '语音', value: 'audio' },
+    { label: '通话', value: 'call' },
     { label: '图片', value: 'image' },
     { label: '文件', value: 'file' },
     { label: '视频', value: 'video' },
+    { label: '语音', value: 'audio' },
 ];
 
 const route = useRoute();
@@ -118,6 +120,8 @@ const {
     sessionKey, filter, isFiltering, messages, resultVersion, loading, failed, hasOlder, hasNewer,
 } = storeToRefs(useHistoryStore());
 const { open, setFilter, reloadLatest, loadOlder, loadNewer, retryOlder, retryNewer } = useMessageHistory();
+useVoiceSession(sessionKey, messages);
+watch(filter, stopVoice);
 
 const groupId = computed(() =>
     sessionKey.value && isGroupSession(sessionKey.value) ? Number(sessionKey.value) : undefined,

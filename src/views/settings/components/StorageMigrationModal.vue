@@ -2,7 +2,7 @@
     <CusModal
         :visible="visible"
         :title="modalTitle"
-        width="468px"
+        width="var(--modal-migration-width)"
         :show-close="mode !== 'migrating' && !restarting"
         :close-on-backdrop="mode === 'error'"
         @close="handleClose"
@@ -146,7 +146,7 @@
             </template>
             <CusButton
                 v-else
-                class="footer-btn single-btn"
+                class="footer-btn"
                 type="primary"
                 :show-icon="false"
                 @click="emit('close')"
@@ -245,27 +245,27 @@ const handleClose = () => {
 .migration-state {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: $spacing-md;
     -webkit-app-region: no-drag;
 }
 
 .state-header {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: $spacing-base;
 
     .icon-circle {
-        width: 40px;
-        height: 40px;
-        border-radius: 12px;
+        width: $modal-status-icon-size;
+        height: $modal-status-icon-size;
+        border-radius: var(--radius-md);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
 
         .state-icon {
-            width: 20px;
-            height: 20px;
+            width: $icon-size-md;
+            height: $icon-size-md;
         }
 
         &.info {
@@ -274,17 +274,17 @@ const handleClose = () => {
         }
 
         &.success {
-            background: rgba(82, 196, 26, 0.14);
+            background: var(--modal-success-bg);
             color: $color-success;
         }
 
         &.error {
-            background: rgba(255, 77, 79, 0.14);
+            background: var(--modal-error-bg);
             color: $color-error;
         }
 
         &.spinning-circle .state-icon {
-            animation: spin 1.2s linear infinite;
+            animation: spin $loading-cycle linear infinite;
         }
     }
 
@@ -293,27 +293,27 @@ const handleClose = () => {
         min-width: 0;
 
         .state-title {
-            font-size: 14px;
-            font-weight: 600;
+            font-size: $font-size-base;
+            font-weight: $font-weight-semibold;
             color: $color-text-title;
-            line-height: 1.35;
+            line-height: $line-height-normal;
         }
 
         .state-sub {
-            margin-top: 2px;
-            font-size: 12px;
+            margin-top: $spacing-xxs;
+            font-size: $font-size-sm;
             color: $color-text-secondary;
         }
     }
 
     .percent-badge {
-        font-size: 15px;
-        font-weight: 700;
+        font-size: $font-size-lg;
+        font-weight: $font-weight-bold;
         font-variant-numeric: tabular-nums;
         color: $color-primary;
         background: $color-primary-bg;
-        padding: 4px 10px;
-        border-radius: 999px;
+        padding: $spacing-xs $spacing-compact;
+        border-radius: var(--radius-full);
         flex-shrink: 0;
     }
 }
@@ -321,25 +321,25 @@ const handleClose = () => {
 .route-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--surface-subtle, #f8fafc);
+    gap: $spacing-tight;
+    padding: $spacing-compact $spacing-base;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
     border: 1px solid $color-border;
 
     .route-row {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: $spacing-sm;
         min-width: 0;
     }
 
     .route-tag {
         flex-shrink: 0;
-        font-size: 11px;
-        font-weight: 600;
-        padding: 1px 6px;
-        border-radius: 4px;
+        font-size: $font-size-xs;
+        font-weight: $font-weight-semibold;
+        padding: 1px $spacing-tight;
+        border-radius: var(--radius-sm);
         color: $color-text-secondary;
         background: $bg-hover;
 
@@ -353,19 +353,19 @@ const handleClose = () => {
         flex: 1;
         min-width: 0;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 11.5px;
+        font-size: $font-size-sm;
         color: $color-text-primary;
         @include ellipsis;
     }
 
     .route-arrow {
-        padding-left: 14px;
+        padding-left: $spacing-md;
         color: $color-text-placeholder;
         display: flex;
 
         .arrow-icon {
-            width: 12px;
-            height: 12px;
+            width: $icon-size-xxs;
+            height: $icon-size-xxs;
             transform: rotate(90deg);
         }
     }
@@ -374,25 +374,25 @@ const handleClose = () => {
 .progress-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: $spacing-sm;
 
     .progress-bar-bg {
         width: 100%;
-        height: 8px;
-        border-radius: 999px;
+        height: $spacing-sm;
+        border-radius: var(--radius-full);
         background: $bg-hover;
         overflow: hidden;
     }
 
     .progress-bar-fill {
         height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #38bdf8 0%, #1890ff 55%, #3252fc 100%);
-        transition: width 0.16s ease-out;
+        border-radius: var(--radius-full);
+        background: var(--modal-progress-fill);
+        transition: width var(--dialog-transition);
 
         &.indeterminate {
             width: 38%;
-            animation: indeterminate-slide 1.3s ease-in-out infinite;
+            animation: indeterminate-slide $loading-cycle ease-in-out infinite;
         }
     }
 
@@ -400,13 +400,13 @@ const handleClose = () => {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        font-size: 12px;
+        font-size: $font-size-sm;
         font-variant-numeric: tabular-nums;
         color: $color-text-secondary;
 
         strong {
             color: $color-text-primary;
-            font-weight: 600;
+            font-weight: $font-weight-semibold;
         }
     }
 }
@@ -414,11 +414,11 @@ const handleClose = () => {
 .current-file-box {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
+    gap: $spacing-sm;
+    padding: $spacing-sm $spacing-compact;
+    border-radius: var(--radius-md);
     background: $bg-hover;
-    font-size: 11.5px;
+    font-size: $font-size-sm;
     min-width: 0;
 
     .file-label {
@@ -438,82 +438,77 @@ const handleClose = () => {
 .hint-note {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 11.5px;
+    gap: $spacing-tight;
+    font-size: $font-size-sm;
     color: $color-text-secondary;
 
     .hint-icon {
-        width: 13px;
-        height: 13px;
+        width: $icon-size-xs;
+        height: $icon-size-xs;
         flex-shrink: 0;
         color: $color-text-placeholder;
     }
 }
 
 .dest-pill-box {
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--surface-subtle, #f8fafc);
+    padding: $spacing-compact $spacing-base;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
     border: 1px solid $color-border;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: $spacing-xs;
 
     .dest-label {
         display: flex;
         align-items: center;
-        gap: 5px;
-        font-size: 11.5px;
-        font-weight: 600;
+        gap: $spacing-xs;
+        font-size: $font-size-sm;
+        font-weight: $font-weight-semibold;
         color: $color-text-secondary;
 
         .dest-icon {
-            width: 13px;
-            height: 13px;
+            width: $icon-size-xs;
+            height: $icon-size-xs;
             color: $color-primary;
         }
     }
 
     .dest-path {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
+        font-size: $font-size-sm;
         color: $color-text-primary;
         word-break: break-all;
-        line-height: 1.45;
+        line-height: $line-height-normal;
     }
 }
 
 .restart-choice-guide {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px;
-    border-radius: 10px;
-    background: rgba(var(--color-primary-rgb), 0.05);
-    border: 1px solid rgba(var(--color-primary-rgb), 0.16);
-
-    [data-color-scheme='dark'] & {
-        background: rgba(var(--color-primary-rgb), 0.12);
-        border-color: rgba(var(--color-primary-rgb), 0.26);
-    }
+    gap: $spacing-compact;
+    padding: $spacing-base;
+    border-radius: var(--radius-md);
+    background: var(--modal-selection-bg);
+    border: 1px solid var(--modal-selection-border);
 
     .choice-item {
         display: flex;
         align-items: flex-start;
-        gap: 8px;
-        font-size: 12px;
-        line-height: 1.5;
+        gap: $spacing-sm;
+        font-size: $font-size-sm;
+        line-height: $line-height-normal;
         color: $color-text-secondary;
 
         strong {
             color: $color-text-primary;
-            font-weight: 600;
+            font-weight: $font-weight-semibold;
         }
 
         .choice-icon {
-            width: 14px;
-            height: 14px;
-            margin-top: 2px;
+            width: $icon-size-xs;
+            height: $icon-size-xs;
+            margin-top: $spacing-xxs;
             flex-shrink: 0;
 
             &.primary {
@@ -528,37 +523,29 @@ const handleClose = () => {
 }
 
 .error-box {
-    max-height: 140px;
+    max-height: var(--modal-error-max-height);
     overflow-y: auto;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: rgba(255, 77, 79, 0.08);
-    border: 1px solid rgba(255, 77, 79, 0.24);
-    color: $color-error;
-    font-size: 12.5px;
-    line-height: 1.5;
+    padding: $spacing-compact $spacing-base;
+    border-radius: var(--radius-md);
+    background: var(--modal-error-bg);
+    border: 1px solid var(--modal-error-border);
+    color: var(--button-danger-text);
+    font-size: $font-size-sm;
+    line-height: $line-height-normal;
     word-break: break-word;
 }
 
 .footer-btn {
-    width: auto;
-    min-width: 112px;
-    height: 36px;
-
-    &.single-btn {
-        min-width: 96px;
-    }
-
     .btn-content {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
+        gap: $spacing-tight;
     }
 
     .btn-icon {
-        width: 14px;
-        height: 14px;
+        width: $icon-size-xs;
+        height: $icon-size-xs;
     }
 }
 

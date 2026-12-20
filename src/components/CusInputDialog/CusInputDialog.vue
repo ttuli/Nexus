@@ -1,255 +1,87 @@
 <template>
-    <ModalBackground :visible="visible" :zIndex="10000" :close-on-backdrop="false">
-        <div class="cus-input-dialog-card">
-            <button v-if="showClose" type="button" class="window-close-btn" aria-label="关闭" @click="handleCancel">
-                <X class="app-icon app-icon--xs" />
-            </button>
-            <div class="dialog-header">
-                <h3 class="title">{{ title }}</h3>
-            </div>
-            <div class="dialog-body">
-                <div class="input-wrap">
-                    <input
-                        ref="inputRef"
-                        v-model="inputValue"
-                        type="text"
-                        class="input-field"
-                        :class="{ 'has-counter': !!maxLength }"
-                        :placeholder="placeholder"
-                        :maxlength="maxLength"
-                        @keydown.enter="handleConfirm"
-                        @keydown.esc.stop="handleCancel"
-                    />
-                    <span v-if="maxLength" class="char-count">{{ inputValue.length }}/{{ maxLength }}</span>
-                </div>
-            </div>
-            <div class="dialog-footer">
-                <div class="button-group">
-                    <button class="btn secondary" @click="handleCancel">
-                        {{ cancelText }}
-                    </button>
-                    <button class="btn primary" @click="handleConfirm">
-                        {{ confirmText }}
-                    </button>
-                </div>
-            </div>
+    <CusDialog ref="dialog" :title="title" :show-close="showClose" :confirm-text="confirmText"
+        :cancel-text="cancelText" :before-confirm="validate" @closed="emit('closed')">
+        <div class="input-wrap">
+            <input ref="inputRef" v-model="inputValue" type="text" :aria-label="title"
+                :placeholder="placeholder" :maxlength="maxLength" @keydown.enter.stop="onEnter" />
+            <span v-if="maxLength" class="char-count">{{ inputValue.length }}/{{ maxLength }}</span>
         </div>
-    </ModalBackground>
+    </CusDialog>
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, onBeforeUnmount } from 'vue';
+import { ref, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
-import { X } from 'reicon-vue';
+import CusDialog from '../CusDialog/CusDialog.vue';
+import { DialogResult } from '../CusDialog/types';
+import type { InputDialogOptions } from './types';
 
-interface Props {
-    title?: string;
-    placeholder?: string;
-    confirmText?: string;
-    cancelText?: string;
-    initialValue?: string;
-    maxLength?: number;
-    showClose?: boolean;
-    allowEmpty?: boolean;
+const props = withDefaults(defineProps<InputDialogOptions>(), {
+    title: '输入',
+    showClose: true,
+    initialValue: '',
+    placeholder: '请输入内容',
+});
+const emit = defineEmits<{ closed: [] }>();
+const dialog = ref<InstanceType<typeof CusDialog>>();
+const inputRef = ref<HTMLInputElement>();
+const inputValue = ref(props.initialValue);
+
+function validate() {
+    if (props.allowEmpty || inputValue.value.trim()) return true;
+    ElMessage.error('内容不能为空');
+    inputRef.value?.focus();
+    return false;
 }
 
-const props = withDefaults(defineProps<Props>(), {
-    title: '输入',
-    placeholder: '请输入内容',
-    confirmText: '确定',
-    cancelText: '取消',
-    initialValue: '',
-    showClose: true,
-    allowEmpty: false,
-});
+function onEnter(event: KeyboardEvent) {
+    if (!event.isComposing) dialog.value?.confirm();
+}
 
-const visible = ref(false);
-const inputValue = ref(props.initialValue);
-const inputRef = ref<HTMLInputElement | null>(null);
-
-let resolvePromise: (value: string | undefined) => void;
-
-const handleWindowKeydown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && visible.value) {
-        e.stopPropagation();
-        handleCancel();
-    }
-};
-
-const detachEscListener = () => {
-    window.removeEventListener('keydown', handleWindowKeydown);
-};
-
-const open = () => {
-    visible.value = true;
+async function open() {
     inputValue.value = props.initialValue;
-    window.addEventListener('keydown', handleWindowKeydown);
-    nextTick(() => {
-        inputRef.value?.focus();
-    });
-    return new Promise<string | undefined>((resolve) => {
-        resolvePromise = resolve;
-    });
-};
-
-const handleConfirm = () => {
-    if (!visible.value) return;
-    const trimmed = inputValue.value.trim();
-    if (!props.allowEmpty && !trimmed) {
-        ElMessage.error('内容不能为空');
-        return;
-    }
-    visible.value = false;
-    detachEscListener();
-    resolvePromise(trimmed);
-};
-
-const handleCancel = () => {
-    if (!visible.value) return;
-    visible.value = false;
-    detachEscListener();
-    resolvePromise(undefined);
-};
-
-onBeforeUnmount(detachEscListener);
+    const result = dialog.value!.open();
+    nextTick(() => inputRef.value?.focus());
+    return await result === DialogResult.Confirm ? inputValue.value.trim() : undefined;
+}
 
 defineExpose({ open });
 </script>
 
 <style lang="scss" scoped>
-.cus-input-dialog-card {
-    position: relative;
-    background: $bg-card;
-    border: 1px solid $color-border;
-    width: 400px;
-    max-width: 90vw;
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: dialog-in 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-    user-select: none;
-
-    [data-color-scheme='dark'] & {
-        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
-    }
-}
-
-@keyframes dialog-in {
-    from {
-        transform: scale(0.9);
-        opacity: 0;
-    }
-
-    to {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
-
-.window-close-btn {
-    @include window-close-button;
-}
-
-.dialog-header {
-    padding: 20px 48px 12px 24px;
+.input-wrap {
     display: flex;
     align-items: center;
+    gap: $spacing-sm;
+    padding: 0 $spacing-sm;
+    border: 1px solid $color-border;
+    border-radius: var(--radius-md);
+    background: $bg-body;
+    transition: border-color var(--dialog-transition), box-shadow var(--dialog-transition);
 
-    .title {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 600;
-        color: $color-text-primary;
+    &:focus-within {
+        background: $bg-card;
+        border-color: $color-primary;
+        box-shadow: var(--focus-ring);
     }
 }
 
-.dialog-body {
-    padding: 0 24px 24px;
-
-    .input-wrap {
-        position: relative;
-
-        .char-count {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 11px;
-            font-variant-numeric: tabular-nums;
-            color: $color-text-placeholder;
-            pointer-events: none;
-        }
-    }
-
-    .input-field {
-        width: 100%;
-        padding: 10px 12px;
-        background: $bg-body;
-        border: 1px solid $color-border;
-        border-radius: 8px;
-        font-family: inherit;
-        font-size: 14px;
-        color: $color-text-primary;
-        outline: none;
-        transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
-        box-sizing: border-box;
-
-        &.has-counter {
-            padding-right: 52px;
-        }
-
-        &:focus {
-            background: $bg-card;
-            border-color: $color-primary;
-            box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
-        }
-
-        &::placeholder {
-            color: $color-text-placeholder;
-        }
-    }
-}
-
-.dialog-footer {
-    padding: 12px 24px 20px;
-    display: flex;
-    justify-content: flex-end;
-
-    .button-group {
-        display: flex;
-        gap: 12px;
-    }
-}
-
-.btn {
-    padding: 8px 20px;
-    border-radius: 8px;
-    font-size: 14px;
-    cursor: pointer;
+input {
+    flex: 1;
+    min-width: 0;
+    height: var(--dialog-button-height);
+    background: transparent;
     border: none;
     outline: none;
-    transition: all 0.2s;
+    font: inherit;
+    color: $color-text-primary;
 
-    &.primary {
-        background: $color-primary;
-        color: #ffffff;
+    &::placeholder { color: $color-text-placeholder; }
+}
 
-        &:hover {
-            background: $color-primary-dark;
-        }
-    }
-
-    &.secondary {
-        background: $bg-body;
-        color: $color-text-secondary;
-        border: 1px solid $color-border;
-
-        &:hover {
-            background: $bg-hover;
-            color: $color-text-primary;
-        }
-    }
+.char-count {
+    font-size: $font-size-sm;
+    font-variant-numeric: tabular-nums;
+    color: $color-text-secondary;
 }
 </style>

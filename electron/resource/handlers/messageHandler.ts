@@ -30,6 +30,18 @@ const recalledIdsOf = (messages: IChatMessage[]): string[] =>
  */
 export function setupMessageHandlers(): void {
 
+    ipcMain.handle(IpcChannels.MSG_VOICE_PLAYED, async (_event, sessionKey: string, msgId: string) => {
+        try {
+            await messageStore.markVoicePlayed(sessionKey, msgId);
+            for (const key of [WindowKey.Home, WindowKey.History]) {
+                windowManager.sendMessage(key, IpcChannels.MSG_VOICE_PLAYED, { sessionKey, msgId });
+            }
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: String(err) };
+        }
+    });
+
     /** 保存单条消息 */
     ipcMain.handle(IpcChannels.MSG_SAVE, async (_event, message: IChatMessage) => {
         try {

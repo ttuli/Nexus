@@ -57,6 +57,35 @@ const placeholders = (count: number) => Array(count).fill('?').join(', ');
 /** 转义 LIKE 的通配符（配合 ESCAPE '\'），关键词里的 % 和 _ 按字面匹配 */
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, ch => `\\${ch}`);
 
+/** 单条收发和批量补拉共用同一写入规则。回源不带本机播放标记和录音路径，写入时原子保留。 */
+function messageInsert(message: IChatMessage, sessionKey: string, existingPk?: string | null) {
+    const sessionId = message.sessionId || '';
+    const pk = existingPk ?? buildPk({ ...message, sessionId: sessionKey });
+    const audio = message.type === MessageType.CHAT_AUDIO || message.type === MessageType.GROUP_AUDIO;
+    const data = audio
+        ? `json_patch(?, COALESCE((
+            SELECT json_patch(
+                CASE WHEN json_extract(data, '$.isPlayed') THEN '{"isPlayed":true}' ELSE '{}' END,
+                CASE WHEN json_extract(data, '$.localPath') IS NOT NULL
+                    THEN json_object('localPath', json_extract(data, '$.localPath')) ELSE '{}' END
+            ) FROM chat_messages WHERE pk = ?
+        ), '{}'))`
+        : '?';
+    return {
+        sql: `INSERT OR REPLACE INTO chat_messages
+            (pk, session_id, session_key, msg_id, client_id, from_user_id, send_time, seq, type, status, is_read, data, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${data}, ?)`,
+        params: [
+            pk, sessionId, sessionKey, message.msgId || '', message.clientId || '',
+            Number(message.fromUserId) || 0, Number(message.sendTime) || Date.now(),
+            seqToBigInt(message.seq), Number(message.type), Number(message.status) || 0,
+            message.isRead ? 1 : 0,
+            JSON.stringify({ ...message, sessionId, sessionKey, seq: toSeq(message.seq) }),
+            ...(audio ? [pk] : []), Date.now(),
+        ],
+    };
+}
+
 class MessageStore {
     // ── 私有辅助 ─────────────────────────────────────────────────────────────
 
@@ -128,34 +157,17 @@ class MessageStore {
         if (!sessionKey) return;
         // 用户已删除的消息不再写回（服务端回源会重新下发同一条）
         if ((await this.filterDeleted([message])).length === 0) return;
-        // session_id 优先用消息里的值，若无则与 session_key 相同
-        const sessionId = message.sessionId || '';
-        const msgId = message.msgId || '';
-        const clientId = message.clientId || '';
+        const existingPk = await this.findExistingPk(sessionKey, message.msgId || '', message.clientId || '');
+        const { sql, params } = messageInsert(message, sessionKey, existingPk);
+        await dbBridge.execute('user', sql, params);
+    }
 
-        const existingPk = await this.findExistingPk(sessionKey, msgId, clientId);
-        const pk = existingPk ?? buildPk({ ...message, sessionId: sessionKey });
-
-        await dbBridge.execute(
-            'user',
-            `INSERT OR REPLACE INTO chat_messages
-                (pk, session_id, session_key, msg_id, client_id, from_user_id, send_time, seq, type, status, is_read, data, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                pk,
-                sessionId,
-                sessionKey,
-                msgId,
-                clientId,
-                Number(message.fromUserId) || 0,
-                Number(message.sendTime) || Date.now(),
-                seqToBigInt(message.seq),
-                Number(message.type),
-                Number(message.status) || 0,
-                message.isRead ? 1 : 0,
-                JSON.stringify({ ...message, sessionId, sessionKey, seq: toSeq(message.seq) }),
-                Date.now(),
-            ]
+    async markVoicePlayed(sessionKey: string, msgId: string): Promise<void> {
+        if (!sessionKey || !msgId) return;
+        await dbBridge.execute('user',
+            `UPDATE chat_messages SET data = json_set(data, '$.isPlayed', json('true')), updated_at = ?
+             WHERE session_key = ? AND msg_id = ? AND type IN (?, ?)`,
+            [Date.now(), sessionKey, msgId, MessageType.CHAT_AUDIO, MessageType.GROUP_AUDIO]
         );
     }
 
@@ -222,9 +234,6 @@ class MessageStore {
             const { message, convKey } = item;
             const msgId = message.msgId || '';
             const clientId = message.clientId || '';
-            // convKey 是本地 session_key；session_id 取消息原始值（空则保持空）
-            const sessionId = message.sessionId || '';
-
             // 从 map 中快速匹配 existingPk
             let existingPk: string | null = null;
             if (msgId) {
@@ -234,28 +243,7 @@ class MessageStore {
                 existingPk = existingPkMap.get(`${convKey}:cli:${clientId}`) || null;
             }
 
-            const pk = existingPk ?? buildPk({ ...message, sessionId: convKey });
-
-            ops.push({
-                sql: `INSERT OR REPLACE INTO chat_messages
-                    (pk, session_id, session_key, msg_id, client_id, from_user_id, send_time, seq, type, status, is_read, data, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                params: [
-                    pk,
-                    sessionId,
-                    convKey,
-                    msgId,
-                    clientId,
-                    Number(message.fromUserId) || 0,
-                    Number(message.sendTime) || Date.now(),
-                    seqToBigInt(message.seq),
-                    Number(message.type),
-                    Number(message.status) || 0,
-                    message.isRead ? 1 : 0,
-                    JSON.stringify({ ...message, sessionId, sessionKey: convKey, seq: toSeq(message.seq) }),
-                    Date.now(),
-                ],
-            });
+            ops.push(messageInsert(message, convKey, existingPk));
         }
 
         if (ops.length > 0) {

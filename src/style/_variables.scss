@@ -5,7 +5,9 @@
 
 // 字体
 $font-family-base: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+$font-size-xs: 11px;
 $font-size-sm: 12px;
+$font-size-compact: 13px;
 $font-size-base: 14px;
 $font-size-lg: 16px;
 $font-size-xl: 20px;
@@ -20,6 +22,7 @@ $line-height-tight: 1.25;
 $line-height-normal: 1.5;
 
 // 图标尺寸 (Icon)
+$icon-size-xxs: 12px;
 $icon-size-xs: 14px;
 $icon-size-sm: 16px;
 $icon-size-md: 20px;
@@ -57,14 +60,47 @@ $bg-disabled: var(--bg-disabled);
 $bg-auth: var(--bg-auth);
 
 // 间距
+$spacing-xxs: 2px;
 $spacing-xs: 4px;
+$spacing-tight: 6px;
 $spacing-sm: 8px;
+$spacing-compact: 10px;
+$spacing-base: 12px;
 $spacing-md: 16px;
+$spacing-roomy: 20px;
 $spacing-lg: 24px;
 $spacing-xl: 32px;
 
 // 过渡
 $transition-base: 0.3s ease;
+$loading-cycle: 1s;
+$pulse-cycle: 1.4s;
+$pulse-delay: 0.2s;
+
+// 语音消息
+$voice-play-size: 38px;
+$voice-preview-play-size: 44px;
+$voice-action-height: 36px;
+$voice-bar-width: 3px;
+$voice-bubble-base: 140px;
+$voice-bubble-step: 21px;
+$voice-bubble-max: 304px;
+
+// 弹窗内的控件尺寸
+$modal-checkbox-size: 18px;
+$modal-chip-height: 26px;
+$modal-icon-button-size: 28px;
+$modal-spinner-dot: 6px;
+$modal-empty-inset: 40px;
+$modal-indicator-inset: 3px;
+$modal-file-icon-width: 32px;
+$modal-file-icon-height: 38px;
+$modal-file-label-size: 9px;
+$modal-status-icon-size: 40px;
+$modal-media-button-size: 36px;
+$modal-progress-height: 4px;
+$modal-filename-width: 200px;
+$modal-checker-size: 16px;
 
 // 状态颜色
 $color-success: var(--color-success);

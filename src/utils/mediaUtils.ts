@@ -74,7 +74,7 @@ export async function extractVideoFrame(
                 try {
                     const arrayBuffer = await blob.arrayBuffer();
                     const uint8Array = new Uint8Array(arrayBuffer);
-                    const localPath = await settingService.saveImageBuffer(uint8Array);
+                    const localPath = await settingService.saveMediaBuffer(uint8Array);
                     resolve(localPath);
                 } catch (e) {
                     reject(e);

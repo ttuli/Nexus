@@ -40,6 +40,7 @@ export interface FileContent {
 
 export interface AudioContent {
     url: string;
+    ext?: Record<string, string>;
     localPath?: string;      // 本地文件路径（发送时预览用）
     uploadProgress?: number;
     duration?: number;       // 时长（秒），发送时若获取不到填 0
@@ -335,7 +336,7 @@ export function buildAudioLocalMsg(
 ): { clientId: string; localMsg: ILocalAudioMessage } {
     const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
     const type = isGroup ? ImTypes.MessageType.GROUP_AUDIO : ImTypes.MessageType.CHAT_AUDIO;
-    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId);
+    const { clientId, commonFields } = buildBase(type, sessionKey, sessionId, meId, undefined, content.ext);
 
     const localMsg: ILocalAudioMessage = {
         ...commonFields,
@@ -363,7 +364,7 @@ export function buildAudioWsPayload(
 ): ImTypes.WSMessage {
     const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
     const type = isGroup ? ImTypes.MessageType.GROUP_AUDIO : ImTypes.MessageType.CHAT_AUDIO;
-    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId);
+    const { baseMsg, wsMsg } = buildBase(type, sessionKey, sessionId, meId, localMsg.clientId, localMsg.ext);
 
     wsMsg.payload = ImTypes.AudioMessage.encode({
         base: baseMsg,
@@ -388,30 +389,9 @@ export function buildAudioWsMessage(
     sessionType: ImTypes.SessionType,
     meId: number
 ): WsMessageResult<ILocalAudioMessage> {
-    const isGroup = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP;
-    const type = isGroup ? ImTypes.MessageType.GROUP_AUDIO : ImTypes.MessageType.CHAT_AUDIO;
-    const { clientId, baseMsg, wsMsg, commonFields } = buildBase(type, sessionKey, sessionId, meId);
-
-    wsMsg.payload = ImTypes.AudioMessage.encode({
-        base: baseMsg,
-        url: content.url,
-        duration: content.duration || 0,
-        size: content.size || 0,
-        format: content.format || '',
-        is_read: false,
-    }).finish();
-
-    const localMsg: ILocalAudioMessage = {
-        ...commonFields,
-        type,
-        url: content.url,
-        localPath: content.localPath,
-        uploadProgress: content.uploadProgress,
-        duration: content.duration || 0,
-        size: content.size || 0,
-        format: content.format || '',
-    };
-    return { msg: wsMsg, clientId, localMsg };
+    const { clientId, localMsg } = buildAudioLocalMsg(content, sessionId, sessionKey, sessionType, meId);
+    const msg = buildAudioWsPayload(localMsg, content.url, sessionId, sessionKey, sessionType, meId);
+    return { msg, clientId, localMsg };
 }
 
 /**

@@ -49,7 +49,7 @@ const props = withDefaults(defineProps<{
     currentVersion: '',
     previousVersion: '',
     notes: '',
-    maxHeight: '180px',
+    maxHeight: 'var(--release-notes-height)',
     hideVersionHeader: false,
     embedded: false,
 })
@@ -92,7 +92,7 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
 .release-notes {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: $spacing-compact;
     min-height: 0;
 
     &.embedded {
@@ -102,20 +102,20 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
     .version-row {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: $spacing-compact;
 
         .version-tag {
-            padding: 2px 10px;
-            border-radius: 999px;
-            font-size: 12.5px;
-            font-weight: 600;
+            padding: $spacing-xxs $spacing-compact;
+            border-radius: var(--radius-full);
+            font-size: $font-size-compact;
+            font-weight: $font-weight-semibold;
             font-variant-numeric: tabular-nums;
             background: $color-primary-bg;
             color: $color-primary;
         }
 
         .current-version {
-            font-size: 12px;
+            font-size: $font-size-sm;
             font-variant-numeric: tabular-nums;
             color: $color-text-secondary;
         }
@@ -123,60 +123,50 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
 
     .notes {
         overflow-y: auto;
-        padding: 12px 14px;
-        border-radius: var(--radius-md, 8px);
+        padding: $spacing-base $spacing-md;
+        border-radius: var(--radius-md);
         border: 1px solid $color-border-divider;
         background: $bg-body;
-        font-size: 13px;
-        line-height: 1.65;
+        font-size: $font-size-compact;
+        line-height: var(--dialog-line-height);
         color: $color-text-primary;
-        word-break: break-word;
+        overflow-wrap: anywhere;
         // 窗口整体可拖拽，说明区需独立支持滚动与选中复制
         -webkit-app-region: no-drag;
         user-select: text;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: $spacing-tight;
 
         &.embedded {
-            padding: 12px 14px 14px;
+            padding: 0;
             border: none;
             border-radius: 0;
             background: transparent;
-        }
-
-        [data-color-scheme='dark'] & {
-            &::-webkit-scrollbar-thumb {
-                background-color: rgba(148, 163, 184, 0.28);
-
-                &:hover {
-                    background-color: rgba(148, 163, 184, 0.48);
-                }
-            }
         }
     }
 
     .note-section {
         display: flex;
         align-items: center;
-        gap: 7px;
-        margin-top: 6px;
+        gap: $spacing-sm;
+        margin-top: $spacing-tight;
 
         &:first-child {
             margin-top: 0;
         }
 
         .section-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
+            width: $spacing-tight;
+            height: $spacing-tight;
+            border-radius: var(--radius-full);
             background: $color-primary;
             flex-shrink: 0;
         }
 
         .section-label {
-            font-size: 12px;
-            font-weight: 600;
+            font-size: $font-size-sm;
+            font-weight: $font-weight-semibold;
             letter-spacing: 0.02em;
             color: $color-text-title;
         }
@@ -185,29 +175,29 @@ const parsedBlocks = computed<NoteBlock[]>(() => {
     .note-item {
         display: flex;
         align-items: flex-start;
-        gap: 8px;
-        padding-left: 2px;
+        gap: $spacing-sm;
+        padding-left: $spacing-xxs;
 
         .item-bullet {
-            width: 5px;
-            height: 5px;
-            border-radius: 50%;
+            width: $spacing-xs;
+            height: $spacing-xs;
+            border-radius: var(--radius-full);
             background: $color-text-placeholder;
-            margin-top: 8px;
+            margin-top: $spacing-sm;
             flex-shrink: 0;
         }
 
         .item-text {
             flex: 1;
             min-width: 0;
-            font-size: 12.8px;
+            font-size: $font-size-compact;
             color: $color-text-primary;
         }
     }
 
     .note-paragraph {
         margin: 0;
-        font-size: 12.8px;
+        font-size: $font-size-compact;
         color: $color-text-primary;
     }
 }

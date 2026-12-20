@@ -36,6 +36,7 @@ import { fileCacheManager } from '../electron/resource/fileCacheManager';
 import { fileManager } from '../electron/resource/fileManager';
 import { APP_CONSTANTS } from '@shared/config/constants';
 import { CacheOptionType } from '@shared/types/resourceCache';
+import { ApiTypes } from '@shared/types';
 
 describe('fileCacheManager', () => {
   let tmpDir: string;
@@ -166,6 +167,29 @@ describe('fileCacheManager', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('录音本地缓存和 OSS 下载均能从无扩展名资源识别 WebM，下载后可离线读取', async () => {
+    const webm = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3]);
+    const localPath = fileCacheManager.saveMediaBuffer(webm, 'voice.webm');
+    const options = { cacheType: CacheOptionType.AUDIO };
+    const local = await fileCacheManager.handleLocalCacheRequest(localPath, options);
+    expect(local?.headers.get('Content-Type')).toBe('audio/webm');
+    expect(new Uint8Array(await local!.arrayBuffer())).toEqual(webm);
+
+    jest.mocked(fileManager.getAccessUrl).mockResolvedValue({
+      code: 200, message: 'ok', data: { access_url: 'https://signed.invalid/chat/audio' },
+    } as any);
+    jest.mocked(net.fetch).mockResolvedValue(new Response(webm));
+    const remote = 'https://oss.invalid/chat/audio';
+    for (let i = 0; i < 2; i++) {
+      const response = await fileCacheManager.handleLocalCacheRequest(remote, options);
+      expect(response?.headers.get('Content-Type')).toBe('audio/webm');
+    }
+    expect(fileManager.getAccessUrl).toHaveBeenCalledWith(expect.objectContaining({
+      file_key: 'chat/audio', file_type: ApiTypes.file.FileType.FileTypeChatFile,
+    }));
+    expect(net.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('should preserve full OSS pathname as file_key and avoid caching non-ok 404 XML responses', async () => {

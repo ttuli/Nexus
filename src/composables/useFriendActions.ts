@@ -189,9 +189,10 @@ export function useFriendActions() {
             const displayName = options?.friendName || friend.remark || friendId;
             const res = await CusDialog.open({
                 title: '删除好友',
+                status: 'danger',
                 content: `确定要删除好友「${displayName}」吗？此操作不可逆。`,
                 showCancel: true,
-                confirmText: '确定删除',
+                confirmText: '删除好友',
                 cancelText: '取消',
             });
             if (res !== DialogResult.Confirm) return false;

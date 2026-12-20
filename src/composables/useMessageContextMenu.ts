@@ -167,11 +167,11 @@ export function useMessageContextMenu(options: UseMessageContextMenuOptions) {
             onClick: async () => {
                 // 删除仅作用于本机，且会记墓碑（翻页回源也不会再拉回来），故不可恢复
                 const res = await CusDialog.open({
-                    title: '删除消息',
-                    content: '该消息将从本设备永久删除，确定删除吗？',
-                    showCancel: true,
-                    confirmText: '确定删除',
-                    cancelText: '取消',
+                    title: '删除这条消息？',
+                    content: '这条消息将从本设备永久删除，无法恢复。',
+                    status: 'danger',
+                    deleteIcon: true,
+                    confirmText: '删除消息',
                 });
                 if (res !== DialogResult.Confirm) return;
 

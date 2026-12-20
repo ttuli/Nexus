@@ -2,7 +2,7 @@
   <div class="avatar-upload" :class="{ 'is-preview-open': previewVisible }" @click.capture.stop="onContainerClick">
     <CusTooltip :content="title" :disabled="previewVisible" placement="top">
       <div class="avatar-trigger">
-        <Avatar :uid="uid" :type="type" :override-src="previewSrc" :width="'100%'" :height="'100%'" :radius="'50%'" />
+        <Avatar :uid="uid" :type="type" :override-src="previewSrc" :width="'100%'" :height="'100%'" radius="var(--radius-full)" />
         <div class="avatar-overlay">
           <svg viewBox="0 0 24 24" class="camera-icon">
             <path
@@ -14,7 +14,8 @@
     <input ref="avatarInput" type="file" accept="image/*" @change="handleAvatarChange" style="display: none" />
 
     <!-- 头像预览弹窗 -->
-    <CusModal :visible="previewVisible" title="修改头像" width="360px" :z-index="1100" :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick">
+    <CusModal :visible="previewVisible" title="修改头像" width="var(--modal-compact-width)" :z-index="1100"
+      :close-on-backdrop="closeOnBackdrop" @close="handleOverlayClick" @closed="cleanupPreview">
       <div ref="stageRef" class="avatar-crop-container" :class="{ 'is-animated': isAnimated }" @mousedown="startDrag"
         @touchstart.prevent="startDrag" @wheel.prevent="handleWheel">
         <div class="crop-mask"></div>
@@ -35,10 +36,10 @@
         <p class="file-size" v-if="selectedFile">{{ formatSize(selectedFile.size) }}</p>
       </div>
       <template #footer>
-        <CusButton class="footer-btn" type="normal" @click="closePreview" :disabled="uploading" :show-icon="false">
+        <CusButton type="normal" @click="closePreview" :disabled="uploading" :show-icon="false">
           取消
         </CusButton>
-        <CusButton class="footer-btn" type="primary" :disabled="uploading || (!isAnimated && !cropInitialized)"
+        <CusButton type="primary" :disabled="uploading || (!isAnimated && !cropInitialized)"
           :loading="uploading" @click="confirmUpload" :show-icon="false">
           {{ uploading ? (deferUpload ? '处理中...' : '上传中...') : (deferUpload ? '确认' : '确认更换') }}
         </CusButton>
@@ -96,13 +97,11 @@ const selectedFile = ref<File | null>(null)
 const isAnimated = ref(false)
 const previewUrl = ref('')
 const processing = ref(false)
-let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null
 let selectRequestId = 0
 
 // Crop state
 const stageRef = ref<HTMLElement>()
 const previewImage = ref<HTMLImageElement>()
-const CONTAINER_SIZE = 280
 const MAX_SCALE_MULTIPLIER = 5 // Max zoom relative to minScale
 
 const {
@@ -124,7 +123,6 @@ const {
   maxScaleMultiplier: MAX_SCALE_MULTIPLIER,
   zoomSpeed: 0.05,
   disabled: () => isAnimated.value || uploading.value,
-  fallbackStageSize: { width: CONTAINER_SIZE, height: CONTAINER_SIZE },
 })
 
 // 打开文件选择器
@@ -145,11 +143,6 @@ const handleAvatarChange = async (event: Event) => {
   const file = target.files?.[0]
 
   if (!file) return
-
-  if (closeCleanupTimer) {
-    clearTimeout(closeCleanupTimer)
-    closeCleanupTimer = null
-  }
 
   // 验证文件类型
   if (!file.type.startsWith('image/')) {
@@ -208,21 +201,18 @@ const handleOverlayClick = () => {
 const closePreview = () => {
   stopDrag()
   previewVisible.value = false
-  if (closeCleanupTimer) {
-    clearTimeout(closeCleanupTimer)
+}
+
+const cleanupPreview = () => {
+  if (previewVisible.value) return
+  selectedFile.value = null
+  isAnimated.value = false
+  resetForNewImage()
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = ''
   }
-  closeCleanupTimer = setTimeout(() => {
-    // Wait for transition
-    selectedFile.value = null
-    isAnimated.value = false
-    resetForNewImage()
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-      previewUrl.value = ''
-    }
-    resetInput()
-    closeCleanupTimer = null
-  }, 300)
+  resetInput()
 }
 
 // 确认上传
@@ -288,11 +278,8 @@ const confirmUpload = async () => {
 
 // Cleanup
 onUnmounted(() => {
+  selectRequestId += 1
   stopDrag()
-  if (closeCleanupTimer) {
-    clearTimeout(closeCleanupTimer)
-    closeCleanupTimer = null
-  }
   if (previewUrl.value) {
     URL.revokeObjectURL(previewUrl.value)
   }
@@ -305,12 +292,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 90px;
-  height: 90px;
+  width: var(--avatar-trigger-size);
+  height: var(--avatar-trigger-size);
   cursor: pointer;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   overflow: hidden;
-  transition: transform 0.2s ease;
+  transition: transform var(--dialog-transition);
   user-select: none;
   -webkit-user-drag: none;
 
@@ -340,40 +327,36 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(2px);
+  background: var(--media-overlay-bg);
+  backdrop-filter: blur(var(--media-overlay-blur));
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity 0.3s ease;
-  border-radius: 50%;
+  transition: opacity var(--dialog-transition);
+  border-radius: var(--radius-full);
   pointer-events: none;
 
   .camera-icon {
-    width: 24px;
-    height: 24px;
-    fill: #fff;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+    width: $icon-size-lg;
+    height: $icon-size-lg;
+    fill: var(--media-overlay-text);
+    filter: drop-shadow(var(--media-icon-shadow));
   }
 }
 
 /* Modal Styles */
 .avatar-crop-container {
-  width: 280px;
-  height: 280px;
+  width: min(100%, var(--avatar-crop-size));
+  aspect-ratio: 1;
+  flex-shrink: 0;
   position: relative;
   overflow: hidden;
-  background-color: #1f2328;
-  background-image:
-    linear-gradient(45deg, #2b3036 25%, transparent 25%),
-    linear-gradient(-45deg, #2b3036 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #2b3036 75%),
-    linear-gradient(-45deg, transparent 75%, #2b3036 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-color: var(--avatar-checker-bg);
+  background-image: repeating-conic-gradient(var(--avatar-checker-tile) 0 25%, transparent 0 50%);
+  background-size: $modal-checker-size $modal-checker-size;
   cursor: grab;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   user-select: none;
   margin: 0 auto; // Center horizontally
 
@@ -398,7 +381,7 @@ onUnmounted(() => {
     pointer-events: none;
     z-index: 10;
     // Inscribed circle mask: transparent in center, dark outside
-    background: radial-gradient(circle closest-side, transparent 99%, rgba(0, 0, 0, 0.6) 100%);
+    background: radial-gradient(circle closest-side, transparent 99%, var(--media-overlay-bg) 100%);
   }
 
   .crop-image {
@@ -425,9 +408,9 @@ onUnmounted(() => {
 
 .processing-bar {
   width: 100%;
-  height: 4px;
+  height: $modal-progress-height;
   background: $bg-disabled;
-  border-radius: 2px;
+  border-radius: var(--radius-full);
   overflow: hidden;
   margin-top: $spacing-md;
 
@@ -436,7 +419,7 @@ onUnmounted(() => {
     height: 100%;
     background: $color-primary;
     transform-origin: left;
-    animation: loading 1s infinite linear;
+    animation: loading $loading-cycle infinite linear;
   }
 }
 
@@ -455,7 +438,7 @@ onUnmounted(() => {
     font-size: $font-size-sm;
     color: $color-text-secondary;
     margin: 0;
-    max-width: 200px;
+    max-width: min(100%, $modal-filename-width);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -463,18 +446,10 @@ onUnmounted(() => {
   }
 
   .file-size {
-    font-size: 10px;
+    font-size: $font-size-xs;
     color: $color-text-placeholder;
-    margin-top: 2px;
+    margin-top: $spacing-xxs;
   }
-}
-
-.footer-btn {
-  min-width: 80px;
-  width: auto;
-  height: 36px !important;
-  border-radius: 8px !important;
-  font-size: 14px !important;
 }
 
 // Animations

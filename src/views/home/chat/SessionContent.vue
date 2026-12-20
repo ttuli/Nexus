@@ -52,6 +52,8 @@
                 <ChatInput
                     ref="chatInputRef"
                     :disable-reason="chatDisableReason"
+                    :selecting="isSelecting"
+                    :saving-voice="savingVoice"
                     :quote="quotingMessage"
                     :external-drop="true"
                     :mention-enabled="isGroupSession"
@@ -59,6 +61,7 @@
                     @send="handleSendMessage"
                     @sendImage="handleSendImage"
                     @sendFile="handleSendFile"
+                    @sendAudio="sendAudioMessage"
                     @openHistory="openHistory"
                     @clearQuote="quotingMessage = null"
                     @mentionTrigger="ensureGroupMembersLoaded"
@@ -122,6 +125,7 @@ import { useUserStore } from '@/src/store/user';
 import { useGroupStore } from '@/src/store/group';
 import { windowService } from '@/src/services';
 import { useChatPage } from '@/src/composables/useChatPage';
+import { useVoiceSession } from '@/src/composables/useVoicePlayer';
 import { useMessageContextMenu } from '@/src/composables/useMessageContextMenu';
 import { useGroupAvatarContextMenu } from '@/src/composables/useGroupAvatarContextMenu';
 import { useMessageSelection } from '@/src/composables/useMessageSelection';
@@ -159,6 +163,8 @@ const { currentSession, currentSessionKey } = storeToRefs(sessionStore);
 const { messages } = storeToRefs(messageStore);
 const {
     sendTextMessage,
+    sendAudioMessage,
+    savingVoice,
     sendImageMessage,
     sendVideoMessage,
     sendFileMessage,
@@ -259,6 +265,8 @@ watch(canOpenSidebar, (allowed) => {
 
 // Context Menu, Input Quote & Forward Flow
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
+useVoiceSession(currentSessionKey, messages, () => chatInputRef.value?.stopRecording(),
+    key => messageStore.sessionMessageCache.get(key)?.messages);
 const quotingMessage = ref<QuotePayload | null>(null);
 
 const {
@@ -329,6 +337,7 @@ const handleMultiDelete = async () => {
     const count = selectedMessages.value.length;
     const res = await CusDialog.open({
         title: '批量删除消息',
+        deleteIcon: true,
         content: `选中的 ${count} 条消息将从本设备永久删除，确定删除吗？`,
         status: 'danger',
         showCancel: true,
@@ -475,7 +484,7 @@ const {
     handleDragLeave: handleWrapperDragLeave,
     handleDrop: handleWrapperDrop,
 } = useChatDropZone({
-    disabled: () => !!chatDisableReason.value || isSelecting.value,
+    disabled: () => !!chatDisableReason.value || isSelecting.value || !!chatInputRef.value?.voiceMode,
     onDropFiles: (files) => chatInputRef.value?.insertFiles(files),
 });
 

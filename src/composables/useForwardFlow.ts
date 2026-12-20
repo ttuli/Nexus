@@ -161,13 +161,13 @@ export function useForwardFlow(options: UseForwardFlowOptions) {
             const msgCount = pendingForwardMessages.value.length;
             const targetDesc = formatForwardTargetsDesc(payload.targets);
             const confirmContent = forwardMode.value === 'merge'
-                ? `确定将选中的 ${msgCount} 条消息合并转发给${targetDesc}吗？`
+                ? `已选的 ${msgCount} 条消息将合并为一条聊天记录发送。`
                 : msgCount === 1
-                    ? `确定将该消息转发给${targetDesc}吗？`
-                    : `确定将选中的 ${msgCount} 条消息逐条转发给${targetDesc}吗？`;
+                    ? '将发送选中的这条消息。'
+                    : `已选的 ${msgCount} 条消息将逐条发送。`;
 
             const res = await CusDialog.open({
-                title: '确认转发',
+                title: `转发给${targetDesc}？`,
                 content: confirmContent,
                 showCancel: true,
                 confirmText: '确认转发',

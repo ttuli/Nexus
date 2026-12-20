@@ -10,7 +10,10 @@
                 <span class="name">{{ displayName }}</span>
                 <span class="message">
                     <span v-if="hasAtMe" class="at-tag">{{ MENTION_PREVIEW_PREFIX }}</span>
-                    <template v-if="draftPreview">
+                    <template v-if="voiceDraft">
+                        <span class="draft-tag">[语音草稿]</span> {{ formatVoiceTime(Math.round(voiceDraft.duration)) }}
+                    </template>
+                    <template v-else-if="draftPreview">
                         <span class="draft-tag">[草稿]</span> {{ draftPreview }}
                     </template>
                     <template v-else>{{ displayContent }}</template>
@@ -37,6 +40,7 @@ import { getSessionTitle } from '@/src/utils/displayName';
 import { formatSessionTime as formatTime } from '@/src/utils/messageTime';
 import { MENTION_PREVIEW_PREFIX } from '@/src/utils/messageMention';
 import { BellOff } from 'reicon-vue';
+import { formatVoiceTime } from '@/src/utils/voice';
 
 // Props
 interface Props {
@@ -59,6 +63,7 @@ const hasAtMe = computed(() =>
     && Boolean(props.data.has_at_me)
 );
 
+const voiceDraft = computed(() => !props.isActive && sessionStore.voiceDrafts[props.data.session_key || '']);
 const draftPreview = computed(() =>
     !props.isActive ? (sessionStore.drafts[props.data.session_key || '']?.previewText || '') : ''
 );

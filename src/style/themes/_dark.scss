@@ -4,6 +4,10 @@
 $tokens: (
     // Brand Colors
     color-primary: #177ddc,
+    button-primary-bg: color-mix(in srgb, var(--color-primary) 88%, black),
+    button-danger-text: color-mix(in srgb, var(--color-error) 65%, white),
+    voice-wave-rest: color-mix(in srgb, var(--color-primary-light) 76%, transparent),
+    modal-tab-bg: var(--bg-hover),
     color-primary-rgb: (23, 125, 220),
     color-primary-dark: #1890ff,
     color-primary-light: #3c9ae8,

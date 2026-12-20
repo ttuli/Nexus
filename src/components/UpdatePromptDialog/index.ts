@@ -16,6 +16,10 @@ const UpdatePromptDialog = {
             currentVersion: options.currentVersion,
             previousVersion: options.previousVersion,
             releaseNotes: options.releaseNotes,
+            onClosed: () => {
+                render(null, container)
+                container.remove()
+            },
         })
 
         render(vnode, container)
@@ -28,12 +32,7 @@ const UpdatePromptDialog = {
             throw new Error('UpdatePromptDialog component instance not found')
         }
 
-        return instance.open().finally(() => {
-            setTimeout(() => {
-                render(null, container)
-                container.remove()
-            }, 350)
-        })
+        return instance.open()
     },
 }
 

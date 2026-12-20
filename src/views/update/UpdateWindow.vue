@@ -148,11 +148,11 @@ const handleBeforeClose = async (): Promise<boolean> => {
     confirmingClose = true
     try {
         const result = await CusDialog.open({
-            title: '提示',
+            title: '退出更新？',
             content: '更新尚未完成，确定退出吗？',
             status: 'warning',
             showCancel: true,
-            confirmText: '确定',
+            confirmText: '退出更新',
             cancelText: '取消',
         })
         return result === DialogResult.Confirm

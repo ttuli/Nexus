@@ -106,17 +106,17 @@ class SettingService {
 
 
     /**
-     * 将二进制图片数据(Uint8Array)保存为本地文件
-     * @param buffer 图片的二进制数据
+     * 将录音、图片等媒体数据保存为本地文件
+     * @param buffer 媒体的二进制数据
      * @param fileName 可选的文件名
      * @returns 保存的本地绝对路径
      */
-    async saveImageBuffer(buffer: Uint8Array, fileName?: string): Promise<string> {
-        const res = await ipcService.invoke<string>(IpcChannels.SYSTEM_SAVE_IMAGE_BUFFER, { buffer, fileName });
+    async saveMediaBuffer(buffer: Uint8Array, fileName?: string): Promise<string> {
+        const res = await ipcService.invoke<string>(IpcChannels.SYSTEM_SAVE_MEDIA_BUFFER, { buffer, fileName });
         if (res?.success && res.data) {
             return res.data;
         }
-        throw new Error(`[SettingService] 保存二进制图片失败: ${res?.error ?? 'unknown'}`);
+        throw new Error(`[SettingService] 保存媒体失败: ${res?.error ?? 'unknown'}`);
     }
 }
 

@@ -1,4 +1,5 @@
 import { markRaw } from 'vue';
+import type { VoiceDraft } from '@/src/utils/voice';
 import { defineStore } from 'pinia';
 import { ImTypes } from '@shared/types';
 import { SESSION_CONFIG } from '@shared/config/message';
@@ -31,6 +32,7 @@ export const useSessionStore = defineStore('session', {
         currentSessionKey: '', // 唯一的本地 session_key
         /** 按会话隔离的未发送草稿（纯内存，应用退出时统一释放 blob URL） */
         drafts: {} as Record<string, SessionDraft>,
+        voiceDrafts: {} as Record<string, VoiceDraft>,
     }),
     actions: {
         /**
@@ -269,6 +271,7 @@ export const useSessionStore = defineStore('session', {
                 this.sessionList.splice(index, 1);
             }
             this.clearDraft(sessionkey);
+            this.setVoiceDraft(sessionkey, null);
         },
 
         /**
@@ -309,7 +312,14 @@ export const useSessionStore = defineStore('session', {
             }
         },
 
+        // 语音与富文本可同时存在，切换会话时不跟随 takeDraft 消费。
+        setVoiceDraft(sessionKey: string, draft: VoiceDraft | null) {
+            if (draft) this.voiceDrafts[sessionKey] = markRaw(draft);
+            else delete this.voiceDrafts[sessionKey];
+        },
+
         clearAllDrafts() {
+            this.voiceDrafts = {};
             for (const key of Object.keys(this.drafts)) {
                 revokeDraftUrls(this.drafts[key]);
             }

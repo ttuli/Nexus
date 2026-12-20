@@ -11,10 +11,11 @@
         <CusModal
             :visible="previewVisible"
             title="更换背景图"
-            width="440px"
+            width="var(--modal-cover-width)"
             :z-index="1100"
             :close-on-backdrop="false"
             @close="handleModalClose"
+            @closed="cleanupPreview"
         >
             <div class="cover-crop-wrapper">
                 <!-- 固定 8:3 矩形裁剪视口，响应式撑满弹窗宽度 -->
@@ -82,7 +83,6 @@
 
             <template #footer>
                 <CusButton
-                    class="footer-btn"
                     type="normal"
                     :disabled="uploading"
                     :show-icon="false"
@@ -91,7 +91,6 @@
                     取消
                 </CusButton>
                 <CusButton
-                    class="footer-btn"
                     type="primary"
                     :disabled="uploading || (!isAnimated && !cropInitialized)"
                     :loading="uploading"
@@ -142,7 +141,6 @@ const selectedFile = ref<File | null>(null);
 const isAnimated = ref(false);
 const previewUrl = ref('');
 
-const stageSizeFallback = { width: 400, height: 150 };
 const {
     stageSize,
     cropInitialized,
@@ -164,10 +162,8 @@ const {
     maxScaleMultiplier: MAX_SCALE_MULTIPLIER,
     zoomSpeed: 0.08,
     disabled: () => isAnimated.value || uploading.value,
-    fallbackStageSize: stageSizeFallback,
 });
 
-let closeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
 let selectRequestId = 0;
 
 const openPicker = () => {
@@ -212,11 +208,6 @@ const handleFileChange = async (event: Event) => {
         }
     }
 
-    if (closeCleanupTimer !== null) {
-        clearTimeout(closeCleanupTimer);
-        closeCleanupTimer = null;
-    }
-
     if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
     }
@@ -238,20 +229,18 @@ const handleModalClose = () => {
 const closePreview = () => {
     stopDrag();
     previewVisible.value = false;
-    if (closeCleanupTimer !== null) {
-        clearTimeout(closeCleanupTimer);
+};
+
+const cleanupPreview = () => {
+    if (previewVisible.value) return;
+    selectedFile.value = null;
+    isAnimated.value = false;
+    resetForNewImage();
+    if (previewUrl.value) {
+        URL.revokeObjectURL(previewUrl.value);
+        previewUrl.value = '';
     }
-    closeCleanupTimer = setTimeout(() => {
-        closeCleanupTimer = null;
-        selectedFile.value = null;
-        isAnimated.value = false;
-        resetForNewImage();
-        if (previewUrl.value) {
-            URL.revokeObjectURL(previewUrl.value);
-            previewUrl.value = '';
-        }
-        resetInput();
-    }, 300);
+    resetInput();
 };
 
 const confirmUpload = async () => {
@@ -285,6 +274,7 @@ const confirmUpload = async () => {
                 throw new Error('Failed to create canvas 2D context');
             }
 
+            // JPEG 导出时填充透明像素，保持输出与界面主题无关。
             ctx.fillStyle = '#0f172a';
             ctx.fillRect(0, 0, outputWidth, outputHeight);
 
@@ -320,10 +310,6 @@ const confirmUpload = async () => {
 onBeforeUnmount(() => {
     selectRequestId += 1;
     stopDrag();
-    if (closeCleanupTimer !== null) {
-        clearTimeout(closeCleanupTimer);
-        closeCleanupTimer = null;
-    }
     if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
         previewUrl.value = '';
@@ -347,7 +333,7 @@ defineExpose({
 .cover-crop-wrapper {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: $spacing-base;
     user-select: none;
 }
 
@@ -356,8 +342,8 @@ defineExpose({
     aspect-ratio: 8 / 3;
     position: relative;
     overflow: hidden;
-    border-radius: 10px;
-    background: #0f172a;
+    border-radius: var(--radius-md);
+    background: var(--cover-crop-bg);
     cursor: grab;
     touch-action: none;
 
@@ -398,7 +384,7 @@ defineExpose({
         pointer-events: none;
         z-index: 2;
         opacity: 0.45;
-        transition: opacity 0.18s ease;
+        transition: opacity var(--dialog-transition);
 
         &.is-active {
             opacity: 0.85;
@@ -406,8 +392,8 @@ defineExpose({
 
         .grid-line {
             position: absolute;
-            background: rgba(255, 255, 255, 0.35);
-            box-shadow: 0 0 1px rgba(0, 0, 0, 0.35);
+            background: var(--crop-grid-color);
+            box-shadow: var(--crop-grid-shadow);
 
             &.vertical {
                 top: 0;
@@ -452,10 +438,10 @@ defineExpose({
             display: block;
             width: 100%;
             height: 100%;
-            border-radius: 50%;
-            border: 1.5px dashed rgba(255, 255, 255, 0.72);
-            background: rgba(15, 23, 42, 0.25);
-            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+            border-radius: var(--radius-full);
+            border: 1.5px dashed var(--crop-guide-stroke);
+            background: var(--crop-guide-fill);
+            box-shadow: var(--crop-guide-shadow);
             box-sizing: border-box;
         }
     }
@@ -464,7 +450,7 @@ defineExpose({
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        border: 1px solid var(--crop-stage-border);
         pointer-events: none;
         z-index: 4;
     }
@@ -477,9 +463,9 @@ defineExpose({
 
 .processing-bar {
     width: 100%;
-    height: 4px;
+    height: $modal-progress-height;
     background: $bg-disabled;
-    border-radius: 2px;
+    border-radius: var(--radius-full);
     overflow: hidden;
 
     .bar {
@@ -487,7 +473,7 @@ defineExpose({
         height: 100%;
         background: $color-primary;
         transform-origin: left;
-        animation: cover-loading 1s infinite linear;
+        animation: cover-loading $loading-cycle infinite linear;
     }
 }
 
@@ -495,17 +481,9 @@ defineExpose({
     text-align: center;
 
     .preview-hint {
-        font-size: 12px;
+        font-size: $font-size-sm;
         color: $color-text-secondary;
     }
-}
-
-.footer-btn {
-    min-width: 80px;
-    width: auto;
-    height: 36px !important;
-    border-radius: 8px !important;
-    font-size: 13.5px !important;
 }
 
 @keyframes cover-loading {

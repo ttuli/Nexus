@@ -37,12 +37,12 @@ export function setupSettingsHandlers(): void {
         }
     });
 
-    // 保存二进制图片到本地缓存
-    ipcMain.handle(IpcChannels.SYSTEM_SAVE_IMAGE_BUFFER, (_event, { buffer, fileName }: { buffer: Uint8Array, fileName?: string }) => {
+    // 保存渲染进程生成的图片或录音到当前用户私有缓存
+    ipcMain.handle(IpcChannels.SYSTEM_SAVE_MEDIA_BUFFER, (_event, { buffer, fileName }: { buffer: Uint8Array, fileName?: string }) => {
         try {
-            return { success: true, data: fileCacheManager.saveImageBuffer(buffer, fileName) };
+            return { success: true, data: fileCacheManager.saveMediaBuffer(buffer, fileName) };
         } catch (error: any) {
-            console.error('[SettingsHandler] Save image buffer error:', error);
+            console.error('[SettingsHandler] Save media buffer error:', error);
             return { success: false, error: error.message };
         }
     });

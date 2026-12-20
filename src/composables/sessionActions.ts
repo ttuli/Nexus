@@ -56,11 +56,11 @@ export async function clearSessionMessages(
     onSuccess?: () => void,
 ): Promise<boolean> {
     const res = await CusDialog.open({
-        title: '提示',
-        content: '确定要清除本地的聊天记录吗？这不会影响其他设备的数据。',
-        showCancel: true,
-        confirmText: '确定',
-        cancelText: '取消',
+        title: '清除本地聊天记录？',
+        content: '仅清除本设备上的聊天记录，其他设备的数据不受影响。',
+        status: 'danger',
+        deleteIcon: true,
+        confirmText: '清除记录',
     });
 
     if (res !== DialogResult.Confirm) return false;

@@ -9,6 +9,11 @@ import { ipcService } from './ipcService';
 import { toRaw } from 'vue';
 
 class MessageService {
+    async markVoicePlayed(sessionKey: string, msgId: string): Promise<void> {
+        const result = await ipcService.invoke(IpcChannels.MSG_VOICE_PLAYED, sessionKey, msgId);
+        if (!result.success) console.warn('[MessageService] markVoicePlayed failed:', result.error);
+    }
+
     /**
      * 保存单条消息到 SQLite (纯数据库写入，无 UI/Store 副作用)
      */

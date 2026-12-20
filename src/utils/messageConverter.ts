@@ -439,7 +439,7 @@ export function getLastContent(
             break;
         case ImTypes.MessageType.CHAT_AUDIO:
         case ImTypes.MessageType.GROUP_AUDIO:
-            content = '[音频]';
+            content = '[语音]';
             break;
         case ImTypes.MessageType.CHAT_CALL:
             // 与气泡文案同源，保证会话预览与聊天内容一致

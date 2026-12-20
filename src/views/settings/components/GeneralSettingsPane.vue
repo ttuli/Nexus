@@ -274,6 +274,7 @@ const handleClearAllChatMessages = async () => {
 
     const confirmRes = await CusDialog.open({
         title: '清空全部聊天记录',
+        deleteIcon: true,
         content: '确定要清空当前账号在本地缓存的全部聊天消息吗？会话列表与置顶/免打扰设置将保留，后续点开会话仍可从云端拉取历史消息。',
         status: 'danger',
         showCancel: true,
