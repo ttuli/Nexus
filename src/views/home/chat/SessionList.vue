@@ -1,9 +1,14 @@
 <template>
     <div class="chat-list">
         <div class="scroll-container scroll-bar-thin">
-            <SessionCard v-for="chat in filteredSessionList" :key="chat.session_id || chat.session_key" :data="chat"
+            <SessionCard v-for="chat in filteredSessionList" :key="chat.session_key || chat.session_id" :data="chat"
                  :isActive="currentSessionKey === chat.session_key" @click="navigateToChat(chat.session_key)"
                  @mousedown.left="prefetchSessionOnIntent(chat.session_key)"
+                 :draggable="!isFiltering && !!chat.session_key"
+                 :class="dropTarget?.key === chat.session_key && dropTarget.edge"
+                 @dragstart="startDrag($event, chat)" @dragend="endDrag"
+                 @dragenter="dragOver($event, chat)" @dragover="dragOver($event, chat)"
+                 @dragleave="leaveCard($event, chat)" @drop="dropSession($event, chat)"
                  @contextmenu.prevent="handleSessionContextMenu($event, chat)" />
             <div v-if="filteredSessionList.length === 0" class="empty-state">
                  <span>{{ isFiltering ? '没有找到相关聊天' : '暂无聊天' }}</span>
@@ -14,7 +19,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { onMounted, onActivated, computed } from 'vue';
+import { onMounted, onActivated, onDeactivated, computed, shallowRef, watch } from 'vue';
 
 defineOptions({ name: 'SessionList' });
 import { useSessionStore } from '@/src/store/session';
@@ -43,6 +48,56 @@ const { handleSessionContextMenu } = useSessionContextMenu();
 
 const normalizedKeyword = computed(() => props.searchKeyword.trim().toLowerCase());
 const isFiltering = computed(() => normalizedKeyword.value.length > 0);
+
+const dragging = shallowRef<ImTypes.Session>();
+const dropTarget = shallowRef<{ key: string; edge: 'drop-before' | 'drop-after' }>();
+
+function endDrag() {
+    dragging.value = undefined;
+    dropTarget.value = undefined;
+}
+
+function startDrag(event: DragEvent, chat: ImTypes.Session) {
+    if (isFiltering.value || !chat.session_key || !event.dataTransfer) {
+        event.preventDefault();
+        return;
+    }
+    dragging.value = chat;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-nexus-session', 'move');
+}
+
+function dragOver(event: DragEvent, chat: ImTypes.Session) {
+    const source = dragging.value;
+    if (!source || isFiltering.value || !chat.session_key || source === chat || source.is_top !== chat.is_top) {
+        dropTarget.value = undefined;
+        return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const edge = event.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after';
+    if (dropTarget.value?.key !== chat.session_key || dropTarget.value.edge !== edge) {
+        dropTarget.value = { key: chat.session_key, edge };
+    }
+}
+
+function leaveCard(event: DragEvent, chat: ImTypes.Session) {
+    if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
+    if (dropTarget.value?.key === chat.session_key) dropTarget.value = undefined;
+}
+
+function dropSession(event: DragEvent, chat: ImTypes.Session) {
+    const target = dropTarget.value;
+    if (dragging.value && !isFiltering.value && target?.key === chat.session_key) {
+        event.preventDefault();
+        sessionStore.moveSession(dragging.value.session_key, target.key, target.edge === 'drop-after');
+    }
+    endDrag();
+}
+
+watch(isFiltering, endDrag);
+onDeactivated(endDrag);
 
 const matchesSession = (chat: ImTypes.Session, kw: string) => {
     const targetId = extractTargetIdFromSessionId(chat.session_key || '', userStore.getUserID());
@@ -94,6 +149,14 @@ onActivated(() => {
     .scroll-container {
         flex: 1;
         overflow-y: auto;
+    }
+
+    .drop-before {
+        box-shadow: inset 0 $spacing-xxs $color-primary;
+    }
+
+    .drop-after {
+        box-shadow: inset 0 (-$spacing-xxs) $color-primary;
     }
 
     .empty-state {

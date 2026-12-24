@@ -8,6 +8,7 @@ import {
 } from '@shared/types/chatMessage';
 import { toSeq } from '@shared/utils/seq';
 import { getLastContent, isSystemNotificationMessage } from './messageConverter';
+import { isStickerMessage, stickerPayload } from './messageSticker';
 
 const MAX_QUOTE_SUMMARY_LEN = 100;
 
@@ -40,7 +41,9 @@ export function buildQuotePayload(
         summary,
     };
 
-    if (
+    if (isStickerMessage(msg)) {
+        payload.sticker = stickerPayload(msg.sticker);
+    } else if (
         msg.type === ImTypes.MessageType.CHAT_IMAGE
         || msg.type === ImTypes.MessageType.GROUP_IMAGE
     ) {
@@ -82,6 +85,8 @@ export function parseQuoteFromMessage(msg: IChatMessage): QuotePayload | null {
             senderName: typeof parsed.senderName === 'string' ? parsed.senderName : '',
             type: Number(parsed.type) as ImTypes.MessageType,
             summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+            sticker: parsed.type === ImTypes.MessageType.CHAT_STICKER || parsed.type === ImTypes.MessageType.GROUP_STICKER
+                ? stickerPayload(parsed.sticker) : undefined,
             thumbUrl: typeof parsed.thumbUrl === 'string' && parsed.thumbUrl ? parsed.thumbUrl : undefined,
         };
     } catch {

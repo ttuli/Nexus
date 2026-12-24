@@ -117,6 +117,9 @@
 import { computed, ref, watch } from 'vue';
 import RichEditor from './components/RichEditor.vue';
 import { useEmojiPicker } from '@/src/composables/useEmojiPicker';
+import { useStickerStore } from '@/src/store/sticker';
+import { resolveSticker } from '@/src/services/stickerService';
+import type { StickerItem } from '@shared/types/sticker';
 import { ElMessage } from 'element-plus';
 import { Smileys, Image, Document, History, Mic, Trash, Send } from 'reicon-vue';
 import { VOICE_CONFIG } from '@shared/config/message';
@@ -148,6 +151,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (e: 'send', payload: TextWithMentionsPayload): void;
+    (e: 'sendSticker', sticker: StickerItem): void;
     (e: 'sendImage', file: File): void;
     (e: 'sendFile', file: File): void;
     (e: 'sendAudio', draft: VoiceDraft): void;
@@ -158,6 +162,7 @@ const emit = defineEmits<{
 
 const quoteThumbUrl = computed(() => {
     const q = props.quote;
+    if (q?.sticker) return resolveSticker(q.sticker)?.preview || '';
     if (!q?.thumbUrl) return '';
     const isVideo = q.type === ImTypes.MessageType.CHAT_VIDEO || q.type === ImTypes.MessageType.GROUP_VIDEO;
     return toResourceUrl(q.thumbUrl, {
@@ -192,6 +197,7 @@ function startVoice() {
 
 // 表情选择（全局单例弹层 + composable，避免首次点击卡顿）
 const emojiBtnRef = ref<HTMLElement | null>(null);
+const stickerStore = useStickerStore();
 const { toggleEmojiPicker, closeEmojiPicker } = useEmojiPicker({
     triggerEl: emojiBtnRef,
     id: 'chat-input',
@@ -199,10 +205,16 @@ const { toggleEmojiPicker, closeEmojiPicker } = useEmojiPicker({
         richEditorRef.value?.insertText(emoji);
         richEditorRef.value?.focus();
     },
+    onSelectSticker: (sticker) => {
+        if (props.disableReason || props.selecting || voiceMode.value) return;
+        emit('sendSticker', sticker);
+        stickerStore.remember(sticker);
+        richEditorRef.value?.focus();
+    },
 });
 
 watch(
-    () => props.disableReason,
+    () => props.disableReason || props.selecting,
     (reason) => {
         if (reason) {
             closeEmojiPicker();

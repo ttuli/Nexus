@@ -25,11 +25,17 @@
 
         <!-- 底部状态与操作区（直接置于背景之上） -->
         <div class="footer-dock">
-            <!-- 下载与安装准备进度：上方左右分别为状态文案与百分比，下方为进度条 -->
+            <!-- 下载时，百分比与速度并排，已下载量和总大小靠右 -->
             <div v-if="showProgress" class="download-progress">
                 <div class="progress-header">
-                    <span class="progress-label">{{ progressLabel }}</span>
-                    <span class="progress-percent">{{ displayPercent }}%</span>
+                    <span>{{ progressLabel }}</span>
+                    <span class="progress-values">
+                        <span class="progress-percent">{{ displayPercent }}%</span>
+                        <span v-if="downloadProgress">{{ formatFileSize(downloadProgress.bytesPerSecond) }}/s</span>
+                    </span>
+                    <span v-if="downloadProgress" class="progress-size">
+                        {{ formatFileSize(downloadProgress.transferred) }} / {{ hasTotal ? formatFileSize(downloadProgress.total) : '—' }}
+                    </span>
                 </div>
                 <div class="progress-bar-bg">
                     <div
@@ -52,15 +58,8 @@
                 <span class="error-inline scroll-bar-thin">{{ state?.error || '连接更新服务器失败，请稍后重试' }}</span>
             </div>
 
-            <!-- 操作按钮 -->
-            <div
-                v-if="actions.length"
-                class="actions"
-                :class="{
-                    stacked: actions.length >= 3,
-                    'is-single-subtle': actions.length === 1 && (phase === 'downloading' || phase === 'checking'),
-                }"
-            >
+            <!-- 仅在更新失败时显示操作按钮 -->
+            <div v-if="actions.length" class="actions" :class="{ stacked: actions.length >= 3 }">
                 <CusButton
                     v-for="action in actions"
                     :key="action.label"
@@ -71,7 +70,7 @@
                     @click="action.run"
                 >
                     <span class="btn-inner">
-                        <component :is="action.icon" v-if="action.icon" class="btn-icon" />
+                        <component :is="action.icon" class="btn-icon" />
                         <span>{{ action.label }}</span>
                     </span>
                 </CusButton>
@@ -99,6 +98,7 @@ import updateBgDark from '@/src/assets/background/update-bg-dark.png'
 import CusDialog, { DialogResult } from '@/src/components/CusDialog'
 import { isDarkTheme } from '@/src/composables/useTheme'
 import { updateService } from '@/src/services'
+import { formatFileSize } from '@/src/utils/fileFormat'
 import { signalWindowReady } from '@/src/utils/window'
 import { publicUrl } from '@/src/utils/resourceUrl'
 import { APP_CONSTANTS, APP_ICON } from '@shared/config/constants'
@@ -107,7 +107,7 @@ import type { UpdatePhase, UpdateState } from '@shared/types'
 interface Action {
     label: string
     primary?: boolean
-    icon?: Component
+    icon: Component
     run: () => void
 }
 
@@ -117,11 +117,11 @@ const state = ref<UpdateState | null>(null)
 
 // 状态还没拉到时按「检查中」展示
 const phase = computed<UpdatePhase>(() => state.value?.phase ?? 'checking')
-const isForced = computed(() => state.value?.mode === 'forced')
 const isErrorPhase = computed(() => phase.value === 'error' || phase.value === 'install-failed')
 
-const hasTotal = computed(() => (state.value?.progress?.total ?? 0) > 0)
-const percent = computed(() => Math.min(100, Math.max(0, Math.floor(state.value?.progress?.percent ?? 0))))
+const downloadProgress = computed(() => phase.value === 'downloading' ? state.value?.progress : undefined)
+const hasTotal = computed(() => (downloadProgress.value?.total ?? 0) > 0)
+const percent = computed(() => Math.min(100, Math.max(0, Math.floor(downloadProgress.value?.percent ?? 0))))
 const showProgress = computed(
     () => phase.value === 'downloading' || phase.value === 'downloaded' || phase.value === 'installing',
 )
@@ -161,30 +161,17 @@ const handleBeforeClose = async (): Promise<boolean> => {
     }
 }
 
-const confirmAndClose = async () => {
-    if (await handleBeforeClose()) {
-        close()
-    }
-}
-
 /**
- * 各阶段可用的操作，主操作排第一。
+ * 更新失败后的操作，主操作排第一。
  * 两种模式进入更新窗口前均已关闭其他窗口，关闭本窗口即退出应用。
  */
 const actions = computed<Action[]>(() => {
     const s = state.value
-    if (!s) return []
+    if (!s || !isErrorPhase.value) return []
     const exitAction: Action = { label: '退出应用', icon: Logout, run: close }
     const downloadPage: Action[] = s.hasDownloadPage ? [{ label: '前往官网下载', icon: Globe, run: openDownloadPage }] : []
 
     switch (s.phase) {
-        case 'checking':
-        case 'downloading':
-            // 强制更新没有「取消」：取消等于退出，标题栏关闭即可
-            return isForced.value ? [] : [{ label: '取消更新', run: () => void confirmAndClose() }]
-        case 'downloaded':
-        case 'installing':
-            return []
         case 'error':
             return [
                 { label: '重试更新', primary: true, icon: Refresh, run: () => updateService.retry() },
@@ -388,23 +375,30 @@ onUnmounted(() => {
 
         .progress-header {
             display: flex;
-            align-items: center;
+            align-items: baseline;
             justify-content: space-between;
+            flex-wrap: wrap;
+            gap: $spacing-xs $spacing-sm;
             width: 100%;
+            font-size: $font-size-compact;
+            font-weight: $font-weight-medium;
+            font-variant-numeric: tabular-nums;
+            color: $color-text-secondary;
+            white-space: nowrap;
 
-            .progress-label {
-                font-size: 12.5px;
-                font-weight: 500;
-                color: $color-text-secondary;
-                white-space: nowrap;
+            .progress-values {
+                display: inline-flex;
+                align-items: baseline;
+                gap: $spacing-sm;
             }
 
             .progress-percent {
-                font-size: 12.5px;
-                font-weight: 600;
-                font-variant-numeric: tabular-nums;
+                font-weight: $font-weight-semibold;
                 color: $color-primary;
-                white-space: nowrap;
+            }
+
+            .progress-size {
+                margin-left: auto;
             }
         }
 
@@ -497,19 +491,6 @@ onUnmounted(() => {
             width: auto;
             height: 34px;
             font-size: 13px;
-        }
-
-        &.is-single-subtle {
-            justify-content: center;
-
-            .action {
-                flex: 0 0 auto;
-                width: auto;
-                min-width: 112px;
-                height: 30px;
-                padding: 0 18px;
-                font-size: 12.5px;
-            }
         }
 
         // 3 个及以上按钮：主操作占满第一行，其余次按钮在第二行等宽排列

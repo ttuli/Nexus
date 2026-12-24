@@ -6,3 +6,4 @@ export * from './update';
 export * from './websocket';
 export * from './storage';
 export * from './message';
+export * from './sticker';

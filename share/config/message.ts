@@ -4,6 +4,7 @@ import { MessageType } from '@shared/types/proto';
 /** 历史消息窗口的类型筛选映射（单聊 + 群聊） */
 export const HISTORY_CATEGORY_TYPES: Record<HistoryMessageCategory, readonly MessageType[]> = {
     text: [MessageType.CHAT_TEXT, MessageType.GROUP_TEXT],
+    sticker: [MessageType.CHAT_STICKER, MessageType.GROUP_STICKER],
     call: [MessageType.CHAT_CALL],
     image: [MessageType.CHAT_IMAGE, MessageType.GROUP_IMAGE],
     file: [MessageType.CHAT_FILE, MessageType.GROUP_FILE],
@@ -34,7 +35,7 @@ export const VOICE_CONFIG = {
 export const MESSAGE_FILTER_CONFIG = {
     historyCategoryTypes: HISTORY_CATEGORY_TYPES,
     /** 关键词匹配正文字段（$.content）的消息类型 */
-    keywordContentTypes: HISTORY_CATEGORY_TYPES.text,
+    keywordContentTypes: [...HISTORY_CATEGORY_TYPES.text, ...HISTORY_CATEGORY_TYPES.sticker],
     /** 关键词匹配文件名字段（$.fileName）的消息类型 */
     keywordFileNameTypes: [
         ...HISTORY_CATEGORY_TYPES.file,
@@ -122,6 +123,14 @@ export const EMOJI_UI_CONFIG = {
     pickerFontSizePx: 22,
     /** 表情选择器内单个格子的宽高（px） */
     pickerCellSizePx: 32,
+    /** 包含顶部说明和底部分组栏的面板尺寸。 */
+    pickerHeightPx: 384,
+    pickerWidthPx: 336,
+    /** 面板随可用空间缩小，预留窗口边距和触发按钮间距。 */
+    pickerViewportPaddingPx: 8,
+    pickerAnchorGapPx: 10,
+    /** 滚动停止后再恢复悬停预览，避免途经的动图同时加载。 */
+    pickerScrollIdleMs: 120,
 } as const;
 
 /** 群聊 @ 提及配置 */

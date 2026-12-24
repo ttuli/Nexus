@@ -1,12 +1,13 @@
 import { toRaw } from 'vue';
 import { getHistory, getSession, getUserActiveSessions, getUserSessions, markSessionRead, recallMessage as recallMessageApi, updateSession as updateSessionApi } from '@/src/apis/message';
-import { ApiTypes, ImTypes, PartialExcept, ResourceType, UpdateAction } from '@shared/types';
+import { ApiTypes, ImTypes, ResourceType, UpdateAction } from '@shared/types';
 import { MessageStatus, MessageType, MessageExtraKey } from '@shared/types/proto';
 import { ForwardSnapshotItem, IChatMessage, ILocalForwardMessage, ILocalSystemMessage } from '@shared/types/chatMessage';
 import { toSeq, seqPositive, seqLt, seqGt, seqCompare, seqPlusOne, seqMax } from '@shared/utils/seq';
 
 import { convertNotificationToChatMessage } from '@/src/utils/messageConverter';
 import { normalizeAtList } from '@/src/utils/messageMention';
+import { stickerFields } from '@/src/utils/messageSticker';
 import { judgeSessionType, toServerSessionType } from '@/src/utils/sessionUtils';
 import { useSessionStore } from '@/src/store/session';
 import type { HistoryPage } from '@/src/store/message';
@@ -20,6 +21,27 @@ export interface RecallEvent {
     msgId: string;
     sessionId: string;
     recallTime: number;
+}
+
+interface HistoryBatch {
+    messages: IChatMessage[];
+    /** 服务端原始页边界，包含不渲染成消息行的撤回通知。 */
+    count: number;
+    maxSeq: string;
+}
+
+export interface OfflineMessages {
+    messages: IChatMessage[];
+    recalls: RecallEvent[];
+    maxSeq: string;
+}
+
+interface HistoryRange {
+    startSeq?: string;
+    endSeq?: string;
+    sessionId?: string;
+    /** 仅当首屏已有缺口时，允许用本会话最后一条已确认消息的 session_id 校验。 */
+    recovery?: { sessionId: string; expectedSeq: string };
 }
 
 class ChatService {
@@ -94,6 +116,19 @@ class ChatService {
                 type,
                 content: message.content || '',
                 atList,
+            };
+        }
+
+        if (type === MessageType.CHAT_STICKER || type === MessageType.GROUP_STICKER) {
+            return {
+                ...common,
+                type,
+                ...stickerFields({
+                    packId: this.extraStr(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_PACK_ID) ?? '',
+                    id: this.extraStr(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_ID) ?? '',
+                    version: this.extraNum(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_VERSION),
+                    name: this.extraStr(extra, MessageExtraKey.MESSAGE_EXTRA_KEY_NAME) ?? '',
+                }),
             };
         }
 
@@ -332,39 +367,52 @@ class ChatService {
     private async fetchHistoryFromApi(
         sessionKey: string,
         pageSize: number,
-        range?: { startSeq?: string; endSeq?: string },
+        range?: HistoryRange,
         notifyCollector?: ImTypes.GroupNotification[],
         recallCollector?: RecallEvent[],
-    ): Promise<IChatMessage[]> {
-        const serverSessionId = await this.resolveServerSessionId(sessionKey);
-        if (!serverSessionId) return [];
+    ): Promise<HistoryBatch> {
+        const serverSessionId = range?.sessionId || await this.resolveServerSessionId(sessionKey);
+        if (!serverSessionId) return { messages: [], count: 0, maxSeq: '0' };
 
         const startSeq = range?.startSeq && seqPositive(range.startSeq) ? toSeq(range.startSeq) : '-1';
         const endSeq = range?.endSeq && seqPositive(range.endSeq) ? toSeq(range.endSeq) : '-1';
 
-        const params: PartialExcept<ApiTypes.message.GetHistoryReq, 'session_id'> = {
-            session_id: serverSessionId,
-            limit: pageSize,
-            start_seq: startSeq,
-            end_seq: endSeq,
+        const request = async (sessionId: string) => {
+            const resp = await getHistory({
+                session_id: sessionId, limit: pageSize, start_seq: startSeq, end_seq: endSeq,
+            });
+            return Array.isArray(resp.data?.list) ? resp.data.list : [];
         };
-
-        const resp = await getHistory(params);
-        const list: ApiTypes.message.Message[] = Array.isArray(resp.data?.list) ? resp.data.list : [];
-        let messages = list
-            .map((item: ApiTypes.message.Message) => this.mapApiMessage(item, notifyCollector, recallCollector))
-            .filter((item: IChatMessage | null): item is IChatMessage => item !== null);
-
+        const recovery = range?.recovery;
+        const canRetry = recovery && recovery.sessionId !== serverSessionId;
+        let list = await request(serverSessionId).catch(error => {
+            if (!canRetry) throw error;
+            return [];
+        });
+        // 旧版可能把新摘要记在过期 ID 上。只有另一 ID 确实能取回目标序号，才切换。
+        let recovered = false;
+        if (canRetry && !list.some(row => !seqLt(row.seq, recovery.expectedSeq))) {
+            const alternate = await request(recovery.sessionId);
+            if (alternate.every(row => row.session_id === recovery.sessionId)
+                && alternate.some(row => !seqLt(row.seq, recovery.expectedSeq))) {
+                list = alternate;
+                recovered = true;
+            }
+        }
         const hasStart = startSeq !== '-1';
         const hasEnd = endSeq !== '-1';
         if (hasStart || hasEnd) {
-            messages = messages.filter((item) => {
+            list = list.filter((item) => {
                 if (!seqPositive(item.seq)) return true;
                 if (hasStart && seqLt(item.seq, startSeq)) return false;
                 if (hasEnd && seqGt(item.seq, endSeq)) return false;
                 return true;
             });
         }
+
+        const messages = list
+            .map(item => this.mapApiMessage(item, notifyCollector, recallCollector))
+            .filter((item): item is IChatMessage => item !== null);
 
         messages.sort((a, b) => {
             if (seqPositive(a.seq) && seqPositive(b.seq)) {
@@ -387,7 +435,17 @@ class ChatService {
             await messageService.saveMessages(messages);
         }
 
-        return messages;
+        if (recovered && recovery) {
+            const store = useSessionStore();
+            const current = store.getSession(sessionKey);
+            if (current?.session_id === serverSessionId && current.max_seq === recovery.expectedSeq) {
+                const updated = store.upsertSession({
+                    session_key: sessionKey, session_id: recovery.sessionId, max_seq: recovery.expectedSeq,
+                });
+                if (updated) void sessionService.saveMany([toRaw(updated)]);
+            }
+        }
+        return { messages, count: list.length, maxSeq: list.reduce((max, row) => seqMax(max, row.seq), '0') };
     }
 
     /**
@@ -405,13 +463,15 @@ class ChatService {
         pageSize: number = 50,
         maxPages: number = 20,
         signal?: AbortSignal,
-    ): Promise<{ messages: IChatMessage[]; recalls: RecallEvent[] }> {
-        if (!sessionKey) return { messages: [], recalls: [] };
+        sessionId?: string,
+    ): Promise<OfflineMessages> {
+        if (!sessionKey) return { messages: [], recalls: [], maxSeq: '0' };
         // 本地无任何记录时不做全量回放，只取最新一页（更早历史由用户翻页按需拉取）。
         // 此路径不应用群操作/撤回副作用：无法判定页内事件是否早已处理过（如清库重装），
         // 且页内被撤回的原消息本就携带服务端已更新的 RECALLED 状态，落库即正确。
         if (!seqPositive(afterSeq)) {
-            return { messages: await this.fetchHistoryFromApi(sessionKey, pageSize), recalls: [] };
+            const { messages, maxSeq } = await this.fetchHistoryFromApi(sessionKey, pageSize, { sessionId });
+            return { messages, recalls: [], maxSeq };
         }
 
         // 严格增量补拉（seq > 本地最大值）拉到的事件必然未处理过，
@@ -424,16 +484,13 @@ class ChatService {
             if (signal?.aborted) break;
             // startSeq 有界 + endSeq 无界 → 服务端按 seq ASC 返回
             const batch = await this.fetchHistoryFromApi(sessionKey, pageSize, {
+                sessionId,
                 startSeq: seqPlusOne(cursor),
             }, groupNotifications, recalls);
-            if (batch.length === 0) break;
-            all.push(...batch);
-
-            const lastSeq = batch.reduce((acc, m) => (seqGt(m.seq, acc) ? toSeq(m.seq) : acc), cursor);
-            if (!seqGt(lastSeq, cursor)) break; // 防御：无进展则退出
-            cursor = lastSeq;
-
-            if (batch.length < pageSize) break;
+            if (!seqGt(batch.maxSeq, cursor)) break;
+            all.push(...batch.messages);
+            cursor = batch.maxSeq;
+            if (batch.count < pageSize) break;
         }
 
         if (groupNotifications.length > 0 && !signal?.aborted) {
@@ -449,7 +506,7 @@ class ChatService {
                 );
             }
         }
-        return { messages: all, recalls };
+        return { messages: all, recalls, maxSeq: cursor };
     }
 
     /**
@@ -474,13 +531,17 @@ class ChatService {
         // 而是看本地这一页是否已抵达应有边界——首屏时本地最新一条是否已对齐会话 max_seq
         // （max_seq 由调用方 store 传入，本服务不反向依赖 store）。
         const isFirstPage = beforeSeq === undefined;
-        const newestLocalSeq = local.length > 0 ? local[local.length - 1].seq : undefined;
+        const newestLocal = [...local].reverse().find(msg => seqPositive(msg.seq));
+        const newestLocalSeq = newestLocal?.seq;
         // 首屏本地已含最新消息（末条 seq ≥ 会话 max_seq）
         const localHasNewest = isFirstPage && newestLocalSeq !== undefined && seqPositive(sessionMaxSeq)
             && !seqLt(newestLocalSeq, sessionMaxSeq);
         // 首屏本地落后于服务端最新（顶部有缺口，需补新消息）
         const topGap = isFirstPage && seqPositive(sessionMaxSeq)
             && (newestLocalSeq === undefined || seqLt(newestLocalSeq, sessionMaxSeq));
+        const recovery = topGap && newestLocal?.sessionId && newestLocal.sessionKey === sessionKey
+            ? { sessionId: newestLocal.sessionId, expectedSeq: toSeq(sessionMaxSeq) }
+            : undefined;
 
         // 本地够用：拿到整页（更早的留给下次翻页/后台补），或首屏已含最新消息
         const localSufficient = local.length >= pageSize || (local.length > 0 && localHasNewest);
@@ -490,20 +551,12 @@ class ChatService {
             const windowComplete = local.length >= pageSize && !topGap;
             return windowComplete
                 ? { messages: local }
-                : { messages: local, reconcile: this.reconcileHistory(sessionKey, beforeSeq, pageSize) };
+                : { messages: local, reconcile: this.reconcileHistory(sessionKey, beforeSeq, pageSize, recovery) };
         }
 
         // 本地为空 / 不足且未对齐边界：同步补一页兜底（否则首屏空白或漏消息）
-        // beforeSeq 有值：endSeq = beforeSeq - 1（含）；无值（首次加载）：无界（后端取最新）
-        const endSeq = beforeSeq && seqPositive(beforeSeq)
-            ? (BigInt(toSeq(beforeSeq)) - 1n).toString()
-            : undefined;
-        const apiMessages = await this.fetchHistoryFromApi(sessionKey, pageSize, { endSeq });
-        if (apiMessages.length > 0) {
-            // 重新从本地查一次（混合本地 unconfirmed 消息并正确排序）
-            return { messages: await messageService.getLocalHistoryMessages(sessionKey, beforeSeq, pageSize) };
-        }
-        return { messages: local };
+        const fresh = await this.reconcileHistory(sessionKey, beforeSeq, pageSize, recovery);
+        return { messages: fresh.length ? fresh : local };
     }
 
     /**
@@ -528,8 +581,8 @@ class ChatService {
 
         try {
             // startSeq 有界 + endSeq 无界 → 服务端按 seq ASC 返回；fetchHistoryFromApi 内已落库
-            const apiMessages = await this.fetchHistoryFromApi(sessionKey, pageSize, { startSeq: seqPlusOne(afterSeq) });
-            if (apiMessages.length === 0) return local;
+            const { messages } = await this.fetchHistoryFromApi(sessionKey, pageSize, { startSeq: seqPlusOne(afterSeq) });
+            if (messages.length === 0) return local;
             return await messageService.getLocalMessagesAfter(sessionKey, afterSeq, pageSize);
         } catch (e) {
             console.error(`[ChatService] fetch newer messages for ${sessionKey} failed:`, e);
@@ -538,21 +591,21 @@ class ChatService {
     }
 
     /**
-     * 后台补齐历史缺口（纯 I/O）：拉取远端同一窗口 → 落库（fetchHistoryFromApi 内已写 SQLite）→
-     * 返回补齐后的本地页。不触碰 store：并入由调用方（message store）负责。
+     * 补齐历史缺口：拉取远端同一窗口并落库，重新读取本地页以保留未确认消息和本地删除状态。
      * best-effort，失败仅记日志，返回空数组。
      */
     private async reconcileHistory(
         sessionKey: string,
         beforeSeq: string | undefined,
         pageSize: number,
+        recovery?: HistoryRange['recovery'],
     ): Promise<IChatMessage[]> {
         try {
             const endSeq = beforeSeq && seqPositive(beforeSeq)
                 ? (BigInt(toSeq(beforeSeq)) - 1n).toString()
                 : undefined;
-            const apiMessages = await this.fetchHistoryFromApi(sessionKey, pageSize, { endSeq });
-            if (apiMessages.length === 0) return [];
+            const { messages } = await this.fetchHistoryFromApi(sessionKey, pageSize, { endSeq, recovery });
+            if (messages.length === 0) return [];
             return await messageService.getLocalHistoryMessages(sessionKey, beforeSeq, pageSize);
         } catch (e) {
             console.error(`[ChatService] reconcile history for ${sessionKey} failed:`, e);

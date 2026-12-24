@@ -4,6 +4,7 @@ import { IChatMessage } from '@shared/types/chatMessage';
 import { ImTypes } from '@shared/types';
 import { SESSION_CONFIG } from '@shared/config/message';
 import { seqPositive, toSeq, seqCompare, seqGt } from '@shared/utils/seq';
+import { isWarmupMessagesCacheable } from '@shared/utils/sessionWarmup';
 
 /**
  * 追踪在途发送消息的 clientId → sessionKey 映射（非响应式）。
@@ -99,6 +100,11 @@ export const useMessageStore = defineStore('message', {
         restoreMessagesFromCache(sessionKey: string): boolean {
             const cached = this.sessionMessageCache.get(sessionKey);
             if (!cached) return false;
+            // 缓存写入后离线同步可能已推进会话序号，命中旧页会跳过首屏回源。
+            if (!isWarmupMessagesCacheable(cached.messages, useSessionStore().getSession(sessionKey)?.max_seq)) {
+                this.sessionMessageCache.delete(sessionKey);
+                return false;
+            }
             // 刷新 LRU 顺序
             this.sessionMessageCache.delete(sessionKey);
             this.sessionMessageCache.set(sessionKey, cached);
@@ -446,7 +452,10 @@ export const useMessageStore = defineStore('message', {
                     return [];
                 }
 
-                if (moreMessages.length > 0) {
+                if (moreMessages.length > 0 && !oldestConfirmedSeq && this.messages.length > 0) {
+                    // 首屏查询期间离线补拉或实时推送可能已经追加了同一条消息。
+                    this.mergeHistoryMessages(sessionKey, moreMessages);
+                } else if (moreMessages.length > 0) {
                     this.messages = [...moreMessages, ...this.messages];
                     const cached = this.sessionMessageCache.get(sessionKey);
                     if (cached) cached.messages = this.messages;

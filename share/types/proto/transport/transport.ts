@@ -63,6 +63,8 @@ export enum MessageType {
   CHAT_CUSTOM = 107,
   /** CHAT_FORWARD - 合并转发聊天记录 */
   CHAT_FORWARD = 108,
+  /** CHAT_STICKER - 单聊贴纸 */
+  CHAT_STICKER = 109,
   /** GROUP_TEXT - 群聊消息 200-299 */
   GROUP_TEXT = 200,
   /** GROUP_IMAGE - 群图片消息 */
@@ -77,6 +79,8 @@ export enum MessageType {
   GROUP_NOTICE = 205,
   /** GROUP_FORWARD - 群合并转发聊天记录 */
   GROUP_FORWARD = 206,
+  /** GROUP_STICKER - 群聊贴纸 */
+  GROUP_STICKER = 207,
   /** MSG_ACK - 消息状态 300-399 */
   MSG_ACK = 300,
   /** MSG_PERSIST_ACK - 消息持久化确认 */
@@ -170,6 +174,9 @@ export function messageTypeFromJSON(object: any): MessageType {
     case 108:
     case "CHAT_FORWARD":
       return MessageType.CHAT_FORWARD;
+    case 109:
+    case "CHAT_STICKER":
+      return MessageType.CHAT_STICKER;
     case 200:
     case "GROUP_TEXT":
       return MessageType.GROUP_TEXT;
@@ -191,6 +198,9 @@ export function messageTypeFromJSON(object: any): MessageType {
     case 206:
     case "GROUP_FORWARD":
       return MessageType.GROUP_FORWARD;
+    case 207:
+    case "GROUP_STICKER":
+      return MessageType.GROUP_STICKER;
     case 300:
     case "MSG_ACK":
       return MessageType.MSG_ACK;
@@ -301,6 +311,8 @@ export function messageTypeToJSON(object: MessageType): string {
       return "CHAT_CUSTOM";
     case MessageType.CHAT_FORWARD:
       return "CHAT_FORWARD";
+    case MessageType.CHAT_STICKER:
+      return "CHAT_STICKER";
     case MessageType.GROUP_TEXT:
       return "GROUP_TEXT";
     case MessageType.GROUP_IMAGE:
@@ -315,6 +327,8 @@ export function messageTypeToJSON(object: MessageType): string {
       return "GROUP_NOTICE";
     case MessageType.GROUP_FORWARD:
       return "GROUP_FORWARD";
+    case MessageType.GROUP_STICKER:
+      return "GROUP_STICKER";
     case MessageType.MSG_ACK:
       return "MSG_ACK";
     case MessageType.MSG_PERSIST_ACK:

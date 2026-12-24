@@ -12,20 +12,35 @@
                 role="dialog"
                 aria-modal="false"
                 aria-label="选择表情"
-                @scroll.passive="handleScroll"
                 @click.stop
+                @mousedown.prevent
             >
-                <div class="emoji-list" :class="{ 'is-scrolling': isScrolling }">
-                    <span
-                        v-for="(emoji, index) in emojiList"
-                        :key="index"
-                        class="emoji-item"
-                        @mousedown.prevent
-                        @click="selectEmoji(emoji)"
-                    >
-                        {{ emoji }}
-                    </span>
+                <header class="picker-title">
+                    <strong>{{ isEmoji ? 'Emoji' : currentPack?.name || '最近使用' }}</strong>
+                </header>
+                <div ref="scrollRef" class="picker-scroll" @scroll.passive="handleScroll">
+                    <div v-show="isEmoji" class="emoji-list" :class="{ 'is-scrolling': isScrolling }">
+                        <button v-for="(emoji, index) in emojiList" :key="index" type="button"
+                            class="emoji-item" @click="selectEmoji(emoji)">
+                            {{ emoji }}
+                        </button>
+                    </div>
+                    <StickerGrid v-if="!isEmoji && (visible || isClosing)" :stickers="stickers"
+                        :playing="visible && !isScrolling" @select="selectSticker" />
                 </div>
+                <nav v-if="showTabs" class="picker-tabs" aria-label="表情分类">
+                    <button type="button" :aria-pressed="tab === 'recent'" @click="tab = 'recent'">
+                        <History class="app-icon app-icon--sm" />最近
+                    </button>
+                    <button type="button" :aria-pressed="isEmoji" @click="tab = 'emoji'">
+                        <Smileys class="app-icon app-icon--sm" />Emoji
+                    </button>
+                    <button v-for="pack in stickerPacks" :key="pack.id" type="button"
+                        :aria-pressed="currentPack === pack" :title="pack.name" @click="tab = 'pack:' + pack.id">
+                        <img :src="pack.cover" alt="" draggable="false" />
+                        <span>{{ pack.name }}</span>
+                    </button>
+                </nav>
             </div>
         </div>
     </Teleport>
@@ -33,32 +48,29 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { History, Smileys } from 'reicon-vue';
+import { EMOJI_UI_CONFIG } from '@shared/config/message';
+import { stickerPacks } from '@/src/services/stickerService';
+import { useStickerStore } from '@/src/store/sticker';
+import StickerGrid from './StickerGrid.vue';
 import {
     clearEmojiPickerDisplayState,
     emojiPicker,
     emojiPickerState,
     selectEmoji,
+    selectSticker,
 } from './index';
 
 const { visible, anchorRect, triggerEl, openSeq } = emojiPickerState;
 
-const PICKER_HEIGHT = 260;
-const VIEWPORT_PADDING = 8;
-const ANCHOR_GAP = 10;
-
-// 估算初始宽度，仅用于定位防溢出（与 CSS calc(cell * 8 + 6 * 7 + 34) 对齐）
-const getEstimatedPickerWidth = (): number => {
-    if (typeof document !== 'undefined') {
-        const raw = getComputedStyle(document.documentElement)
-            .getPropertyValue('--emoji-picker-cell-size')
-            .trim();
-        const cellSize = Number.parseFloat(raw);
-        if (Number.isFinite(cellSize) && cellSize > 0) {
-            return cellSize * 8 + 6 * 7 + 34;
-        }
-    }
-    return 32 * 8 + 6 * 7 + 34;
-};
+const store = useStickerStore();
+const tab = ref('emoji');
+const showTabs = ref(false);
+const isEmoji = computed(() => tab.value === 'emoji');
+const currentPack = computed(() => stickerPacks.find(pack => 'pack:' + pack.id === tab.value));
+const stickers = computed(() => currentPack.value?.stickers ?? store.recent);
+const scrollRef = ref<HTMLElement>();
+const { pickerViewportPaddingPx: VIEWPORT_PADDING, pickerAnchorGapPx: ANCHOR_GAP } = EMOJI_UI_CONFIG;
 
 // A lightweight list of frequently used emojis
 const emojiList = [
@@ -93,14 +105,16 @@ let isUnmounted = false;
 const positionStyle = computed(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1000;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const pickerW = pickerRef.value?.offsetWidth || getEstimatedPickerWidth();
-    const pickerH = pickerRef.value?.offsetHeight || PICKER_HEIGHT;
+    const pickerW = Math.min(EMOJI_UI_CONFIG.pickerWidthPx, vw - 2 * VIEWPORT_PADDING);
+    const maxHeight = Math.min(EMOJI_UI_CONFIG.pickerHeightPx, vh - 2 * VIEWPORT_PADDING);
     const rect = anchorRect.value;
 
     if (!rect) {
         return {
+            width: pickerW + 'px',
+            height: maxHeight + 'px',
             left: `${Math.round(Math.max(VIEWPORT_PADDING, (vw - pickerW) / 2))}px`,
-            top: `${Math.round(Math.max(VIEWPORT_PADDING, (vh - pickerH) / 2))}px`,
+            top: `${Math.round(Math.max(VIEWPORT_PADDING, (vh - maxHeight) / 2))}px`,
             transformOrigin: 'center center',
         };
     }
@@ -110,8 +124,12 @@ const positionStyle = computed(() => {
         Math.max(VIEWPORT_PADDING, vw - pickerW - VIEWPORT_PADDING),
     );
 
-    const canPlaceAbove = rect.top - ANCHOR_GAP - pickerH >= VIEWPORT_PADDING;
-    const rawTop = canPlaceAbove
+    // 矮窗口和拉高的输入区可能两侧都放不下完整面板，选择空间大的一侧滚动展示。
+    const above = rect.top - ANCHOR_GAP - VIEWPORT_PADDING;
+    const below = vh - rect.bottom - ANCHOR_GAP - VIEWPORT_PADDING;
+    const placeAbove = above >= maxHeight || above >= below;
+    const pickerH = Math.min(maxHeight, Math.max(above, below));
+    const rawTop = placeAbove
         ? rect.top - ANCHOR_GAP - pickerH
         : rect.bottom + ANCHOR_GAP;
     const top = Math.min(
@@ -125,6 +143,8 @@ const positionStyle = computed(() => {
     const originY = anchorCenterY - top;
 
     return {
+        width: pickerW + 'px',
+        height: pickerH + 'px',
         left: `${Math.round(left)}px`,
         top: `${Math.round(top)}px`,
         transformOrigin: `${Math.round(originX)}px ${Math.round(originY)}px`,
@@ -146,7 +166,7 @@ const handleScroll = () => {
     scrollTimer = setTimeout(() => {
         isScrolling.value = false;
         scrollTimer = null;
-    }, 120);
+    }, EMOJI_UI_CONFIG.pickerScrollIdleMs);
 };
 
 const handleOutsideAction = (event: Event) => {
@@ -165,6 +185,12 @@ const handleKeydown = (event: KeyboardEvent) => {
     }
 };
 
+const handleResize = () => {
+    const trigger = triggerEl.value;
+    if (trigger) anchorRect.value = trigger.getBoundingClientRect();
+    else emojiPicker.close();
+};
+
 const addOutsideListeners = () => {
     if (listenersAttached) return;
     listenersAttached = true;
@@ -173,6 +199,7 @@ const addOutsideListeners = () => {
     window.addEventListener('wheel', handleOutsideAction, { capture: true, passive: true });
     window.addEventListener('contextmenu', handleOutsideAction, true);
     window.addEventListener('keydown', handleKeydown, true);
+    window.addEventListener('resize', handleResize);
 };
 
 const removeOutsideListeners = () => {
@@ -183,6 +210,7 @@ const removeOutsideListeners = () => {
     window.removeEventListener('wheel', handleOutsideAction, true);
     window.removeEventListener('contextmenu', handleOutsideAction, true);
     window.removeEventListener('keydown', handleKeydown, true);
+    window.removeEventListener('resize', handleResize);
 };
 
 const cancelActiveAnimation = () => {
@@ -211,10 +239,15 @@ const cancelWarmup = () => {
 };
 
 const resetScroll = () => {
-    if (pickerRef.value && pickerRef.value.scrollTop !== 0) {
-        pickerRef.value.scrollTop = 0;
-    }
+    if (scrollRef.value) scrollRef.value.scrollTop = 0;
 };
+
+watch(tab, resetScroll);
+watch(openSeq, () => {
+    // 关闭时回调先清空，保留当前分类直到离场完成。
+    showTabs.value = !!emojiPickerState.onSelectSticker.value && stickerPacks.length > 0;
+    if (!showTabs.value) tab.value = 'emoji';
+});
 
 const playEnterAnimation = () => {
     cancelActiveAnimation();
@@ -365,30 +398,95 @@ onBeforeUnmount(() => {
 
 .emoji-picker-container {
     position: fixed;
-    background: $bg-card;
-    border-radius: 8px;
-    padding: 12px;
-    width: calc(var(--emoji-picker-cell-size, 32px) * 8 + 6px * 7 + 34px);
-    height: 260px;
+    display: flex;
+    flex-direction: column;
+    color: $color-text-primary;
+    background: var(--surface-default);
+    border-radius: var(--radius-lg);
     box-sizing: border-box;
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-card);
     border: 1px solid $color-border;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
     contain: layout style paint;
     -webkit-app-region: no-drag;
     opacity: 0;
     // 关闭空闲态不保留 translate3d / will-change，避免常驻未释放的超大 Emoji 滚动 GPU 瓦片
     transform: scale(0.86);
 
+    button {
+        background: transparent;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        color: inherit;
+        &:focus-visible { outline: $spacing-xxs solid $color-primary; }
+    }
+}
+
+.picker-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: $spacing-base $spacing-md $spacing-sm;
+    gap: $spacing-sm;
+    font-size: $font-size-sm;
+    color: $color-text-secondary;
+
+    strong {
+        @include ellipsis;
+        font-weight: $font-weight-semibold;
+        color: $color-text-title;
+        font-size: $font-size-compact;
+    }
+    span { flex: none; }
+}
+
+.picker-tabs {
+    flex: none;
+    display: flex;
+    gap: $spacing-xs;
+    padding: $spacing-tight $spacing-base;
+    border-top: 1px solid $color-border-divider;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+
+    button {
+        flex: none;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: $spacing-xs;
+        padding: 0 $spacing-compact;
+        height: $spacing-xl;
+        max-width: 50%;
+        font-size: $font-size-sm;
+        border-radius: var(--radius-md);
+        &:hover { background: $bg-hover; }
+        &[aria-pressed="true"] {
+            background: $color-primary-bg;
+            color: $color-text-title;
+            box-shadow: inset 0 (-$spacing-xxs) $color-primary;
+            font-weight: $font-weight-semibold;
+        }
+        img { width: $icon-size-lg; height: $icon-size-lg; }
+        span { @include ellipsis; }
+    }
+}
+
+.picker-scroll {
+    flex: 1;
+    padding: $spacing-xs $spacing-base $spacing-base;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
     /* Custom lightweight scrollbar */
     &::-webkit-scrollbar {
-        width: 6px;
+        width: $spacing-tight;
     }
 
     &::-webkit-scrollbar-thumb {
         background-color: var(--border-divider);
-        border-radius: 3px;
+        border-radius: var(--radius-full);
 
         &:hover {
             background-color: var(--text-secondary);
@@ -397,8 +495,9 @@ onBeforeUnmount(() => {
 
     .emoji-list {
         display: grid;
-        grid-template-columns: repeat(8, var(--emoji-picker-cell-size, 32px));
-        gap: 6px;
+        grid-template-columns: repeat(auto-fit, var(--emoji-picker-cell-size));
+        justify-content: space-between;
+        gap: $spacing-tight;
 
         &.is-scrolling {
             pointer-events: none;
@@ -409,11 +508,11 @@ onBeforeUnmount(() => {
             align-items: center;
             justify-content: center;
             font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-            font-size: var(--emoji-picker-font-size, 22px);
+            font-size: var(--emoji-picker-font-size);
             line-height: 1;
-            width: var(--emoji-picker-cell-size, 32px);
-            height: var(--emoji-picker-cell-size, 32px);
-            border-radius: 6px;
+            width: var(--emoji-picker-cell-size);
+            height: var(--emoji-picker-cell-size);
+            border-radius: var(--radius-md);
             cursor: pointer;
             user-select: none;
 

@@ -5,13 +5,15 @@
 
 import {
     ImTypes, IChatMessage,
-    ILocalTextMessage, ILocalImageMessage,
+    ILocalTextMessage, ILocalImageMessage, ILocalStickerMessage,
     ILocalVideoMessage, ILocalAudioMessage, ILocalFileMessage, ILocalForwardMessage,
     ForwardSnapshotItem,
 } from '@shared/types';
 import { getWsMessageVersion } from '@shared/config/websocket';
 import { ulid } from 'ulid';
 import { extractTargetIdFromSessionId } from './sessionUtils';
+import type { StickerDetails } from '@shared/types/sticker';
+import { stickerFields } from './messageSticker';
 
 // ─── Content type definitions ────────────────────────────────────────────────
 
@@ -92,6 +94,7 @@ function buildBase(
 
     const isGroupMsg = [
         ImTypes.MessageType.GROUP_TEXT,
+        ImTypes.MessageType.GROUP_STICKER,
         ImTypes.MessageType.GROUP_IMAGE,
         ImTypes.MessageType.GROUP_VIDEO,
         ImTypes.MessageType.GROUP_FILE,
@@ -203,6 +206,31 @@ export function buildTextWsMessage(
     const localMsg: ILocalTextMessage = { ...commonFields, type, content, atList: normalizedAtList };
     const msg = buildTextWsPayload(localMsg, sessionId, sessionKey, sessionType, meId);
     return { msg, clientId, localMsg };
+}
+
+export function buildStickerLocalMsg(
+    sticker: StickerDetails,
+    sessionId: string,
+    sessionKey: string,
+    sessionType: ImTypes.SessionType,
+    meId: number,
+    ext?: Record<string, string>,
+): ILocalStickerMessage {
+    const type = sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP
+        ? ImTypes.MessageType.GROUP_STICKER : ImTypes.MessageType.CHAT_STICKER;
+    const { commonFields } = buildBase(type, sessionKey, sessionId, meId, undefined, ext);
+    return { ...commonFields, type, ...stickerFields(sticker) };
+}
+
+function buildStickerWsPayload(
+    localMsg: ILocalStickerMessage, sessionId: string, sessionKey: string, meId: number,
+): ImTypes.WSMessage {
+    const { baseMsg, wsMsg } = buildBase(localMsg.type, sessionKey, sessionId, meId, localMsg.clientId, localMsg.ext);
+    const { packId, id, version, name } = localMsg.sticker;
+    wsMsg.payload = ImTypes.StickerMessage.encode({
+        base: baseMsg, pack_id: packId, sticker_id: id, version, name,
+    }).finish();
+    return wsMsg;
 }
 
 /**
@@ -533,6 +561,9 @@ export function buildWsPayloadFromLocalMsg(
         case ImTypes.MessageType.CHAT_TEXT:
         case ImTypes.MessageType.GROUP_TEXT:
             return buildTextWsPayload(localMsg, sessionId, sessionKey, sessionType, meId);
+        case ImTypes.MessageType.CHAT_STICKER:
+        case ImTypes.MessageType.GROUP_STICKER:
+            return buildStickerWsPayload(localMsg, sessionId, sessionKey, meId);
         case ImTypes.MessageType.CHAT_IMAGE:
         case ImTypes.MessageType.GROUP_IMAGE:
             return buildImageWsPayload(localMsg, localMsg.url, sessionId, sessionKey, sessionType, meId);

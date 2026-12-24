@@ -2,6 +2,7 @@ import { ref, shallowRef } from 'vue';
 import { contextMenu } from '@/src/components/ContextMenu';
 import { userProfilePopover } from '@/src/components/UserProfilePopover';
 import type { EmojiPickerOpenOptions } from './types';
+import type { StickerItem } from '@shared/types/sticker';
 
 export type { EmojiPickerOpenOptions } from './types';
 
@@ -12,6 +13,7 @@ export const emojiPickerState = {
     id: ref<string | null>(null),
     openSeq: ref(0),
     onSelect: shallowRef<((emoji: string) => void) | undefined>(undefined),
+    onSelectSticker: shallowRef<EmojiPickerOpenOptions['onSelectSticker']>(),
     onClose: shallowRef<(() => void) | undefined>(undefined),
 };
 
@@ -19,6 +21,12 @@ export function selectEmoji(emoji: string): void {
     const onSelect = emojiPickerState.onSelect.value;
     emojiPicker.close();
     onSelect?.(emoji);
+}
+
+export function selectSticker(sticker: StickerItem): void {
+    const callback = emojiPickerState.onSelectSticker.value;
+    emojiPicker.close();
+    callback?.(sticker);
 }
 
 export function clearEmojiPickerDisplayState(): void {
@@ -42,6 +50,7 @@ export const emojiPicker = {
         emojiPickerState.triggerEl.value = options.triggerEl ?? null;
         emojiPickerState.id.value = options.id ?? null;
         emojiPickerState.onSelect.value = options.onSelect;
+        emojiPickerState.onSelectSticker.value = options.onSelectSticker;
         emojiPickerState.onClose.value = options.onClose;
         emojiPickerState.openSeq.value += 1;
         emojiPickerState.visible.value = true;
@@ -64,6 +73,7 @@ export const emojiPicker = {
         emojiPickerState.id.value = null;
         emojiPickerState.triggerEl.value = null;
         emojiPickerState.onSelect.value = undefined;
+        emojiPickerState.onSelectSticker.value = undefined;
         emojiPickerState.onClose.value = undefined;
         // 保留 anchorRect 至离场动画结束，避免退场淡出期间面板跳回视口中央
         prevClose?.();

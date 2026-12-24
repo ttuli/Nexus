@@ -4,7 +4,7 @@ import { defineStore } from 'pinia';
 import { ImTypes } from '@shared/types';
 import { SESSION_CONFIG } from '@shared/config/message';
 import { judgeSessionType } from '@/src/utils/sessionUtils';
-import { seqMax, toSeq } from '@shared/utils/seq';
+import { seqGt, seqLt, seqMax, seqPositive, toSeq } from '@shared/utils/seq';
 
 export type LocalSession = ImTypes.Session & {
     is_in_list?: number;
@@ -25,6 +25,21 @@ const revokeDraftUrls = (draft?: SessionDraft | null) => {
         URL.revokeObjectURL(img.url);
     }
 };
+
+/** 新会话、普通会话的新消息和置顶状态切换只移动该会话，保留其余会话的相对顺序。 */
+function moveToSectionStart(list: LocalSession[], chat: LocalSession) {
+    const from = list.indexOf(chat);
+    if (from !== -1) list.splice(from, 1);
+    const to = chat.is_top === 2 ? 0 : list.findIndex(item => item.is_top !== 2);
+    list.splice(to === -1 ? list.length : to, 0, chat);
+}
+
+/** 本地设置和服务端同步共用分区规则，重复同步同一状态时不移动。 */
+function updateSessionPosition(list: LocalSession[], chat: LocalSession, isTop?: number, hasNewMessage = false) {
+    const pinChanged = !!isTop && isTop !== chat.is_top;
+    if (isTop) chat.is_top = isTop;
+    if (pinChanged || (hasNewMessage && chat.is_top !== 2)) moveToSectionStart(list, chat);
+}
 
 export const useSessionStore = defineStore('session', {
     state: () => ({
@@ -62,7 +77,7 @@ export const useSessionStore = defineStore('session', {
                 : judgeSessionType(sessionKey)
 
             // 优先通过 session_id，其次通过 session_key 检索本地已存在的会话
-            let existing = this.sessionList.find(
+            const existing = this.sessionList.find(
                 c => (sessionId && c.session_id === sessionId) ||
                     (sessionKey && c.session_key === sessionKey)
             );
@@ -70,8 +85,15 @@ export const useSessionStore = defineStore('session', {
             let sessionToUpdate: LocalSession;
 
             if (existing) {
-                // 如果存在，回填缺少的 ID
-                if (sessionId && !existing.session_id) {
+                // 仅更新游标的 ACK 和重连时重复下发的会话都不应覆盖手动顺序。
+                const hasNewMessage = sessionObj.update_time !== undefined && (
+                    seqPositive(sessionObj.max_seq)
+                        ? seqGt(sessionObj.max_seq, existing.max_seq)
+                        : sessionObj.update_time > existing.last_message_time
+                );
+                // 同一 session_key 的服务端 ID 可能已变化，旧回执不能把它改回去。
+                if (sessionId && (!existing.session_id || (seqPositive(sessionObj.max_seq)
+                    && !seqLt(sessionObj.max_seq, existing.max_seq)))) {
                     existing.session_id = sessionId;
                 }
                 if (sessionKey && !existing.session_key) {
@@ -91,13 +113,11 @@ export const useSessionStore = defineStore('session', {
                 }
                 if (sessionObj.last_content !== undefined) existing.last_content = sessionObj.last_content;
                 if (sessionObj.last_sender !== undefined) existing.last_sender = sessionObj.last_sender;
-                if (sessionObj.is_top !== undefined) existing.is_top = sessionObj.is_top;
                 if (sessionObj.is_disturb !== undefined) existing.is_disturb = sessionObj.is_disturb;
                 if (sessionObj.has_at_me !== undefined) existing.has_at_me = sessionObj.has_at_me ? 1 : 0;
 
+                updateSessionPosition(this.sessionList, existing, sessionObj.is_top, hasNewMessage);
                 sessionToUpdate = existing;
-                // 当已存在会话的时间或内容更新时，重新排序以确保会话列表顺序正确
-                this.sortSessionList();
             } else {
                 if (!sessionKey && !sessionId) return null; // 无法创建
 
@@ -118,8 +138,7 @@ export const useSessionStore = defineStore('session', {
                     is_in_list: 1, // 服务端推送的活动会话默认加入列表
                     has_at_me: sessionObj.has_at_me ? 1 : 0,
                 };
-                this.sessionList.unshift(newChat);
-                this.sortSessionList();
+                moveToSectionStart(this.sessionList, newChat);
 
                 // 超过最大数量时，移除最后一个
                 if (this.sessionList.length > SESSION_CONFIG.maxSessionListCount) {
@@ -142,46 +161,15 @@ export const useSessionStore = defineStore('session', {
         },
 
         /**
-         * 添加或置顶聊天（纯内存操作）
-         * 如果已存在则移到第一位，如果不存在则添加到第一位
+         * 新建或移至普通会话首位，已置顶的会话保持原位。
          */
         addOrPinToTop(sessionKey: string) {
             if (sessionKey === '') return;
-            const type = judgeSessionType(sessionKey)
-
             const existing = this.getSession(sessionKey);
-
-            if (existing) {
-                // 已存在，确保其在活跃列表中且置顶/移至头部
-                const existingIndex = this.sessionList.findIndex(c => c === existing);
-                if (existingIndex !== -1) {
-                    const [item] = this.sessionList.splice(existingIndex, 1);
-                    this.sessionList.unshift(item);
-                }
-            } else {
-                // 添加新聊天
-                const newChat: ImTypes.Session & { is_in_list?: number } = {
-                    max_seq: '0',
-                    last_sender: 0,
-                    type,
-                    session_id: '',
-                    session_key: sessionKey,
-                    last_content: '',
-                    last_message_time: Date.now(),
-                    unread_count: 0,
-                    create_time: Date.now(),
-                    update_time: Date.now(),
-                    is_top: 1,
-                    is_disturb: 1,
-                    is_in_list: 1, // 新添加的聊天默认在列表中
-                };
-                this.sessionList.unshift(newChat);
-                this.sortSessionList();
-
-                // 超过最大数量时，移除最后一个
-                if (this.sessionList.length > SESSION_CONFIG.maxSessionListCount) {
-                    this.sessionList.pop();
-                }
+            if (!existing) {
+                this.upsertSession({ session_key: sessionKey });
+            } else if (existing.is_top !== 2) {
+                moveToSectionStart(this.sessionList, existing);
             }
         },
 
@@ -195,6 +183,7 @@ export const useSessionStore = defineStore('session', {
                 last_message_time?: number;
                 last_sender?: number;
                 max_seq?: string;
+                isNewMessage?: boolean;
             }
         ): ImTypes.Session | null {
             const chat = this.getSession(sessionKey);
@@ -203,13 +192,13 @@ export const useSessionStore = defineStore('session', {
                 if (patch.last_sender !== undefined) chat.last_sender = patch.last_sender;
                 // last_message_time 单调不回退：点击会话重算摘要时，最后一条消息的
                 // sendTime（群通知为 op_time）可能早于收到时记录的服务端投递时间戳。
-                // 若在此回退，会话会在列表中下沉，且落库时触发 sessionStore SQL 的
+                // 若在此回退，落库时会触发 sessionStore SQL 的
                 // last_message_time 门控，导致 last_content / last_sender 无法写入。
                 if (patch.last_message_time !== undefined) {
                     chat.last_message_time = Math.max(chat.last_message_time || 0, patch.last_message_time);
                 }
                 if (patch.max_seq !== undefined) chat.max_seq = seqMax(chat.max_seq, patch.max_seq);
-                this.sortSessionList();
+                if (patch.isNewMessage && chat.is_top !== 2) moveToSectionStart(this.sessionList, chat);
                 return chat;
             }
             return null
@@ -326,14 +315,29 @@ export const useSessionStore = defineStore('session', {
             this.drafts = {};
         },
 
-        /**
-         * 对聊天列表排序 (置顶在前, 然后按最近消息时间排序)
-         */
-        sortSessionList() {
+        /** 放下时按 key 重新定位，拖动期间可能有新消息或置顶状态变化。 */
+        moveSession(sourceKey: string, targetKey: string, after: boolean) {
+            const list = this.sessionList;
+            const from = list.findIndex(item => item.session_key === sourceKey);
+            const target = list.findIndex(item => item.session_key === targetKey);
+            if (from < 0 || target < 0 || from === target || list[from].is_top !== list[target].is_top) return;
+
+            const insertion = after ? target + 1 : target;
+            const to = from < target ? insertion - 1 : insertion;
+            if (from === to) return;
+            const [source] = list.splice(from, 1);
+            list.splice(to, 0, source);
+        },
+
+        /** 只在加载列表时排序。置顶状态以会话数据为准，未保存过位置的会话按时间排列。 */
+        restoreSessionOrder(keys: string[] = []) {
+            const rank = new Map(keys.map((key, index) => [key, index]));
             this.sessionList.sort((a, b) => {
                 if (a.is_top !== b.is_top) {
                     return a.is_top === 2 ? -1 : 1;
                 }
+                const order = (rank.get(a.session_key) ?? keys.length) - (rank.get(b.session_key) ?? keys.length);
+                if (order) return order;
                 const timeA = a.last_message_time || a.update_time || 0;
                 const timeB = b.last_message_time || b.update_time || 0;
                 return timeB - timeA;
@@ -363,7 +367,7 @@ export const useSessionStore = defineStore('session', {
                         has_at_me: sessionType === ImTypes.SessionType.SESSION_TYPE_GROUP && unreadCount > 0 && Number(c.has_at_me) === 1 ? 1 : 0,
                     };
                 });
-            this.sortSessionList();
+            this.restoreSessionOrder();
         },
 
         /**
@@ -375,9 +379,8 @@ export const useSessionStore = defineStore('session', {
             if (!chat) return null;
             if (isTop === undefined && isDisturb === undefined) return null;
 
-            chat.is_top = isTop ?? chat.is_top;
+            updateSessionPosition(this.sessionList, chat, isTop);
             chat.is_disturb = isDisturb ?? chat.is_disturb;
-            this.sortSessionList();
             return chat;
         },
 
@@ -399,7 +402,7 @@ export const useSessionStore = defineStore('session', {
                     local.has_at_me = 0;
                 }
             }
-            if (meta.is_top) local.is_top = meta.is_top;
+            updateSessionPosition(this.sessionList, local, meta.is_top);
             if (meta.is_disturb) local.is_disturb = meta.is_disturb;
             return local;
         },
@@ -417,7 +420,6 @@ export const useSessionStore = defineStore('session', {
                 session.unread_count = 0;
                 session.has_at_me = 0;
             }
-            this.sortSessionList();
         },
     },
     getters: {

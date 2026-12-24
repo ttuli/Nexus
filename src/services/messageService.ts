@@ -28,9 +28,7 @@ class MessageService {
     async saveMessages(messages: IChatMessage[]): Promise<void> {
         if (messages.length === 0) return;
         const res = await ipcService.invoke(IpcChannels.MSG_SAVE_MANY, messages.map(m => JSON.parse(JSON.stringify(toRaw(m)))));
-        if (!res.success) {
-            console.error('[MessageService] saveMessages failed:', res.error);
-        }
+        if (!res.success) throw new Error(res.error ?? `IPC call failed: ${IpcChannels.MSG_SAVE_MANY}`);
     }
 
     /**

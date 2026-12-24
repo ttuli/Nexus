@@ -3,7 +3,9 @@
  * 供 view / composable / listener 共用——listener 无组件上下文，不适合走 hook，
  * 故与 useChatPage 等 hook 型 composable 不同，这里直接导出函数。
  */
+import { toRaw } from 'vue';
 import { useSessionStore } from '@/src/store/session';
+import { sessionService } from '@/src/services/sessionService';
 import { useMessageStore } from '@/src/store/message';
 import { chatService } from '@/src/services/chatService';
 import { messageService } from '@/src/services';
@@ -34,6 +36,8 @@ export async function updateSessionOptions(
 ): Promise<void> {
     const updated = useSessionStore().setSessionOptions(sessionKey, isTop, isDisturb);
     if (!updated) return;
+    // 下次启动先从 SQLite 恢复分区，避免服务端同步前按旧的置顶状态重排。
+    void sessionService.saveMany([toRaw(updated)]);
     await chatService.updateSessionOptions(
         // 优先真实雪花 session_id；首次本地会话尚无 id 时置空，服务端按 session_key 解析/创建
         updated.session_id || '',

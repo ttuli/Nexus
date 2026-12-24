@@ -1,4 +1,5 @@
 import { MessageType, MessageStatus, AtInfo, GroupOperationType } from './proto';
+import type { StickerDetails, StickerPayload } from './sticker';
 
 /** BaseMessage.ext 中承载消息引用快照的键名 */
 export const MESSAGE_EXT_QUOTE_KEY = 'reply';
@@ -19,6 +20,8 @@ export interface QuotePayload {
     summary: string;
     /** 图片/视频缩略图地址（可选，供引用卡片展示小图） */
     thumbUrl?: string;
+    /** 引用贴纸时仅带标识，在接收端查找静态预览。 */
+    sticker?: StickerPayload;
 }
 
 /**
@@ -49,6 +52,13 @@ export interface ILocalTextMessage extends ILocalMessageBase {
     type: MessageType.CHAT_TEXT | MessageType.GROUP_TEXT;
     content: string;
     atList?: AtInfo[];
+}
+
+/** content 仅用于会话摘要、关键词检索与缺失资源时的显示。 */
+export interface ILocalStickerMessage extends ILocalMessageBase {
+    type: MessageType.CHAT_STICKER | MessageType.GROUP_STICKER;
+    sticker: StickerDetails;
+    content: string;
 }
 
 /**
@@ -178,6 +188,7 @@ export interface ILocalForwardMessage extends ILocalMessageBase {
  */
 export type IChatMessage =
     | ILocalTextMessage
+    | ILocalStickerMessage
     | ILocalImageMessage
     | ILocalVideoMessage
     | ILocalAudioMessage
@@ -190,7 +201,7 @@ export type IChatMessage =
 /**
  * 历史消息窗口的类型筛选，语音消息与通话记录分开。
  */
-export type HistoryMessageCategory = 'text' | 'call' | 'image' | 'file' | 'video' | 'audio';
+export type HistoryMessageCategory = 'text' | 'sticker' | 'call' | 'image' | 'file' | 'video' | 'audio';
 
 /**
  * 本地历史消息检索条件（历史消息窗口用，只查本地 SQLite）
@@ -204,7 +215,7 @@ export interface LocalHistoryQuery {
     limit: number;
     /** 只看这一类消息；为空不限类型 */
     category?: HistoryMessageCategory;
-    /** 关键词：匹配文本消息的内容，以及文件、图片、视频的文件名（英文不区分大小写） */
+    /** 关键词：匹配文本正文、贴纸摘要，以及文件、图片、视频的文件名（英文不区分大小写） */
     keyword?: string;
 }
 

@@ -59,6 +59,7 @@
                     :mention-enabled="isGroupSession"
                     :mention-candidates="mentionCandidates"
                     @send="handleSendMessage"
+                    @sendSticker="handleSendSticker"
                     @sendImage="handleSendImage"
                     @sendFile="handleSendFile"
                     @sendAudio="sendAudioMessage"
@@ -140,6 +141,7 @@ import CusDialog from '@/src/components/CusDialog';
 import { DialogResult } from '@/src/components/CusDialog/types';
 import { extractTargetIdFromSessionId } from '@/src/utils/sessionUtils';
 import { serializeQuoteExt } from '@/src/utils/messageQuote';
+import type { StickerItem } from '@shared/types/sticker';
 import { getSessionTitle } from '@/src/utils/displayName';
 import type { TextWithMentionsPayload } from '@/src/utils/messageMention';
 import { openAudioCallWindow } from '@/src/utils/window';
@@ -163,6 +165,7 @@ const { currentSession, currentSessionKey } = storeToRefs(sessionStore);
 const { messages } = storeToRefs(messageStore);
 const {
     sendTextMessage,
+    sendStickerMessage,
     sendAudioMessage,
     savingVoice,
     sendImageMessage,
@@ -489,10 +492,19 @@ const {
 });
 
 // Send / Resend / Actions
-const handleSendMessage = async (payload: TextWithMentionsPayload) => {
+function takeQuoteExt() {
     const ext = quotingMessage.value ? serializeQuoteExt(quotingMessage.value) : undefined;
     quotingMessage.value = null;
-    await sendTextMessage(payload.content, ext, payload.atList);
+    return ext;
+}
+
+const handleSendMessage = async (payload: TextWithMentionsPayload) => {
+    await sendTextMessage(payload.content, takeQuoteExt(), payload.atList);
+};
+
+const handleSendSticker = async (sticker: StickerItem) => {
+    if (!currentSessionKey.value || chatDisableReason.value || isSelecting.value || chatInputRef.value?.voiceMode) return;
+    await sendStickerMessage(sticker, takeQuoteExt());
 };
 
 const handleJumpQuote = async (quote: QuotePayload) => {

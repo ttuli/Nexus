@@ -8,13 +8,13 @@
 import { toRaw } from 'vue';
 import { ImTypes } from '@shared/types';
 import type { IChatMessage } from '@shared/types/chatMessage';
-import { toSeq, seqGt, seqMax } from '@shared/utils/seq';
+import { toSeq, seqGt, seqLt, seqMax } from '@shared/utils/seq';
 import { judgeSessionType } from '@/src/utils/sessionUtils';
 import { useSessionStore } from '@/src/store/session';
 import { useMessageStore } from '@/src/store/message';
 import { useUserStore } from '@/src/store/user';
 import { getOfflineTimestamp } from '@/src/store/init';
-import { chatService } from '@/src/services/chatService';
+import { chatService, type OfflineMessages } from '@/src/services/chatService';
 import { sessionService } from '@/src/services/sessionService';
 import { messageService } from '@/src/services/messageService';
 import { windowService } from '@/src/services/windowService';
@@ -27,10 +27,17 @@ import { warmupSessionsAfterOfflineSync } from './sessionWarmup';
 let syncInFlight = false;
 // 离线同步取消令牌：登出/离开主界面时中止分页拉取序列
 let syncAbort: AbortController | null = null;
+// 中途退出、补拉失败或达到分页上限时，保留原来的离线时间，下次上线继续补齐。
+let syncedUserId = 0;
+
+export function canAdvanceOfflineTimestamp(): boolean {
+    return !!syncedUserId && syncedUserId === useUserStore().getUserID();
+}
 
 export async function syncOfflineActiveSessions(): Promise<void> {
     if (syncInFlight) return;
     syncInFlight = true;
+    syncedUserId = 0;
     const abort = new AbortController();
     syncAbort = abort;
     try {
@@ -57,11 +64,14 @@ async function doSync(signal: AbortSignal): Promise<void> {
 
     // ── 1. 活跃会话 + 离线消息增量补拉 ─────────────────────────────
     const activeSessions = await chatService.fetchActiveSessions(timestamp);
+    // 收到新消息的普通会话会逐个移到首位，先处理较早的消息，保证最新的排在最前。
+    activeSessions.sort((a, b) => a.update_time - b.update_time);
     const updatedSessions: ImTypes.Session[] = [];
     // 记录本次补拉到对方新消息的会话，等阶段 2 同步完 is_disturb / unread_count 后统一决定是否播一次提示音
     const newIncomingSessionKeys = new Set<string>();
     // 记录本次因离线补拉而使旧消息缓存失效的非当前会话，等阶段 2 对齐未读/免打扰后择优补热
     const invalidatedSessionKeys = new Set<string>();
+    let complete = true;
     for (const ss of activeSessions) {
         if (signal.aborted) break;
         if (!ss.session_key) continue;
@@ -70,29 +80,52 @@ async function doSync(signal: AbortSignal): Promise<void> {
         const serverMaxSeq = seqMax(ss.max_seq, ss.actual_seq);
         const hasNewEvents = seqGt(serverMaxSeq, localMaxSeq);
 
+        // 用本次服务端返回的 ID 拉取。正文落库前不推进 max_seq，避免失败后被误判为已同步。
+        let delta: OfflineMessages | undefined;
+        if (hasNewEvents) {
+            try {
+                delta = await chatService.fetchMessagesSince(ss.session_key, localMaxSeq, meId, 50, 20, signal, ss.session_id);
+            } catch (error) {
+                complete = false;
+                console.error(`[OfflineSync] backfill offline messages for ${ss.session_key} failed:`, error);
+                continue;
+            }
+            if (signal.aborted) return;
+            if (seqLt(delta.maxSeq, serverMaxSeq)) complete = false;
+            if (!seqGt(delta.maxSeq, localMaxSeq)) continue;
+        }
+
+        // 拉取期间可能已收到实时消息，不用较旧的离线摘要覆盖它。
+        const currentSeq = sessionStore.getSession(ss.session_key)?.max_seq;
+        const syncedSeq = delta?.maxSeq ?? serverMaxSeq;
+        const hasNewerLocal = seqGt(currentSeq, syncedSeq);
+        const useServerPreview = delta && !hasNewerLocal && !seqLt(syncedSeq, serverMaxSeq);
+        const latestTime = delta && seqLt(syncedSeq, serverMaxSeq)
+            ? delta.messages[delta.messages.length - 1]?.sendTime
+            : ss.update_time;
         const updated = sessionStore.upsertSession({
             session_id: ss.session_id,
             session_key: ss.session_key,
             // 服务端 type 为 model 值(1/2)，与前端枚举(0/1)不同，统一由 session_key 推导
             type: judgeSessionType(ss.session_key),
-            max_seq: serverMaxSeq,
+            max_seq: syncedSeq,
             // 有离线新事件时用服务端摘要作基线（覆盖"仅撤回"等无可展示消息的场景，至少
             // 显示无主语的"撤回了一条消息"）；无新事件则不写，保留本地已渲染好的预览。
             // 下方若补拉到可展示消息，会用它重算成带操作人的文案覆盖此基线。
-            last_content: hasNewEvents ? (ss.last_content || undefined) : undefined,
-            last_sender: hasNewEvents && ss.last_content ? ss.last_sender : undefined,
+            last_content: useServerPreview ? (ss.last_content || undefined) : undefined,
+            last_sender: useServerPreview && ss.last_content ? ss.last_sender : undefined,
             create_time: ss.create_time,
-            update_time: ss.update_time,
+            update_time: hasNewerLocal ? undefined : latestTime,
         });
         if (updated) updatedSessions.push(toRaw(updated) as ImTypes.Session);
 
         // 本地落后于服务端：按 (localMaxSeq, +∞) 分页拉齐离线消息
-        if (hasNewEvents) {
+        if (delta) {
             try {
-                const { messages: missing, recalls } = await chatService.fetchMessagesSince(ss.session_key, localMaxSeq, meId, 50, 20, signal);
+                const { messages: missing, recalls } = delta;
                 if (missing.length > 0) {
                     if (sessionStore.currentSessionKey === ss.session_key) {
-                        missing.forEach(m => messageStore.upsertMessage(m));
+                        messageStore.mergeHistoryMessages(ss.session_key, missing);
                     } else {
                         // 补拉的消息只写了库未进内存，该会话的消息缓存已过期
                         messageStore.invalidateMessageCache(ss.session_key);
@@ -129,20 +162,22 @@ async function doSync(signal: AbortSignal): Promise<void> {
                     const localPage = await messageService.getLocalHistoryMessages(ss.session_key, undefined, 1);
                     newest = localPage[localPage.length - 1];
                 }
-                if (newest) {
+                if (newest && !seqGt(sessionStore.getSession(ss.session_key)?.max_seq, syncedSeq)) {
                     sessionStore.updateSessionSummary(ss.session_key, {
                         last_content: getLastContent(newest, meId, (id) => userStore.getDisplayName(id)),
                         last_sender: isSystemNotificationMessage(newest.type) ? 0 : newest.fromUserId,
                     });
                 }
             } catch (e) {
+                complete = false;
                 console.error(`[OfflineSync] backfill offline messages for ${ss.session_key} failed:`, e);
             }
         }
     }
-    if (updatedSessions.length > 0) {
-        void sessionService.saveMany(updatedSessions);
+    if (updatedSessions.length > 0 && !(await sessionService.saveMany(updatedSessions))) {
+        complete = false;
     }
+    if (complete && !signal.aborted) syncedUserId = meId;
 
     // ── 2. 服务端未读数对齐（按 session_id 匹配本地会话）─────────────
     if (signal.aborted) return;

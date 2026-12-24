@@ -44,6 +44,8 @@ declare module 'vue' {
     ReleaseNotes: typeof import('./src/components/ReleaseNotes.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    StickerGrid: typeof import('./src/components/EmojiPicker/StickerGrid.vue')['default']
+    StickerRenderer: typeof import('./src/components/StickerRenderer.vue')['default']
     TitleBar: typeof import('./src/components/TitleBar.vue')['default']
     UpdatePromptDialog: typeof import('./src/components/UpdatePromptDialog/UpdatePromptDialog.vue')['default']
     UserProfilePopover: typeof import('./src/components/UserProfilePopover/UserProfilePopover.vue')['default']

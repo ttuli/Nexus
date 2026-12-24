@@ -6,7 +6,7 @@
         <div class="search-panel">
             <div class="search-box">
                 <Search class="app-icon app-icon--sm search-icon" />
-                <input ref="searchInputRef" v-model="keywordInput" class="search-input" placeholder="搜索文字或文件名" spellcheck="false"
+                <input ref="searchInputRef" v-model="keywordInput" class="search-input" placeholder="搜索文字、表情或文件名" spellcheck="false"
                     @keydown.enter="applyFilterNow" @keydown.esc="clearKeyword" />
                 <CusTooltip v-if="keywordInput" content="清空" placement="bottom">
                     <span class="clear-btn" @click="clearKeyword">
@@ -107,6 +107,7 @@ const KEYWORD_DEBOUNCE_MS = 300;
 const CATEGORY_TABS: { label: string; value?: HistoryMessageCategory }[] = [
     { label: '全部' },
     { label: '文本', value: 'text' },
+    { label: '表情', value: 'sticker' },
     { label: '通话', value: 'call' },
     { label: '图片', value: 'image' },
     { label: '文件', value: 'file' },

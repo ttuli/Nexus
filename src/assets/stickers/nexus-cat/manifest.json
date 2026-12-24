@@ -1,0 +1,104 @@
+{
+  "id": "nexus-cat",
+  "name": "Nexus 小猫",
+  "version": 1,
+  "cover": "wave-static.webp",
+  "stickers": [
+    {
+      "id": "wave",
+      "name": "你好",
+      "file": "wave.webp",
+      "preview": "wave-static.webp"
+    },
+    {
+      "id": "love",
+      "name": "比心",
+      "file": "love.webp",
+      "preview": "love-static.webp"
+    },
+    {
+      "id": "happy",
+      "name": "哈哈",
+      "file": "happy.webp",
+      "preview": "happy-static.webp"
+    },
+    {
+      "id": "ok",
+      "name": "收到",
+      "file": "ok.webp",
+      "preview": "ok-static.webp"
+    },
+    {
+      "id": "cheer",
+      "name": "加油",
+      "file": "cheer.webp",
+      "preview": "cheer-static.webp"
+    },
+    {
+      "id": "please",
+      "name": "拜托",
+      "file": "please.webp",
+      "preview": "please-static.webp"
+    },
+    {
+      "id": "cry",
+      "name": "大哭",
+      "file": "cry.webp",
+      "preview": "cry-static.webp"
+    },
+    {
+      "id": "shock",
+      "name": "震惊",
+      "file": "shock.webp",
+      "preview": "shock-static.webp"
+    },
+    {
+      "id": "angry",
+      "name": "生气",
+      "file": "angry.webp",
+      "preview": "angry-static.webp"
+    },
+    {
+      "id": "question",
+      "name": "疑惑",
+      "file": "question.webp",
+      "preview": "question-static.webp"
+    },
+    {
+      "id": "coffee",
+      "name": "喝茶",
+      "file": "coffee.webp",
+      "preview": "coffee-static.webp"
+    },
+    {
+      "id": "sleep",
+      "name": "晚安",
+      "file": "sleep.webp",
+      "preview": "sleep-static.webp"
+    },
+    {
+      "id": "fish",
+      "name": "摸鱼",
+      "file": "fish.webp",
+      "preview": "fish-static.webp"
+    },
+    {
+      "id": "cool",
+      "name": "酷",
+      "file": "cool.webp",
+      "preview": "cool-static.webp"
+    },
+    {
+      "id": "kiss",
+      "name": "亲亲",
+      "file": "kiss.webp",
+      "preview": "kiss-static.webp"
+    },
+    {
+      "id": "no",
+      "name": "拒绝",
+      "file": "no.webp",
+      "preview": "no-static.webp"
+    }
+  ]
+}

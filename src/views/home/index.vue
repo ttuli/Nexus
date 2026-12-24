@@ -68,13 +68,14 @@ import GlobalLoading from '@/src/components/GlobalLoading';
 import { useChatNavigation } from '@/src/composables/useChatNavigation';
 import { generateGroupSessionId } from '@/src/utils/sessionUtils';
 import { sessionService } from '@/src/services/sessionService';
-import { syncOfflineActiveSessions, cancelOfflineSync } from '@/src/composables/offlineSync';
+import { syncOfflineActiveSessions, cancelOfflineSync, canAdvanceOfflineTimestamp } from '@/src/composables/offlineSync';
 import {
     hydrateFromStartupWarmup,
     warmupTopSessionsFromLocal,
     clearSessionWarmupState,
 } from '@/src/composables/sessionWarmup';
 import { useUpdatePrompt } from '@/src/composables/useUpdatePrompt';
+import { useSessionOrder } from '@/src/composables/useSessionOrder';
 
 const router = useRouter();
 const route = useRoute();
@@ -82,6 +83,7 @@ const sessionStore = useSessionStore()
 const messageStore = useMessageStore()
 const { navigateToChat } = useChatNavigation();
 useUpdatePrompt();
+useSessionOrder();
 
 const searchKeyword = ref('');
 // 聊天列表与联系人列表切换时清空顶部搜索框；在联系人内点击具体好友/群聊查看详情时不清空
@@ -225,7 +227,7 @@ onUnmounted(() => {
     // storeOfflineTimestamp 记录离线时刻，供下次上线的离线同步作为拉取起点。
     cancelOfflineSync()
     clearSessionWarmupState()
-    storeOfflineTimestamp()
+    if (canAdvanceOfflineTimestamp()) storeOfflineTimestamp()
     sessionStore.clearAllDrafts()
     messageStore.clearMessageCache();
     ipcService.off(IpcChannels.ROUTE_NAVIGATE);

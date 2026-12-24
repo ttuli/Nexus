@@ -19,9 +19,10 @@
                         <span class="send-time">{{ formatTime(item.sendTime) }}</span>
                     </div>
 
+                    <StickerRenderer v-if="stickers[index]" :sticker="stickers[index]" />
                     <!-- 图片 -->
                     <div
-                        v-if="isImageType(item.msgType) && item.mediaUrl"
+                        v-else-if="isImageType(item.msgType) && item.mediaUrl"
                         class="media-box"
                         :style="getMediaStyle(item)"
                         @click="openImage(item)"
@@ -87,6 +88,9 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Play } from 'reicon-vue';
+import StickerRenderer from './StickerRenderer.vue';
+import { resolveSticker } from '@/src/services/stickerService';
+import { forwardedSticker } from '@/src/utils/messageSticker';
 import { CacheOptionType, ImTypes } from '@shared/types';
 import type { ForwardSnapshotItem, ILocalForwardMessage } from '@shared/types/chatMessage';
 import { useUserStore } from '@/src/store/user';
@@ -113,6 +117,7 @@ const downloadedMap = reactive(new Map<number, string>());
 
 const modalTitle = computed(() => props.message?.title || '聊天记录');
 const items = computed(() => props.message?.items || []);
+const stickers = computed(() => items.value.map(item => resolveSticker(forwardedSticker(item))));
 
 watch(() => [props.visible, props.message?.msgId, props.message?.clientId], () => {
     loadingIndex.value = null;

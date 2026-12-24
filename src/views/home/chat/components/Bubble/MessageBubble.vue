@@ -21,10 +21,12 @@
 
             <!-- New wrapper for bubble and status -->
             <div class="bubble-row" :class="{ 'is-self': isSelf, 'has-voice': isAudioMessage }">
-                <div class="bubble" :class="{ 'is-image': isImageMessage, 'is-video': isVideoMessage, 'is-file': isFileMessage, 'is-call': isCallMessage, 'is-forward': isForwardMessage, 'is-recalling': recalling }"
+                <div class="bubble" :class="{ 'is-sticker': !!sticker, 'is-image': isImageMessage, 'is-video': isVideoMessage, 'is-file': isFileMessage, 'is-call': isCallMessage, 'is-forward': isForwardMessage, 'is-recalling': recalling }"
                     @contextmenu.prevent="handleContextMenu">
+                    <StickerRenderer v-if="sticker" :sticker="sticker" />
+
                     <!-- Image Messages -->
-                    <ImageMessageBubble v-if="isImageMessage" :message="(message as ILocalImageMessage)" />
+                    <ImageMessageBubble v-else-if="isImageMessage" :message="(message as ILocalImageMessage)" />
 
                     <!-- Video Messages -->
                     <VideoMessageBubble v-else-if="isVideoMessage" :message="(message as ILocalVideoMessage)" />
@@ -112,6 +114,8 @@ import { useUserStore } from '@/src/store/user';
 import { useMessageStore } from '@/src/store/message';
 import { isRecalling } from '@/src/composables/useChatPage';
 import VoicePlayer from '@/src/components/VoicePlayer.vue';
+import StickerRenderer from '@/src/components/StickerRenderer.vue';
+import { resolveMessageSticker, resolveSticker } from '@/src/services/stickerService';
 import type { ILocalAudioMessage } from '@shared/types/chatMessage';
 import ImageMessageBubble from './ImageMessageBubble.vue';
 import FileMessageBubble from './FileMessageBubble.vue';
@@ -148,6 +152,7 @@ const userStore = useUserStore();
 const messageStore = useMessageStore();
 
 const recalling = computed(() => isRecalling(props.message.msgId));
+const sticker = computed(() => resolveMessageSticker(props.message));
 
 const isPendingSend = computed(() =>
     props.isSelf && (
@@ -242,7 +247,9 @@ const messageContent = computed(() => {
     switch (props.message.type) {
         case MessageType.CHAT_TEXT:
         case MessageType.GROUP_TEXT:
-            return (props.message as ILocalTextMessage).content;
+        case MessageType.CHAT_STICKER:
+        case MessageType.GROUP_STICKER:
+            return props.message.content;
         default:
             return '[未知消息]';
     }
@@ -273,6 +280,7 @@ const quoteSenderName = computed(() => {
 
 const quoteThumbUrl = computed(() => {
     const q = quote.value;
+    if (q?.sticker) return resolveSticker(q.sticker)?.preview || '';
     if (!q?.thumbUrl) return '';
     const isVideo = q.type === MessageType.CHAT_VIDEO || q.type === MessageType.GROUP_VIDEO;
     return toResourceUrl(q.thumbUrl, {
@@ -536,6 +544,7 @@ const handleQuoteClick = () => {
                 }
             }
 
+            &.is-sticker,
             &.is-image,
             &.is-video,
             &.is-file,
@@ -550,7 +559,7 @@ const handleQuoteClick = () => {
             &:hover {
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 
-                &:not(.is-image):not(.is-video):not(.is-file):not(.is-call):not(.is-forward) {
+                &:not(.is-sticker):not(.is-image):not(.is-video):not(.is-file):not(.is-call):not(.is-forward) {
                     filter: brightness(0.93);
                 }
             }

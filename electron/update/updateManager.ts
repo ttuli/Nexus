@@ -104,6 +104,7 @@ export class UpdateManager {
     private downloadToken: CancellationTokenInstance | null = null;
     /** 最近一次的下载进度，更新窗口中途接手后台下载时先显示它 */
     private lastProgress: UpdateProgress | null = null;
+    private speedSample = { at: 0, transferred: 0 };
     /** 后台静默下载进行中：用户中途打开又关掉更新窗口，不取消它 */
     private silentDownloading = false;
     private downloadedFile = '';
@@ -437,12 +438,27 @@ export class UpdateManager {
         return task;
     }
 
+    /** electron-updater 给出全程均速，首报后按最近一段的实际下载量测速。 */
+    private getDownloadSpeed(p: ProgressInfo): number {
+        const now = performance.now();
+        const previous = this.lastProgress;
+        const reset = !previous || previous.total !== p.total || p.transferred < previous.transferred;
+        const elapsed = now - this.speedSample.at;
+        // 增量更新每下载完一段就可能上报，合并短间隔样本，避免速度跳变。
+        if (!reset && elapsed < config.downloadProgressIntervalMs) return previous.bytesPerSecond;
+
+        const delta = p.transferred - this.speedSample.transferred;
+        this.speedSample = { at: now, transferred: p.transferred };
+        const speed = reset ? p.bytesPerSecond : Math.round(delta * 1000 / elapsed);
+        return Number.isFinite(speed) ? speed : 0;
+    }
+
     private onProgress(p: ProgressInfo): void {
         this.lastProgress = {
             percent: p.percent,
             transferred: p.transferred,
             total: p.total,
-            bytesPerSecond: p.bytesPerSecond,
+            bytesPerSecond: this.getDownloadSpeed(p),
         };
         if (this.state?.phase === 'downloading') {
             this.patch({ progress: this.lastProgress });

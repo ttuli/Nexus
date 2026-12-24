@@ -114,6 +114,10 @@ export enum MessageExtraKey {
   MESSAGE_EXTRA_KEY_CALL_ID = 42,
   /** MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD - 合并转发快照载荷（JSON） */
   MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD = 50,
+  /** MESSAGE_EXTRA_KEY_STICKER_PACK_ID - 贴纸名称复用 NAME=2，资源地址由客户端清单解析。 */
+  MESSAGE_EXTRA_KEY_STICKER_PACK_ID = 60,
+  MESSAGE_EXTRA_KEY_STICKER_ID = 61,
+  MESSAGE_EXTRA_KEY_STICKER_VERSION = 62,
   UNRECOGNIZED = -1,
 }
 
@@ -161,6 +165,15 @@ export function messageExtraKeyFromJSON(object: any): MessageExtraKey {
     case 50:
     case "MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD":
       return MessageExtraKey.MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD;
+    case 60:
+    case "MESSAGE_EXTRA_KEY_STICKER_PACK_ID":
+      return MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_PACK_ID;
+    case 61:
+    case "MESSAGE_EXTRA_KEY_STICKER_ID":
+      return MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_ID;
+    case 62:
+    case "MESSAGE_EXTRA_KEY_STICKER_VERSION":
+      return MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_VERSION;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -198,6 +211,12 @@ export function messageExtraKeyToJSON(object: MessageExtraKey): string {
       return "MESSAGE_EXTRA_KEY_CALL_ID";
     case MessageExtraKey.MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD:
       return "MESSAGE_EXTRA_KEY_FORWARD_PAYLOAD";
+    case MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_PACK_ID:
+      return "MESSAGE_EXTRA_KEY_STICKER_PACK_ID";
+    case MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_ID:
+      return "MESSAGE_EXTRA_KEY_STICKER_ID";
+    case MessageExtraKey.MESSAGE_EXTRA_KEY_STICKER_VERSION:
+      return "MESSAGE_EXTRA_KEY_STICKER_VERSION";
     case MessageExtraKey.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";
@@ -506,6 +525,15 @@ export interface AtInfo {
   offset: number;
   /** 长度 */
   length: number;
+}
+
+/** 内置贴纸。名称供会话摘要、搜索和本地缺少资源时展示。 */
+export interface StickerMessage {
+  base: BaseMessage | undefined;
+  pack_id: string;
+  sticker_id: string;
+  version: number;
+  name: string;
 }
 
 /** 图片消息 */
@@ -1369,6 +1397,140 @@ export const AtInfo: MessageFns<AtInfo> = {
     message.user_name = object.user_name ?? "";
     message.offset = object.offset ?? 0;
     message.length = object.length ?? 0;
+    return message;
+  },
+};
+
+function createBaseStickerMessage(): StickerMessage {
+  return { base: undefined, pack_id: "", sticker_id: "", version: 0, name: "" };
+}
+
+export const StickerMessage: MessageFns<StickerMessage> = {
+  encode(message: StickerMessage, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.base !== undefined) {
+      BaseMessage.encode(message.base, writer.uint32(10).fork()).join();
+    }
+    if (message.pack_id !== "") {
+      writer.uint32(18).string(message.pack_id);
+    }
+    if (message.sticker_id !== "") {
+      writer.uint32(26).string(message.sticker_id);
+    }
+    if (message.version !== 0) {
+      writer.uint32(32).uint32(message.version);
+    }
+    if (message.name !== "") {
+      writer.uint32(42).string(message.name);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): StickerMessage {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStickerMessage();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1: {
+          if (tag !== 10) {
+            break;
+          }
+
+          message.base = BaseMessage.decode(reader, reader.uint32());
+          continue;
+        }
+        case 2: {
+          if (tag !== 18) {
+            break;
+          }
+
+          message.pack_id = reader.string();
+          continue;
+        }
+        case 3: {
+          if (tag !== 26) {
+            break;
+          }
+
+          message.sticker_id = reader.string();
+          continue;
+        }
+        case 4: {
+          if (tag !== 32) {
+            break;
+          }
+
+          message.version = reader.uint32();
+          continue;
+        }
+        case 5: {
+          if (tag !== 42) {
+            break;
+          }
+
+          message.name = reader.string();
+          continue;
+        }
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skip(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): StickerMessage {
+    return {
+      base: isSet(object.base) ? BaseMessage.fromJSON(object.base) : undefined,
+      pack_id: isSet(object.packId)
+        ? globalThis.String(object.packId)
+        : isSet(object.pack_id)
+        ? globalThis.String(object.pack_id)
+        : "",
+      sticker_id: isSet(object.stickerId)
+        ? globalThis.String(object.stickerId)
+        : isSet(object.sticker_id)
+        ? globalThis.String(object.sticker_id)
+        : "",
+      version: isSet(object.version) ? globalThis.Number(object.version) : 0,
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: StickerMessage): unknown {
+    const obj: any = {};
+    if (message.base !== undefined) {
+      obj.base = BaseMessage.toJSON(message.base);
+    }
+    if (message.pack_id !== "") {
+      obj.packId = message.pack_id;
+    }
+    if (message.sticker_id !== "") {
+      obj.stickerId = message.sticker_id;
+    }
+    if (message.version !== 0) {
+      obj.version = Math.round(message.version);
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<StickerMessage>, I>>(base?: I): StickerMessage {
+    return StickerMessage.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<StickerMessage>, I>>(object: I): StickerMessage {
+    const message = createBaseStickerMessage();
+    message.base = (object.base !== undefined && object.base !== null)
+      ? BaseMessage.fromPartial(object.base)
+      : undefined;
+    message.pack_id = object.pack_id ?? "";
+    message.sticker_id = object.sticker_id ?? "";
+    message.version = object.version ?? 0;
+    message.name = object.name ?? "";
     return message;
   },
 };

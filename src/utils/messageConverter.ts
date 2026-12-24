@@ -11,6 +11,7 @@ import {
 import { seqPositive, toSeq } from '@shared/utils/seq';
 import { generateGroupSessionId } from './sessionUtils';
 import { normalizeAtList } from './messageMention';
+import { stickerFields } from './messageSticker';
 
 /**
  * 将 WebSocket 推送的 WSMessage 转换为本地 IChatMessage 格式
@@ -27,6 +28,13 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
 
     try {
         switch (wsMsg.type) {
+            case ImTypes.MessageType.CHAT_STICKER:
+            case ImTypes.MessageType.GROUP_STICKER: {
+                const sticker = ImTypes.StickerMessage.decode(wsMsg.payload);
+                base = sticker.base;
+                contentObj = sticker;
+                break;
+            }
             case ImTypes.MessageType.CHAT_TEXT:
             case ImTypes.MessageType.GROUP_TEXT: {
                 const textMsg = ImTypes.TextMessage.decode(wsMsg.payload);
@@ -122,6 +130,17 @@ export function convertWSMessageToIChatMessage(wsMsg: ImTypes.WSMessage): IChatM
             content: textMsg.content || '',
             atList: wsMsg.type === ImTypes.MessageType.GROUP_TEXT ? normalizeAtList(textMsg.at_list) : []
         } as ILocalTextMessage;
+    }
+
+    if (wsMsg.type === ImTypes.MessageType.CHAT_STICKER || wsMsg.type === ImTypes.MessageType.GROUP_STICKER) {
+        const sticker = contentObj as ImTypes.StickerMessage;
+        return {
+            ...commonFields,
+            type: wsMsg.type,
+            ...stickerFields({
+                packId: sticker.pack_id, id: sticker.sticker_id, version: sticker.version, name: sticker.name,
+            }),
+        };
     }
 
     if (wsMsg.type === ImTypes.MessageType.CHAT_IMAGE || wsMsg.type === ImTypes.MessageType.GROUP_IMAGE) {
@@ -420,7 +439,9 @@ export function getLastContent(
     switch (message.type) {
         case ImTypes.MessageType.CHAT_TEXT:
         case ImTypes.MessageType.GROUP_TEXT:
-            content = (message as any).content ?? '';
+        case ImTypes.MessageType.CHAT_STICKER:
+        case ImTypes.MessageType.GROUP_STICKER:
+            content = message.content ?? '';
             break;
         case ImTypes.MessageType.CHAT_IMAGE:
         case ImTypes.MessageType.GROUP_IMAGE:

@@ -1,3 +1,5 @@
+import type { StickerItem } from '@shared/types/sticker';
+
 export interface EmojiPickerOpenOptions {
     /** 触发按钮的位置矩形 */
     anchorRect: DOMRect | null;
@@ -7,6 +9,8 @@ export interface EmojiPickerOpenOptions {
     id?: string;
     /** 选中表情回调 */
     onSelect: (emoji: string) => void;
+    /** 仅提供了发送回调的入口展示动态贴纸。 */
+    onSelectSticker?: (sticker: StickerItem) => void;
     /** 弹层关闭回调 */
     onClose?: () => void;
 }

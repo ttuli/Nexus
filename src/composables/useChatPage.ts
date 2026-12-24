@@ -4,6 +4,7 @@ import { ImTypes, ApiTypes, CacheOptionType } from '@shared/types';
 import type { IChatMessage, ILocalAudioMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage } from '@shared/types/chatMessage';
 import type { VoiceDraft } from '@/src/utils/voice';
 import { VOICE_CONFIG } from '@shared/config/message';
+import type { StickerDetails } from '@shared/types/sticker';
 import { settingService } from '@/src/services/settingService';
 import { APP_CONSTANTS } from '@shared/config/constants';
 import { ElMessage } from 'element-plus';
@@ -14,6 +15,7 @@ import type { IHistoryFetcher } from '@/src/store/message';
 import { getLastContent } from '@/src/utils/messageConverter';
 import {
     buildTextWsMessage,
+    buildStickerLocalMsg,
     buildImageLocalMsg,
     buildFileLocalMsg,
     buildVideoLocalMsg,
@@ -105,6 +107,7 @@ export function useChatPage() {
      */
     function refreshSessionSummary(sessionKey: string, msg: IChatMessage) {
         const updatedSession = sessionStore.updateSessionSummary(sessionKey, {
+            isNewMessage: true,
             last_content: getLastContent(msg),
             last_message_time: msg.sendTime || Date.now(),
             last_sender: msg.fromUserId,
@@ -168,38 +171,52 @@ export function useChatPage() {
         }
     }
 
-    /**
-     * 发送文本消息：本地乐观入列 → WS 发送 → 落库 → 更新会话摘要。
-     * store 仅负责 upsert / 状态 mutation，I/O 与编排均在本层。
-     */
-    async function sendTextMessage(content?: string, ext?: Record<string, string>, atList?: ImTypes.AtInfo[]) {
-        const text = (content !== undefined ? content : inputText.value).trim();
-        if (!text) return;
+    /** 文本和内置贴纸无需上传，共用入列、发送、落库和会话摘要更新。 */
+    async function sendComposerMessage(
+        content: string | StickerDetails | undefined,
+        ext?: Record<string, string>,
+        atList?: ImTypes.AtInfo[],
+    ) {
+        const body = typeof content === 'object' ? content : (content ?? inputText.value).trim();
+        if (!body) return;
+        const action = typeof body === 'string' ? 'sendTextMessage' : 'sendStickerMessage';
 
         isSending.value = true;
         try {
             // 跳转窗口里发消息：先回到最新，消息才能接在最新一条后面（跳转窗口不追加新消息）
-            if (messageStore.hasNewer) await returnToLatest();
             const sessionKey = sessionStore.currentSessionKey;
+            if (messageStore.hasNewer) await returnToLatest();
+            if (!sessionKey || sessionStore.currentSessionKey !== sessionKey) return;
             const chatType = sessionStore.currentSessionType;
             const session = sessionStore.getSession(sessionKey);
             const sessionId = session?.session_id || '';
             const userId = userStore.getUserID();
 
-            const { localMsg } = buildTextWsMessage(text, sessionId, sessionKey, chatType, userId, ext, atList);
+            const localMsg = typeof body === 'string'
+                ? buildTextWsMessage(body, sessionId, sessionKey, chatType, userId, ext, atList).localMsg
+                : buildStickerLocalMsg(body, sessionId, sessionKey, chatType, userId, ext);
             const storedMsg = messageStore.upsertMessage(localMsg);
 
-            await deliverMessage(storedMsg, sessionId, sessionKey, chatType, userId, undefined, 'sendTextMessage');
+            await deliverMessage(storedMsg, sessionId, sessionKey, chatType, userId, undefined, action);
 
             refreshSessionSummary(sessionKey, storedMsg);
             if (content === undefined) {
                 inputText.value = '';
             }
         } catch (e) {
-            console.error('[useChatPage] sendTextMessage failed:', e);
+            console.error(`[useChatPage] ${action} failed:`, e);
         } finally {
             isSending.value = false;
         }
+    }
+
+    function sendTextMessage(content?: string, ext?: Record<string, string>, atList?: ImTypes.AtInfo[]) {
+        return sendComposerMessage(content, ext, atList);
+    }
+
+    /** 独立发送，保留编辑器中的文本、@ 和附件草稿。 */
+    function sendStickerMessage(sticker: StickerDetails, quoteExt?: Record<string, string>) {
+        return sendComposerMessage(sticker, quoteExt);
     }
 
     /**
@@ -792,6 +809,7 @@ export function useChatPage() {
         inputText,
         isSending,
         sendTextMessage,
+        sendStickerMessage,
         sendImageMessage,
         sendAudioMessage,
         savingVoice,

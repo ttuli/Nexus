@@ -19,9 +19,12 @@
                     <span class="time">{{ timeText }}</span>
                 </div>
 
-                <div v-if="kind === 'text'" class="text">
-                    <HighlightText :text="(message as ILocalTextMessage).content" :keyword="keyword" />
-                </div>
+                <template v-if="kind === 'text' || kind === 'sticker'">
+                    <StickerRenderer v-if="sticker" :sticker="sticker" />
+                    <div v-if="!sticker || keyword" class="text">
+                        <HighlightText :text="(message as ILocalTextMessage | ILocalStickerMessage).content" :keyword="keyword" />
+                    </div>
+                </template>
 
                 <template v-else-if="kind === 'image'">
                     <div class="media" :class="{ clickable: !!mediaUrl }" :style="mediaStyle" data-interactive
@@ -80,8 +83,10 @@
 import { computed } from 'vue';
 import { CallCalling, Play } from 'reicon-vue';
 import VoicePlayer from '@/src/components/VoicePlayer.vue';
+import StickerRenderer from '@/src/components/StickerRenderer.vue';
+import { resolveMessageSticker } from '@/src/services/stickerService';
 import type {
-    IChatMessage, ILocalTextMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage,
+    IChatMessage, ILocalTextMessage, ILocalStickerMessage, ILocalImageMessage, ILocalVideoMessage, ILocalFileMessage,
     ILocalAudioMessage, ILocalCallMessage, ILocalForwardMessage,
 } from '@shared/types/chatMessage';
 import { CacheOptionType, ImTypes } from '@shared/types';
@@ -119,6 +124,7 @@ const MEDIA_MAX_HEIGHT = 160;
 
 const userStore = useUserStore();
 const historyStore = useHistoryStore();
+const sticker = computed(() => resolveMessageSticker(props.message));
 const isSelf = computed(() => props.message.fromUserId === userStore.userID);
 // 群昵称 > 好友备注 > 用户名
 const resolveName = computed(() => createGroupNameResolver(props.groupId));
@@ -132,11 +138,14 @@ const senderRoleBadge = computed(() =>
     getGroupMemberRoleBadge(props.groupId, props.message.fromUserId)
 );
 
-const kind = computed<'text' | 'image' | 'video' | 'file' | 'audio' | 'call' | 'forward' | 'other'>(() => {
+const kind = computed<'text' | 'sticker' | 'image' | 'video' | 'file' | 'audio' | 'call' | 'forward' | 'other'>(() => {
     switch (props.message.type) {
         case MessageType.CHAT_TEXT:
         case MessageType.GROUP_TEXT:
             return 'text';
+        case MessageType.CHAT_STICKER:
+        case MessageType.GROUP_STICKER:
+            return 'sticker';
         case MessageType.CHAT_IMAGE:
         case MessageType.GROUP_IMAGE:
             return 'image';

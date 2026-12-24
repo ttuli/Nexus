@@ -155,6 +155,7 @@ const handleErrorMessage: MessageHandler = async (message: WsMessage) => {
  */
 export const wsRouteTable: Record<number, MessageHandler> = {
     [ImTypes.MessageType.CHAT_TEXT]: handleChatMessage,
+    [ImTypes.MessageType.CHAT_STICKER]: handleChatMessage,
     [ImTypes.MessageType.CHAT_IMAGE]: handleChatMessage,
     [ImTypes.MessageType.CHAT_FILE]: handleChatMessage,
     [ImTypes.MessageType.CHAT_VIDEO]: handleChatMessage,
@@ -167,6 +168,7 @@ export const wsRouteTable: Record<number, MessageHandler> = {
     [ImTypes.MessageType.GROUP_VIDEO]: handleChatMessage,
     [ImTypes.MessageType.GROUP_AUDIO]: handleChatMessage,
     [ImTypes.MessageType.GROUP_TEXT]: handleChatMessage,
+    [ImTypes.MessageType.GROUP_STICKER]: handleChatMessage,
     [ImTypes.MessageType.GROUP_FORWARD]: handleChatMessage,
 
 

@@ -1,5 +1,6 @@
 import { MESSAGE_FORWARD_CONFIG } from '@shared/config/message';
 import { ImTypes } from '@shared/types';
+import { MESSAGE_EXT_QUOTE_KEY } from '@shared/types/chatMessage';
 import type {
     ForwardSnapshotItem,
     IChatMessage,
@@ -15,10 +16,12 @@ import {
     buildFileLocalMsg,
     buildForwardLocalMsg,
     buildImageLocalMsg,
+    buildStickerLocalMsg,
     buildTextWsMessage,
     buildVideoLocalMsg,
 } from './messageBuilder';
 import { getLastContent } from './messageConverter';
+import { stickerPayload } from './messageSticker';
 
 export interface ForwardTarget {
     sessionKey: string;
@@ -62,6 +65,9 @@ export function canForwardMessage(msg: IChatMessage): boolean {
     }
 
     switch (msg.type) {
+        case ImTypes.MessageType.CHAT_STICKER:
+        case ImTypes.MessageType.GROUP_STICKER:
+            return !!stickerPayload(msg.sticker) && !!msg.sticker.name;
         case ImTypes.MessageType.CHAT_TEXT:
         case ImTypes.MessageType.GROUP_TEXT:
             return Boolean((msg as ILocalTextMessage).content?.trim());
@@ -99,7 +105,7 @@ export function sortMessagesForForward(msgs: IChatMessage[]): IChatMessage[] {
  * 根据原消息克隆出目标会话的新本地消息（单条/逐条转发）：
  * - 重新生成 clientId，清空 msgId/seq
  * - 自动映射 CHAT_* ↔ GROUP_*
- * - 剥离原 ext（引用卡片）、清空 atList、不携带本机 localPath/uploadProgress
+ * - 仅保留贴纸标识，剥离引用卡片、清空 atList、不携带本机 localPath/uploadProgress
  */
 export function buildForwardedLocalMsg(
     source: IChatMessage,
@@ -111,6 +117,9 @@ export function buildForwardedLocalMsg(
     if (!canForwardMessage(source)) return null;
 
     switch (source.type) {
+        case ImTypes.MessageType.CHAT_STICKER:
+        case ImTypes.MessageType.GROUP_STICKER:
+            return buildStickerLocalMsg(source.sticker, targetSessionId, targetSessionKey, targetSessionType, meId);
         case ImTypes.MessageType.CHAT_TEXT:
         case ImTypes.MessageType.GROUP_TEXT: {
             const src = source as ILocalTextMessage;
@@ -197,10 +206,12 @@ export function buildForwardedLocalMsg(
                     title: src.title,
                     previewLines: [...src.previewLines],
                     totalCount: src.totalCount || src.items.length,
-                    items: src.items.map(item => ({
-                        ...item,
-                        meta: item.meta ? { ...item.meta } : undefined,
-                    })),
+                    items: src.items.map(item => {
+                        // 再次转发其他端生成的记录时，也不要带出引用快照。
+                        const meta = item.meta && { ...item.meta };
+                        if (meta) delete meta[MESSAGE_EXT_QUOTE_KEY];
+                        return { ...item, meta };
+                    }),
                 },
                 targetSessionId,
                 targetSessionKey,
@@ -268,6 +279,21 @@ export function buildMergedForwardLocalMsg(
         let previewSummary = '';
 
         switch (msg.type) {
+            case ImTypes.MessageType.CHAT_STICKER:
+            case ImTypes.MessageType.GROUP_STICKER: {
+                const { packId, id, version } = msg.sticker;
+                item = {
+                    senderId: msg.fromUserId,
+                    senderName,
+                    senderAvatar,
+                    sendTime,
+                    msgType: ImTypes.MessageType.CHAT_STICKER,
+                    content: msg.content,
+                    meta: { packId, stickerId: id, version: String(version) },
+                };
+                previewSummary = msg.content;
+                break;
+            }
             case ImTypes.MessageType.CHAT_TEXT:
             case ImTypes.MessageType.GROUP_TEXT: {
                 const rawText = (msg as ILocalTextMessage).content || '';
